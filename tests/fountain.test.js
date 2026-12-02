@@ -285,3 +285,50 @@ test('DuplexArqSender rejects DONE ACK with mismatched CRC32 and falls back to L
   const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope);
   assert.deepEqual(restored.data, binary);
 });
+
+test('OpticalRateController ramps up in slow start, backs off on drop, and handles ACK stalls', () => {
+  const rc = new Fountain.OpticalRateController({
+    initialFps: 5,
+    minFps: 2,
+    maxFps: 18,
+    ssthresh: 9,
+    minWindowFrames: 3,
+    stallTimeoutMs: 1500
+  });
+
+  // High capture ratio (3/3 = 100%) -> slow start (+2 FPS: 5 -> 7 -> 9)
+  let t = 1000;
+  for (let i = 0; i < 3; i++) rc.onFrameSent(t);
+  let res = rc.onAck(3, t + 400);
+  assert.equal(res.changed, true);
+  assert.equal(res.currentFps, 7);
+  assert.equal(res.phase, 'slow_start');
+
+  t += 500;
+  for (let i = 0; i < 3; i++) rc.onFrameSent(t);
+  res = rc.onAck(6, t + 400);
+  assert.equal(res.currentFps, 9);
+
+  // At ssthresh (9), additive increase (+1 FPS: 9 -> 10)
+  t += 500;
+  for (let i = 0; i < 3; i++) rc.onFrameSent(t);
+  res = rc.onAck(9, t + 400);
+  assert.equal(res.currentFps, 10);
+  assert.equal(res.phase, 'additive_inc');
+
+  // Heavy packet loss (1/4 = 25% < 55%) -> multiplicative decrease (10 * 0.7 = 7)
+  t += 500;
+  for (let i = 0; i < 4; i++) rc.onFrameSent(t);
+  res = rc.onAck(10, t + 400);
+  assert.equal(res.changed, true);
+  assert.equal(res.currentFps, 7);
+  assert.equal(res.phase, 'backoff');
+
+  // ACK stall (> 1500ms without ACK while sending) -> stall backoff (7 * 0.7 = 4)
+  for (let i = 0; i < 3; i++) rc.onFrameSent(t + 1000);
+  res = rc.onTick(t + 2200);
+  assert.equal(res.changed, true);
+  assert.equal(res.currentFps, 4);
+  assert.equal(res.phase, 'stall_backoff');
+  assert.ok(rc.getIntervalMs() >= 200 && rc.getIntervalMs() <= 300);
+});

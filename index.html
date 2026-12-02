@@ -762,6 +762,99 @@
             border-top: 1px solid var(--border);
         }
 
+        /* Live Performance & Sparkline */
+        .perf-block {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
+        }
+
+        .perf-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+            font-size: 11px;
+            font-family: var(--font-mono);
+            color: var(--text-muted);
+        }
+
+        .perf-legend {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .legend-swatch {
+            width: 8px;
+            height: 2px;
+            border-radius: 1px;
+            background: var(--text);
+        }
+
+        .legend-swatch.is-fps {
+            background: var(--status-ok);
+        }
+
+        .perf-metrics {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .perf-metrics {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        .perf-chip {
+            padding: 7px 9px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            min-width: 0;
+        }
+
+        .perf-chip .k {
+            display: block;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: var(--text-muted);
+        }
+
+        .perf-chip .v {
+            display: block;
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-top: 2px;
+        }
+
+        #perf-chart {
+            display: block;
+            width: 100%;
+            height: 68px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--code-bg);
+        }
+
         .viewport-placeholder {
             display: flex;
             flex-direction: column;
@@ -1291,6 +1384,13 @@
                             <input type="number" id="fps-input" value="5" min="1" max="30" onchange="refreshFileEstimate()">
                         </div>
                     </div>
+
+                    <div id="auto-fps-group" style="display:none;">
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="auto-fps-checkbox" checked>
+                            <span>Auto-FPS 輻輳制御 (AIMD: 2〜18 FPS 自動調整)</span>
+                        </label>
+                    </div>
                 </div>
 
                 <div id="section-receiver-options" style="display:none;">
@@ -1299,6 +1399,15 @@
                         <select id="camera-select">
                             <option value="">カメラを読み込み中...</option>
                         </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="scanner-engine-select">スキャナエンジン</label>
+                        <select id="scanner-engine-select" onchange="updateScannerHint()">
+                            <option value="auto" selected>自動 (Native BarcodeDetector 優先)</option>
+                            <option value="jsqr">jsQR (ソフトウェア固定)</option>
+                        </select>
+                        <div class="hint-text" id="scanner-engine-hint">スキャナ対応状況を確認中...</div>
                     </div>
 
                     <div class="field">
@@ -1494,6 +1603,23 @@
                     <div class="status-item"><span class="label" id="label-metric-5">Throughput</span><span class="value" id="status-next-retry">-</span></div>
                     <div class="status-item"><span class="label" id="label-metric-6">Integrity / ACK</span><span class="value" id="status-last-ack">none</span></div>
                 </div>
+
+                <div class="perf-block">
+                    <div class="perf-head">
+                        <span>Link Performance &amp; Congestion Control</span>
+                        <span class="perf-legend">
+                            <span class="legend-item"><span class="legend-swatch"></span>Throughput (kbps)</span>
+                            <span class="legend-item"><span class="legend-swatch is-fps"></span>TX / Scan FPS</span>
+                        </span>
+                    </div>
+                    <div class="perf-metrics">
+                        <div class="perf-chip"><span class="k">Scanner</span><span class="v" id="perf-scanner">-</span></div>
+                        <div class="perf-chip"><span class="k">Scan Speed</span><span class="v" id="perf-scan-rate">-</span></div>
+                        <div class="perf-chip"><span class="k">Live Rate</span><span class="v" id="perf-live-kbps">0.0 kbps</span></div>
+                        <div class="perf-chip"><span class="k">AIMD Rate</span><span class="v" id="perf-aimd">-</span></div>
+                    </div>
+                    <canvas id="perf-chart" width="640" height="68" aria-label="スループットとFPS推移グラフ"></canvas>
+                </div>
             </div>
 
             <div class="panel" id="log-panel">
@@ -1533,11 +1659,13 @@
             peerId: null,
             lastPeerSeenAt: 0,
             arqSender: null,             // FountainTransport.DuplexArqSender
+            rateController: null,        // FountainTransport.OpticalRateController
+            autoFpsEnabled: true,
             txPacked: null,
             txHistoryEntryId: null,
             txGridSize: 1,
             txFps: 5,
-            txTimer: null,
+            txTimer: null,               // timeout ID for dynamic AIMD scheduling
             finTimer: null,
             rxDoneTimer: null,
             rxDoneAt: 0,
@@ -1549,6 +1677,212 @@
         };
         let duplexHistoryObjectUrls = [];
         let duplexHistorySeq = 0;
+
+        // High-speed scanner & performance telemetry state
+        let nativeBarcodeSupported = false;
+        let nativeBarcodeDetector = null;
+        let scanRafId = null;
+        let scanInFlight = false;
+        const QR_CACHE_LIMIT = 128;
+        const qrRenderCache = new Map();
+
+        const PERF_HISTORY_LIMIT = 48;
+        let perfSamples = [];            // Array<{ kbps: number, fps: number }>
+        let perfScanTimestamps = [];
+        let perfDecodeMsEma = 0;
+        let perfLastUiUpdate = 0;
+
+        async function initScannerCapabilities() {
+            nativeBarcodeSupported = false;
+            nativeBarcodeDetector = null;
+            if ('BarcodeDetector' in window) {
+                try {
+                    const formats = typeof BarcodeDetector.getSupportedFormats === 'function'
+                        ? await BarcodeDetector.getSupportedFormats()
+                        : ['qr_code'];
+                    if (Array.isArray(formats) && formats.includes('qr_code')) {
+                        nativeBarcodeDetector = new BarcodeDetector({ formats: ['qr_code'] });
+                        nativeBarcodeSupported = true;
+                    }
+                } catch (_) {
+                    nativeBarcodeSupported = false;
+                }
+            }
+            updateScannerHint();
+        }
+
+        function getActiveScannerMode() {
+            const select = document.getElementById('scanner-engine-select');
+            const pref = select ? select.value : 'auto';
+            if (pref === 'jsqr') return 'jsqr';
+            return nativeBarcodeSupported ? 'native' : 'jsqr';
+        }
+
+        function updateScannerHint() {
+            const hint = document.getElementById('scanner-engine-hint');
+            const chip = document.getElementById('perf-scanner');
+            const mode = getActiveScannerMode();
+            if (chip) {
+                chip.innerText = mode === 'native' ? 'Native (Vision)' : 'jsQR (SW)';
+            }
+            if (!hint) return;
+            if (mode === 'native') {
+                hint.innerText = 'OS ネイティブ BarcodeDetector を使用（ハードウェア高速・マルチQR一括検出）';
+            } else if (nativeBarcodeSupported) {
+                hint.innerText = 'jsQR ソフトウェアデコード固定中（720p 自動最適化有効）';
+            } else {
+                hint.innerText = 'このブラウザは BarcodeDetector 非対応のため jsQR 最適化フォールバックを使用';
+            }
+        }
+
+        function resetPerfTelemetry() {
+            perfSamples = [];
+            perfScanTimestamps = [];
+            perfDecodeMsEma = 0;
+            const scanEl = document.getElementById('perf-scan-rate');
+            const kbpsEl = document.getElementById('perf-live-kbps');
+            const aimdEl = document.getElementById('perf-aimd');
+            if (scanEl) scanEl.innerText = '-';
+            if (kbpsEl) kbpsEl.innerText = '0.0 kbps';
+            if (aimdEl) aimdEl.innerText = '-';
+            drawPerfChart();
+        }
+
+        function recordScanPerf(decodeMs) {
+            const now = performance.now();
+            perfScanTimestamps.push(now);
+            while (perfScanTimestamps.length > 0 && now - perfScanTimestamps[0] > 1000) {
+                perfScanTimestamps.shift();
+            }
+            perfDecodeMsEma = perfDecodeMsEma === 0 ? decodeMs : (0.25 * decodeMs + 0.75 * perfDecodeMsEma);
+
+            if (now - perfLastUiUpdate >= 220) {
+                perfLastUiUpdate = now;
+                const scanEl = document.getElementById('perf-scan-rate');
+                if (scanEl) {
+                    scanEl.innerText = `${perfScanTimestamps.length} fps · ${perfDecodeMsEma.toFixed(1)} ms`;
+                }
+            }
+        }
+
+        function pushPerfSample(kbps, fps, aimdLabel = null) {
+            const cleanKbps = Number.isFinite(kbps) ? Math.max(0, kbps) : 0;
+            const cleanFps = Number.isFinite(fps) ? Math.max(0, fps) : 0;
+            perfSamples.push({ kbps: cleanKbps, fps: cleanFps });
+            if (perfSamples.length > PERF_HISTORY_LIMIT) {
+                perfSamples.shift();
+            }
+
+            const kbpsEl = document.getElementById('perf-live-kbps');
+            if (kbpsEl) kbpsEl.innerText = `${cleanKbps.toFixed(1)} kbps`;
+            if (aimdLabel !== null) {
+                const aimdEl = document.getElementById('perf-aimd');
+                if (aimdEl) aimdEl.innerText = aimdLabel;
+            }
+            drawPerfChart();
+        }
+
+        function drawPerfChart() {
+            const canvas = document.getElementById('perf-chart');
+            if (!canvas) return;
+
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+            const cssW = canvas.clientWidth || 640;
+            const cssH = canvas.clientHeight || 68;
+            const targetW = Math.max(200, Math.floor(cssW * dpr));
+            const targetH = Math.max(50, Math.floor(cssH * dpr));
+            if (canvas.width !== targetW || canvas.height !== targetH) {
+                canvas.width = targetW;
+                canvas.height = targetH;
+            }
+
+            const ctx = canvas.getContext('2d');
+            ctx.save();
+            ctx.scale(dpr, dpr);
+            ctx.clearRect(0, 0, cssW, cssH);
+
+            const styles = getComputedStyle(document.documentElement);
+            const gridColor = styles.getPropertyValue('--border').trim() || '#e4e4e7';
+            const textColor = styles.getPropertyValue('--text').trim() || '#09090b';
+            const okColor = styles.getPropertyValue('--status-ok').trim() || '#059669';
+            const mutedColor = styles.getPropertyValue('--text-muted').trim() || '#71717a';
+
+            // Subtle horizontal hairlines
+            ctx.strokeStyle = gridColor;
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 2; i++) {
+                const y = Math.round((cssH / 3) * i) + 0.5;
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(cssW, y);
+                ctx.stroke();
+            }
+
+            if (perfSamples.length < 2) {
+                ctx.fillStyle = mutedColor;
+                ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+                ctx.fillText('Awaiting optical telemetry...', 10, cssH / 2 + 4);
+                ctx.restore();
+                return;
+            }
+
+            const padX = 6;
+            const padY = 8;
+            const plotW = cssW - padX * 2;
+            const plotH = cssH - padY * 2;
+
+            let maxKbps = 4;
+            let maxFps = 18;
+            for (const s of perfSamples) {
+                if (s.kbps > maxKbps) maxKbps = s.kbps;
+                if (s.fps > maxFps) maxFps = s.fps;
+            }
+            maxKbps *= 1.15;
+
+            const stepX = plotW / Math.max(1, PERF_HISTORY_LIMIT - 1);
+            const startX = padX + (PERF_HISTORY_LIMIT - perfSamples.length) * stepX;
+
+            // Throughput area + monochrome stroke
+            ctx.beginPath();
+            perfSamples.forEach((s, i) => {
+                const x = startX + i * stepX;
+                const y = padY + plotH - (s.kbps / maxKbps) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = textColor;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+
+            ctx.lineTo(startX + (perfSamples.length - 1) * stepX, cssH);
+            ctx.lineTo(startX, cssH);
+            ctx.closePath();
+            ctx.globalAlpha = 0.06;
+            ctx.fillStyle = textColor;
+            ctx.fill();
+            ctx.globalAlpha = 1;
+
+            // FPS stroke (emerald)
+            ctx.beginPath();
+            perfSamples.forEach((s, i) => {
+                const x = startX + i * stepX;
+                const y = padY + plotH - (Math.min(s.fps, maxFps) / maxFps) * plotH;
+                if (i === 0) ctx.moveTo(x, y);
+                else ctx.lineTo(x, y);
+            });
+            ctx.strokeStyle = okColor;
+            ctx.lineWidth = 1.3;
+            ctx.setLineDash([4, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Top-right peak scale indicator
+            ctx.fillStyle = mutedColor;
+            ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'right';
+            ctx.fillText(`peak ${maxKbps.toFixed(1)} kbps`, cssW - 8, 13);
+            ctx.restore();
+        }
 
         const MAX_LOG_LINES = 200;
         let logBuffer = [];
@@ -1577,6 +1911,9 @@
             } catch (_) {
                 // ignore storage errors
             }
+            if (typeof drawPerfChart === 'function') {
+                requestAnimationFrame(drawPerfChart);
+            }
         }
 
         function toggleTheme() {
@@ -1602,8 +1939,11 @@
             const isDuplex = mode === 'duplex';
 
             document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
+            document.getElementById('auto-fps-group').style.display = isDuplex ? 'block' : 'none';
             document.getElementById('section-sender-options').style.display = (isSend || isDuplex) ? 'block' : 'none';
-            document.getElementById('section-receiver-options').style.display = (isRecv || isDuplex) ? 'block' : 'none';
+            const recvSection = document.getElementById('section-receiver-options');
+            recvSection.style.display = (isRecv || isDuplex) ? 'block' : 'none';
+            recvSection.classList.toggle('duplex-subsection', isDuplex);
 
             // 双方向モードは常に Fountain ARQ エンジンを使用するため方式切替を簡略化
             const engineField = document.getElementById('engine-select').closest('.field');
@@ -2215,6 +2555,7 @@
             fountainSender = null;
             fountainDecoder.reset();
             lastFountainIntegrity = 'decoding';
+            resetPerfTelemetry();
             setProgressInstant(0, false);
 
             let inputPayload;
@@ -2223,9 +2564,12 @@
                     inputPayload = await readCurrentSenderPayload();
                 } else {
                     const rawText = document.getElementById('text-input').value;
-                    const demoText = (rawText && rawText.length >= 160)
-                        ? rawText
-                        : (rawText || 'Hello Duplex ARQ!') + '\n' + 'Bidirectional Optical ARQ verified transfer with Selective Repeat & CRC32 confirmation. '.repeat(4);
+                    // AIMDの速度上昇とバックオフが視覚的に分かるよう適度なエントロピーのあるサンプル文を生成
+                    const lines = [rawText || 'Hello Duplex ARQ!'];
+                    for (let i = 1; i <= 18; i++) {
+                        lines.push(`Frame-Record-${String(i).padStart(2, '0')}: sig=${((i * 2654435761) >>> 0).toString(16)} payload=optical-aimd-arq-check-${i * 73}`);
+                    }
+                    const demoText = (rawText && rawText.length >= 900) ? rawText : lines.join('\n');
                     inputPayload = {
                         bytes: FountainTransport.utf8Encode(demoText),
                         name: 'duplex-demo.txt',
@@ -2250,10 +2594,17 @@
                 sessionId: 'dpx01'
             });
             const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32);
+            const rateController = new FountainTransport.OpticalRateController({
+                initialFps: 5,
+                minFps: 2,
+                maxFps: 16,
+                ssthresh: 9,
+                minWindowFrames: 2
+            });
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
-            document.getElementById('demo-title').innerText = '双方向 ARQ デモ (選択再送 + CRC32 配送確認)';
+            document.getElementById('demo-title').innerText = '双方向 ARQ デモ (選択再送 + AIMD 輻輳制御 + CRC32 配送確認)';
             demoLogBuffer = [];
             document.getElementById('demo-log').textContent = '';
 
@@ -2269,10 +2620,14 @@
             writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId)} <-> PEER LOCKED`);
             writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
 
-            // 系統パスの約35%を初回ドロップさせる
+            // 後半にバースト欠損を発生させて AIMD のスロースタート上昇 -> バックオフ減速 -> 選択再送回復を再現
             const dropOnce = new Set();
-            for (let i = 0; i < encoder.K; i++) {
-                if (encoder.K >= 2 && i % 3 === 1) dropOnce.add(i);
+            if (encoder.K >= 4) {
+                const burstStart = Math.floor(encoder.K * 0.5);
+                dropOnce.add(burstStart);
+                if (burstStart + 1 < encoder.K) dropOnce.add(burstStart + 1);
+            } else if (encoder.K >= 2) {
+                dropOnce.add(1);
             }
             let dropped = 0;
             let lastAckStr = null;
@@ -2280,9 +2635,10 @@
             const refreshDemo = () => {
                 const rStats = fountainDecoder.getStats();
                 const sStats = arqSender.getStats();
+                const rcState = rateController.getState();
                 document.getElementById('demo-sender-session').innerText = sStats.sessionId;
                 document.getElementById('demo-sender-packets').innerText = `${sStats.sentCount} sent (K=${sStats.K})`;
-                document.getElementById('demo-sender-retry').innerText = `${sStats.selectiveRetryCount} selective retry / ${dropped} drop`;
+                document.getElementById('demo-sender-retry').innerText = `AIMD ${rcState.currentFps}fps / retry ${sStats.selectiveRetryCount} / drop ${dropped}`;
                 document.getElementById('demo-receiver-progress').innerText = `${rStats.solvedCount} / ${sStats.K}`;
                 document.getElementById('demo-receiver-missing').innerText = rStats.isComplete
                     ? 'none'
@@ -2305,10 +2661,12 @@
                     return;
                 }
 
+                rateController.onFrameSent();
+
                 if (droplet.isSystematic && dropOnce.has(droplet.seq)) {
                     dropOnce.delete(droplet.seq);
                     dropped += 1;
-                    writeDemoLog(`[DROP] seq=${droplet.seq} (block #${droplet.seq + 1}) 欠損をシミュレート`);
+                    writeDemoLog(`[DROP] seq=${droplet.seq} (block #${droplet.seq + 1}) バースト欠損をシミュレート`);
                 } else {
                     const res = fountainDecoder.addPacket(droplet.packet);
                     if (res && res.accepted) {
@@ -2316,6 +2674,9 @@
                         writeDemoLog(`[RECV] ${tag} seq=${droplet.seq} -> solved [${res.stats.solvedCount}/${encoder.K}]`);
                     }
                 }
+
+                const rStatsNow = fountainDecoder.getStats();
+                const simKbps = (rStatsNow.bytesPerSec > 0 ? (rStatsNow.bytesPerSec * 8) / 1000 : (encoder.blockSize * rateController.currentFps * 8) / 1000);
 
                 if (fountainDecoder.isComplete()) {
                     try {
@@ -2329,9 +2690,10 @@
                             clearDemoTimer();
                             const finPkt = FountainTransport.buildFinPacket(encoder.sessionId);
                             writeDemoLog(`[FIN] Sender -> ${finPkt}`);
-                            writeDemoLog(`[DONE] CRC32配送確認完了 (${arqSender.sentCount} frames / 選択再送 ${arqSender.selectiveRetryCount}回)`);
+                            writeDemoLog(`[DONE] CRC32配送確認完了 (${arqSender.sentCount} frames / 選択再送 ${arqSender.selectiveRetryCount}回 / AIMD調整 ${rateController.adjustments}回)`);
                             lastFountainIntegrity = 'CRC32 Confirmed';
                             setHeaderState('done', 'DELIVERED');
+                            pushPerfSample(simKbps, rateController.currentFps, `${rateController.currentFps} FPS (DONE)`);
                             markDuplexHistoryDelivered(outEntryId, restored.meta.crc32, arqSender.sentCount, arqSender.selectiveRetryCount);
                             appendDuplexHistory({
                                 direction: 'IN',
@@ -2363,10 +2725,16 @@
                         const missList = ackEvt && ackEvt.ack ? ackEvt.ack.missing.map(i => i + 1).join(',') : '-';
                         writeDemoLog(`[ACK-P] Receiver -> solved=${fountainDecoder.solved.size}/${encoder.K} missing=[${missList || '-'}]`);
                     }
+                    const rcRes = rateController.onAck(fountainDecoder.solved.size);
+                    if (rcRes.changed) {
+                        writeDemoLog(`[AIMD] FPS ${rcRes.prevFps} -> ${rcRes.currentFps} (捕捉率 ${Math.round(rcRes.captureRatio * 100)}% / ${rcRes.phase})`);
+                    }
+                    const rcState = rateController.getState();
+                    pushPerfSample(simKbps, rcState.currentFps, `${rcState.currentFps} FPS (${Math.round(rcState.ewmaRatio * 100)}% · ${rcState.phase})`);
                 }
 
                 refreshDemo();
-            }, 300);
+            }, 260);
         }
 
         async function startFountainDemo() {
@@ -2709,7 +3077,7 @@
 
         function clearDuplexTimers() {
             if (duplexState.txTimer !== null) {
-                clearInterval(duplexState.txTimer);
+                clearTimeout(duplexState.txTimer);
                 duplexState.txTimer = null;
             }
             if (duplexState.finTimer !== null) {
@@ -2726,6 +3094,129 @@
             }
         }
 
+        function stopOpticalScanLoop() {
+            if (scanRafId !== null) {
+                cancelAnimationFrame(scanRafId);
+                scanRafId = null;
+            }
+            scanInFlight = false;
+            if (scanTimer !== null) {
+                clearInterval(scanTimer);
+                scanTimer = null;
+            }
+        }
+
+        /**
+         * High-speed non-overlapping optical QR scanner loop:
+         * - Prefers OS-native BarcodeDetector (direct video/canvas hardware acceleration, multi-QR in 1 pass)
+         * - Optimized jsQR fallback (skips identical video frames, caps decode dimension at 720px)
+         */
+        function startOpticalScanLoop({ video, scanCanvas, scanCtx, myToken, getMaxCodes, onDecoded, isStillActive }) {
+            stopOpticalScanLoop();
+            let lastVideoTime = -1;
+            const MAX_JSQR_DIM = 720;
+
+            const loop = () => {
+                if (!isStillActive() || myToken !== transmissionToken) {
+                    scanRafId = null;
+                    return;
+                }
+
+                if (!scanInFlight && video.readyState >= video.HAVE_ENOUGH_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+                    if (video.currentTime !== lastVideoTime) {
+                        lastVideoTime = video.currentTime;
+                        scanInFlight = true;
+                        const t0 = performance.now();
+                        const useNative = getActiveScannerMode() === 'native' && nativeBarcodeDetector !== null;
+
+                        if (useNative) {
+                            let targetSource = video;
+                            if (isCalibrated) {
+                                const srcX = Math.floor(video.videoWidth * 0.15);
+                                const srcY = Math.floor(video.videoHeight * 0.15);
+                                const srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
+                                const srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
+                                if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
+                                    scanCanvas.width = srcW;
+                                    scanCanvas.height = srcH;
+                                }
+                                scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+                                targetSource = scanCanvas;
+                            }
+
+                            nativeBarcodeDetector.detect(targetSource).then(barcodes => {
+                                recordScanPerf(performance.now() - t0);
+                                if (isStillActive() && myToken === transmissionToken && Array.isArray(barcodes)) {
+                                    for (let i = 0; i < barcodes.length; i++) {
+                                        const val = barcodes[i] && barcodes[i].rawValue;
+                                        if (val) onDecoded(val);
+                                        if (!isStillActive()) break;
+                                    }
+                                }
+                            }).catch(() => {
+                                // Ignore transient frame decode errors
+                            }).finally(() => {
+                                scanInFlight = false;
+                            });
+                        } else {
+                            try {
+                                let srcX = 0;
+                                let srcY = 0;
+                                let srcW = video.videoWidth;
+                                let srcH = video.videoHeight;
+
+                                if (isCalibrated) {
+                                    srcX = Math.floor(video.videoWidth * 0.15);
+                                    srcY = Math.floor(video.videoHeight * 0.15);
+                                    srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
+                                    srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
+                                }
+
+                                // 1080p/4K カメラ時は最大 720px に縮小して jsQR 解析を高速化
+                                const longest = Math.max(srcW, srcH);
+                                const scale = longest > MAX_JSQR_DIM ? (MAX_JSQR_DIM / longest) : 1;
+                                const dstW = Math.max(1, Math.round(srcW * scale));
+                                const dstH = Math.max(1, Math.round(srcH * scale));
+
+                                if (scanCanvas.width !== dstW || scanCanvas.height !== dstH) {
+                                    scanCanvas.width = dstW;
+                                    scanCanvas.height = dstH;
+                                }
+
+                                scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, dstW, dstH);
+
+                                const maxCodes = Math.max(1, getMaxCodes());
+                                for (let attempt = 0; attempt < maxCodes; attempt++) {
+                                    if (!isStillActive() || myToken !== transmissionToken) break;
+
+                                    const imageData = scanCtx.getImageData(0, 0, dstW, dstH);
+                                    const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                                        inversionAttempts: 'attemptBoth'
+                                    });
+                                    if (!code || !code.data) break;
+
+                                    onDecoded(code.data);
+                                    if (maxCodes <= 1 || !isStillActive()) break;
+                                    maskDetectedQr(scanCtx, code.location);
+                                }
+                            } finally {
+                                recordScanPerf(performance.now() - t0);
+                                scanInFlight = false;
+                            }
+                        }
+                    }
+                }
+
+                if (isStillActive() && myToken === transmissionToken) {
+                    scanRafId = requestAnimationFrame(loop);
+                } else {
+                    scanRafId = null;
+                }
+            };
+
+            scanRafId = requestAnimationFrame(loop);
+        }
+
         function stopTransmission(options = {}) {
             const { preserveCompletion = false } = options;
 
@@ -2736,10 +3227,7 @@
                 clearInterval(animationTimer);
                 animationTimer = null;
             }
-            if (scanTimer !== null) {
-                clearInterval(scanTimer);
-                scanTimer = null;
-            }
+            stopOpticalScanLoop();
             clearDemoTimer();
             clearDuplexTimers();
 
@@ -2748,6 +3236,7 @@
             duplexState.peerId = null;
             duplexState.lastPeerSeenAt = 0;
             duplexState.arqSender = null;
+            duplexState.rateController = null;
             duplexState.txPacked = null;
             duplexState.txHistoryEntryId = null;
             duplexState.rxDoneSessionId = null;
@@ -2841,29 +3330,55 @@
                 throw new Error('QRCodeライブラリが読み込まれていません。');
             }
 
+            const renderSize = Math.max(128, Math.floor(size));
+            const level = correctLevel !== null ? correctLevel : QRCode.CorrectLevel.L;
+            const quietZone = Math.max(8, Math.floor(size * 0.06));
+            const cacheKey = `${level}|${renderSize}|${text}`;
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x, y, size, size);
+
+            const cachedCanvas = qrRenderCache.get(cacheKey);
+            if (cachedCanvas) {
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(
+                    cachedCanvas,
+                    x + quietZone,
+                    y + quietZone,
+                    size - quietZone * 2,
+                    size - quietZone * 2
+                );
+                return;
+            }
+
             container.innerHTML = "";
             const qrDiv = document.createElement('div');
             container.appendChild(qrDiv);
 
-            const renderSize = Math.max(128, Math.floor(size));
             new QRCode(qrDiv, {
                 text: text,
                 width: renderSize,
                 height: renderSize,
                 colorDark: "#000000",
                 colorLight: "#ffffff",
-                correctLevel: correctLevel !== null ? correctLevel : QRCode.CorrectLevel.L
+                correctLevel: level
             });
 
             const qrCanvas = qrDiv.querySelector('canvas');
-            const quietZone = Math.max(8, Math.floor(size * 0.06));
-            ctx.fillStyle = "#ffffff";
-            ctx.fillRect(x, y, size, size);
-
             if (qrCanvas) {
+                const snapshot = document.createElement('canvas');
+                snapshot.width = qrCanvas.width;
+                snapshot.height = qrCanvas.height;
+                snapshot.getContext('2d').drawImage(qrCanvas, 0, 0);
+                if (qrRenderCache.size >= QR_CACHE_LIMIT) {
+                    const oldestKey = qrRenderCache.keys().next().value;
+                    qrRenderCache.delete(oldestKey);
+                }
+                qrRenderCache.set(cacheKey, snapshot);
+
                 ctx.imageSmoothingEnabled = false;
                 ctx.drawImage(
-                    qrCanvas,
+                    snapshot,
                     x + quietZone,
                     y + quietZone,
                     size - quietZone * 2,
@@ -3207,50 +3722,24 @@
 
                 video.onloadedmetadata = () => {
                     if (myToken === transmissionToken && isRunning) {
-                        document.getElementById('status-label').innerText = "受信待機中 — 光学スキャン稼働";
+                        const eng = getActiveScannerMode() === 'native' ? 'Native BarcodeDetector' : 'jsQR';
+                        document.getElementById('status-label').innerText = `受信待機中 — ${eng} 稼働`;
+                        log(`[SCAN] スキャナ起動: ${eng}`);
                     }
                 };
 
-                scanTimer = setInterval(() => {
-                    if (!isRunning || myToken !== transmissionToken) return;
-                    if (video.readyState < video.HAVE_ENOUGH_DATA || !video.videoWidth || !video.videoHeight) return;
+                resetPerfTelemetry();
+                updateScannerHint();
 
-                    let srcX = 0;
-                    let srcY = 0;
-                    let srcW = video.videoWidth;
-                    let srcH = video.videoHeight;
-
-                    if (isCalibrated) {
-                        srcX = Math.floor(video.videoWidth * 0.15);
-                        srcY = Math.floor(video.videoHeight * 0.15);
-                        srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
-                        srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
-                    }
-
-                    if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
-                        scanCanvas.width = srcW;
-                        scanCanvas.height = srcH;
-                    }
-
-                    scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
-
-                    const maxCodes = getMaxCodesPerFrame();
-                    for (let attempt = 0; attempt < maxCodes; attempt++) {
-                        if (!isRunning || myToken !== transmissionToken) break;
-
-                        const imageData = scanCtx.getImageData(0, 0, srcW, srcH);
-                        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                            inversionAttempts: 'attemptBoth'
-                        });
-
-                        if (!code || !code.data) break;
-
-                        parseReceivedData(code.data);
-
-                        if (maxCodes <= 1 || !isRunning) break;
-                        maskDetectedQr(scanCtx, code.location);
-                    }
-                }, 80);
+                startOpticalScanLoop({
+                    video: video,
+                    scanCanvas: scanCanvas,
+                    scanCtx: scanCtx,
+                    myToken: myToken,
+                    getMaxCodes: getMaxCodesPerFrame,
+                    onDecoded: parseReceivedData,
+                    isStillActive: () => isRunning
+                });
 
             } catch (err) {
                 if (myToken !== transmissionToken) return;
@@ -3283,6 +3772,7 @@
             log(`[FT1] seq=${res.seq} (deg=${res.degree}) -> ${solvedStr} [${res.stats.solvedCount}/${res.stats.K}]`);
             document.getElementById('status-label').innerText =
                 `受信中 (Fountain) — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+            pushPerfSample((res.stats.bytesPerSec * 8) / 1000, perfScanTimestamps.length, 'RX Fountain');
             updateTransportStatus();
 
             if (res.isComplete) {
@@ -3464,7 +3954,7 @@
             if (!duplexState.active) return;
 
             if (duplexState.txTimer !== null) {
-                clearInterval(duplexState.txTimer);
+                clearTimeout(duplexState.txTimer);
                 duplexState.txTimer = null;
             }
             if (duplexState.finTimer !== null) {
@@ -3478,6 +3968,7 @@
 
             duplexState.phase = 'ready';
             duplexState.arqSender = null;
+            duplexState.rateController = null;
             duplexState.txPacked = null;
             duplexState.txHistoryEntryId = null;
             duplexState.rxDoneSessionId = null;
@@ -3561,53 +4052,25 @@
                     }
                 };
 
-                log(`[DUPLEX] リンク開始 (peer=${localPeerId}) — 相手端末も「双方向 (ARQ)」でリンク開始してください`);
+                const eng = getActiveScannerMode() === 'native' ? 'Native BarcodeDetector' : 'jsQR';
+                log(`[DUPLEX] リンク開始 (peer=${localPeerId} / scanner=${eng}) — 相手端末も「双方向 (ARQ)」でリンク開始してください`);
+                resetPerfTelemetry();
+                updateScannerHint();
 
                 duplexState.linkCheckTimer = setInterval(() => {
                     if (!duplexState.active) return;
                     updatePeerLinkUi();
                 }, 500);
 
-                scanTimer = setInterval(() => {
-                    if (!isRunning || myToken !== transmissionToken || !duplexState.active) return;
-                    if (video.readyState < video.HAVE_ENOUGH_DATA || !video.videoWidth || !video.videoHeight) return;
-
-                    let srcX = 0;
-                    let srcY = 0;
-                    let srcW = video.videoWidth;
-                    let srcH = video.videoHeight;
-
-                    if (isCalibrated) {
-                        srcX = Math.floor(video.videoWidth * 0.15);
-                        srcY = Math.floor(video.videoHeight * 0.15);
-                        srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
-                        srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
-                    }
-
-                    if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
-                        scanCanvas.width = srcW;
-                        scanCanvas.height = srcH;
-                    }
-
-                    scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
-
-                    const maxCodes = duplexState.phase === 'tx' ? 1 : 4;
-                    for (let attempt = 0; attempt < maxCodes; attempt++) {
-                        if (!isRunning || myToken !== transmissionToken || !duplexState.active) break;
-
-                        const imageData = scanCtx.getImageData(0, 0, srcW, srcH);
-                        const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                            inversionAttempts: 'attemptBoth'
-                        });
-
-                        if (!code || !code.data) break;
-
-                        handleDuplexScannedPacket(code.data);
-
-                        if (maxCodes <= 1 || !duplexState.active) break;
-                        maskDetectedQr(scanCtx, code.location);
-                    }
-                }, 80);
+                startOpticalScanLoop({
+                    video: video,
+                    scanCanvas: scanCanvas,
+                    scanCtx: scanCtx,
+                    myToken: myToken,
+                    getMaxCodes: () => (duplexState.phase === 'tx' ? 1 : 4),
+                    onDecoded: handleDuplexScannedPacket,
+                    isStillActive: () => isRunning && duplexState.active
+                });
 
             } catch (err) {
                 if (myToken !== transmissionToken) return;
@@ -3664,14 +4127,22 @@
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
             const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32);
+            const autoFpsEnabled = Boolean(document.getElementById('auto-fps-checkbox') && document.getElementById('auto-fps-checkbox').checked);
+            const rateController = autoFpsEnabled
+                ? new FountainTransport.OpticalRateController({ initialFps: fps, minFps: 2, maxFps: 18, ssthresh: 10 })
+                : null;
+            const txStartedAt = Date.now();
 
             duplexState.phase = 'tx';
             duplexState.arqSender = arqSender;
+            duplexState.rateController = rateController;
+            duplexState.autoFpsEnabled = autoFpsEnabled;
             duplexState.txPacked = packed;
             duplexState.txGridSize = gridSize;
             duplexState.txFps = fps;
             duplexState.lastQrText = null;
             fountainDecoder.reset();
+            resetPerfTelemetry();
             setProgressInstant(0, false);
 
             duplexState.txHistoryEntryId = appendDuplexHistory({
@@ -3696,15 +4167,33 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / CRC32=${packed.meta.crc32})`);
+            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
 
             const caption = document.getElementById('duplex-qr-caption');
+
+            const scheduleNextTick = () => {
+                if (!duplexState.active || duplexState.phase !== 'tx' || !duplexState.arqSender || duplexState.arqSender.delivered) {
+                    return;
+                }
+                const intervalMs = duplexState.rateController
+                    ? duplexState.rateController.getIntervalMs()
+                    : Math.round(1000 / duplexState.txFps);
+                duplexState.txTimer = setTimeout(tick, intervalMs);
+            };
 
             const tick = () => {
                 if (!duplexState.active || duplexState.phase !== 'tx' || !duplexState.arqSender) return;
                 if (duplexState.arqSender.delivered) return;
 
                 try {
+                    if (duplexState.rateController) {
+                        const stallEvt = duplexState.rateController.onTick();
+                        if (stallEvt.changed) {
+                            duplexState.txFps = stallEvt.currentFps;
+                            log(`[AIMD] ACK停滞検知 -> FPS ${stallEvt.prevFps} -> ${stallEvt.currentFps} (${stallEvt.phase})`);
+                        }
+                    }
+
                     const batchTexts = [];
                     let lastDroplet = null;
                     for (let i = 0; i < cellsPerFrame; i++) {
@@ -3712,11 +4201,15 @@
                         if (!d) break;
                         batchTexts.push(d.packet);
                         lastDroplet = d;
+                        if (duplexState.rateController) {
+                            duplexState.rateController.onFrameSent();
+                        }
                     }
                     if (batchTexts.length === 0) return;
 
                     renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
 
+                    const activeFps = duplexState.rateController ? duplexState.rateController.currentFps : duplexState.txFps;
                     const modeTag = lastDroplet.isSelectiveRetry
                         ? `ARQ RETRY #${lastDroplet.seq + 1}`
                         : (lastDroplet.isSystematic ? `SYS #${lastDroplet.seq + 1}/${encoder.K}` : `LT deg=${lastDroplet.degree}`);
@@ -3724,13 +4217,27 @@
                     if (caption) {
                         caption.style.display = 'inline-flex';
                         caption.setAttribute('data-kind', 'tx');
-                        caption.innerText = `TX DATA: ${modeTag}`;
+                        caption.innerText = `TX DATA: ${modeTag} (${activeFps} FPS)`;
                     }
 
                     const stats = duplexState.arqSender.getStats();
+                    const elapsedSec = Math.max(0.2, (Date.now() - txStartedAt) / 1000);
+                    const effBytes = stats.peerSolvedCount > 0
+                        ? Math.min(packed.wireSize, stats.peerSolvedCount * encoder.blockSize)
+                        : Math.min(packed.wireSize, stats.sentCount * encoder.blockSize);
+                    const liveKbps = (effBytes * 8) / (elapsedSec * 1000);
+                    const aimdState = duplexState.rateController ? duplexState.rateController.getState() : null;
+                    const aimdText = aimdState
+                        ? `${aimdState.currentFps} FPS (${Math.round(aimdState.ewmaRatio * 100)}% · ${aimdState.phase})`
+                        : `Manual ${activeFps} FPS`;
+
+                    pushPerfSample(liveKbps, activeFps, aimdText);
+
                     document.getElementById('status-label').innerText =
-                        `ARQ送信中 — Peer ${stats.peerSolvedCount}/${stats.K} (${modeTag})`;
+                        `ARQ送信中 — Peer ${stats.peerSolvedCount}/${stats.K} · ${activeFps} FPS (${modeTag})`;
                     updateTransportStatus();
+
+                    scheduleNextTick();
                 } catch (err) {
                     log(`[ERROR] Duplex QR描画エラー: ${err.message}`);
                     cancelDuplexSend();
@@ -3738,7 +4245,6 @@
             };
 
             tick();
-            duplexState.txTimer = setInterval(tick, Math.round(1000 / fps));
         }
 
         function cancelDuplexSend() {
@@ -3799,13 +4305,20 @@
                         const missStr = ack.missing.length ? ack.missing.map(i => i + 1).join(', ') : 'none';
                         log(`[DUPLEX ACK] Peer ${ack.solved}/${ack.K} | missing=[${missStr}] -> 選択再送ターゲット更新`);
                     }
+                    if (duplexState.rateController) {
+                        const rcRes = duplexState.rateController.onAck(ack.solved);
+                        duplexState.txFps = rcRes.currentFps;
+                        if (rcRes.changed) {
+                            log(`[AIMD] FPS ${rcRes.prevFps} -> ${rcRes.currentFps} (捕捉率 ${Math.round(rcRes.captureRatio * 100)}% / ${rcRes.phase})`);
+                        }
+                    }
                     updateTransportStatus();
                 } else if (evt.event === 'crc_mismatch') {
                     log(`[WARN] 相手のDONE ACKのCRC32が一致しませんでした (got=${ack.dataCrc32})`);
                 } else if (evt.event === 'delivered') {
                     const stats = duplexState.arqSender.getStats();
                     if (duplexState.txTimer !== null) {
-                        clearInterval(duplexState.txTimer);
+                        clearTimeout(duplexState.txTimer);
                         duplexState.txTimer = null;
                     }
 
@@ -3963,6 +4476,7 @@
 
                 document.getElementById('status-label').innerText =
                     `ARQ受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+                pushPerfSample((res.stats.bytesPerSec * 8) / 1000, perfScanTimestamps.length, 'RX ARQ');
                 log(`[DUPLEX RX] seq=${res.seq} -> [${res.stats.solvedCount}/${res.stats.K}] (ACK QR更新)`);
                 updateTransportStatus();
             }
@@ -4079,6 +4593,8 @@
                 applyTheme('light');
             }
             handleEngineChange();
+            initScannerCapabilities();
+            drawPerfChart();
             loadCameras(false);
         };
     </script>

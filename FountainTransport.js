@@ -1015,6 +1015,151 @@
         }
     }
 
+    /**
+     * OpticalRateController (AIMD Congestion Control for Optical Duplex ARQ)
+     * Dynamically adjusts sender FPS based on peer ACK capture ratio and ACK stalls:
+     * - Slow Start (+2 FPS) when captureRatio >= 0.80 and fps < ssthresh
+     * - Additive Increase (+1 FPS) when captureRatio >= 0.80 and fps >= ssthresh
+     * - Cruise (hold) when 0.55 <= captureRatio < 0.80
+     * - Multiplicative Decrease (x0.7) when captureRatio < 0.55 or ACK stalls
+     */
+    class OpticalRateController {
+        constructor(options = {}) {
+            this.minFps = Math.max(1, Math.floor(Number(options.minFps) || 2));
+            this.maxFps = Math.max(this.minFps, Math.min(30, Math.floor(Number(options.maxFps) || 18)));
+            const init = Math.floor(Number(options.initialFps) || 5);
+            this.currentFps = Math.max(this.minFps, Math.min(this.maxFps, init));
+            this.ssthresh = Math.max(this.minFps + 1, Math.min(this.maxFps, Math.floor(Number(options.ssthresh) || 10)));
+            this.stallTimeoutMs = Math.max(500, Math.floor(Number(options.stallTimeoutMs) || 1800));
+            this.minWindowFrames = Math.max(2, Math.floor(Number(options.minWindowFrames) || 3));
+
+            this.phase = 'slow_start';
+            this.captureRatio = 1.0;
+            this.ewmaRatio = 1.0;
+            this.framesSinceEval = 0;
+            this.lastSolvedCount = 0;
+            this.lastAckAt = null;
+            this.lastStallBackoffAt = 0;
+            this.adjustments = 0;
+        }
+
+        onFrameSent(now = Date.now()) {
+            this.framesSinceEval += 1;
+            if (this.lastAckAt === null) {
+                this.lastAckAt = now;
+            }
+        }
+
+        onAck(peerSolvedCount, now = Date.now()) {
+            this.lastAckAt = now;
+            const solved = Math.max(this.lastSolvedCount, Math.floor(Number(peerSolvedCount) || 0));
+            const deltaSolved = solved - this.lastSolvedCount;
+
+            if (this.framesSinceEval < this.minWindowFrames && deltaSolved < this.minWindowFrames) {
+                return {
+                    changed: false,
+                    prevFps: this.currentFps,
+                    currentFps: this.currentFps,
+                    captureRatio: this.captureRatio,
+                    phase: this.phase
+                };
+            }
+
+            const windowFrames = Math.max(1, this.framesSinceEval);
+            const ratio = Math.min(1, deltaSolved / windowFrames);
+            this.captureRatio = ratio;
+            this.ewmaRatio = (0.6 * ratio) + (0.4 * this.ewmaRatio);
+            this.lastSolvedCount = solved;
+            this.framesSinceEval = 0;
+
+            const prevFps = this.currentFps;
+            let nextFps = prevFps;
+
+            if (ratio >= 0.80) {
+                if (prevFps < this.ssthresh) {
+                    nextFps = Math.min(this.maxFps, prevFps + 2);
+                    this.phase = 'slow_start';
+                } else {
+                    nextFps = Math.min(this.maxFps, prevFps + 1);
+                    this.phase = 'additive_inc';
+                }
+            } else if (ratio < 0.55) {
+                this.ssthresh = Math.max(this.minFps + 1, Math.floor(prevFps * 0.75));
+                nextFps = Math.max(this.minFps, Math.floor(prevFps * 0.7));
+                this.phase = 'backoff';
+            } else {
+                this.phase = 'cruise';
+            }
+
+            this.currentFps = nextFps;
+            const changed = nextFps !== prevFps;
+            if (changed) {
+                this.adjustments += 1;
+            }
+
+            return {
+                changed: changed,
+                prevFps: prevFps,
+                currentFps: this.currentFps,
+                captureRatio: ratio,
+                phase: this.phase
+            };
+        }
+
+        onTick(now = Date.now()) {
+            if (
+                this.lastAckAt !== null &&
+                this.framesSinceEval >= this.minWindowFrames &&
+                (now - this.lastAckAt) >= this.stallTimeoutMs &&
+                (now - this.lastStallBackoffAt) >= this.stallTimeoutMs
+            ) {
+                this.lastStallBackoffAt = now;
+                this.framesSinceEval = 0;
+                const prevFps = this.currentFps;
+                this.ssthresh = Math.max(this.minFps + 1, Math.floor(prevFps * 0.75));
+                this.currentFps = Math.max(this.minFps, Math.floor(prevFps * 0.7));
+                this.captureRatio = 0;
+                this.ewmaRatio *= 0.4;
+                this.phase = 'stall_backoff';
+                const changed = this.currentFps !== prevFps;
+                if (changed) {
+                    this.adjustments += 1;
+                }
+                return {
+                    changed: changed,
+                    prevFps: prevFps,
+                    currentFps: this.currentFps,
+                    captureRatio: 0,
+                    phase: 'stall_backoff'
+                };
+            }
+            return {
+                changed: false,
+                prevFps: this.currentFps,
+                currentFps: this.currentFps,
+                captureRatio: this.captureRatio,
+                phase: this.phase
+            };
+        }
+
+        getIntervalMs() {
+            return Math.max(33, Math.round(1000 / this.currentFps));
+        }
+
+        getState() {
+            return {
+                currentFps: this.currentFps,
+                minFps: this.minFps,
+                maxFps: this.maxFps,
+                ssthresh: this.ssthresh,
+                phase: this.phase,
+                captureRatio: this.captureRatio,
+                ewmaRatio: this.ewmaRatio,
+                adjustments: this.adjustments
+            };
+        }
+    }
+
     const FountainTransport = {
         PROTOCOL_PREFIX: PROTOCOL_PREFIX,
         PING_PREFIX: PING_PREFIX,
@@ -1038,7 +1183,8 @@
         parseFinPacket: parseFinPacket,
         FountainEncoder: FountainEncoder,
         FountainDecoder: FountainDecoder,
-        DuplexArqSender: DuplexArqSender
+        DuplexArqSender: DuplexArqSender,
+        OpticalRateController: OpticalRateController
     };
 
     if (typeof module !== 'undefined' && module.exports) {
