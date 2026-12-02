@@ -9,6 +9,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="./Calculation.js"></script>
+    <script src="./FountainTransport.js"></script>
 
     <style>
         :root {
@@ -183,6 +184,7 @@
             font-family: var(--font-sans);
             font-size: 12px;
             font-weight: 500;
+            text-decoration: none;
             cursor: pointer;
             transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
         }
@@ -198,13 +200,25 @@
             cursor: not-allowed;
         }
 
+        .icon-btn-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+        }
+
+        .icon-btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+            color: var(--accent-text);
+        }
+
         /* Layout */
         .workspace {
             max-width: 1080px;
             margin: 0 auto;
             padding: 24px;
             display: grid;
-            grid-template-columns: 350px minmax(0, 1fr);
+            grid-template-columns: 360px minmax(0, 1fr);
             gap: 20px;
             align-items: start;
         }
@@ -243,6 +257,7 @@
             justify-content: space-between;
             gap: 12px;
             margin-bottom: 14px;
+            flex-wrap: wrap;
         }
 
         .panel-title {
@@ -260,6 +275,13 @@
             font-size: 12px;
             color: var(--text-muted);
             font-family: var(--font-mono);
+        }
+
+        .inline-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
         }
 
         /* Form Elements */
@@ -308,7 +330,7 @@
 
         textarea {
             resize: vertical;
-            min-height: 78px;
+            min-height: 76px;
             font-family: var(--font-mono);
             font-size: 12.5px;
         }
@@ -326,10 +348,28 @@
             cursor: not-allowed;
         }
 
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 12px;
+            font-size: 12px;
+            color: var(--text-secondary);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .checkbox-row input[type="checkbox"] {
+            width: 14px;
+            height: 14px;
+            accent-color: var(--accent);
+            margin: 0;
+        }
+
         .file-drop {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            gap: 8px;
             padding: 12px;
             border: 1px dashed var(--border-strong);
             border-radius: var(--radius-sm);
@@ -339,6 +379,60 @@
         .file-drop input[type="file"] {
             font-size: 12px;
             color: var(--text-secondary);
+            width: 100%;
+        }
+
+        .file-summary {
+            display: none;
+            padding: 9px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            font-size: 11.5px;
+            color: var(--text-secondary);
+        }
+
+        .file-summary-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .file-thumb {
+            display: none;
+            width: 40px;
+            height: 40px;
+            border-radius: 5px;
+            border: 1px solid var(--border);
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+
+        .file-meta-lines {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .file-meta-name {
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .file-meta-stats {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .hint-text {
+            font-size: 11.5px;
+            color: var(--text-muted);
+            margin-top: 6px;
+            line-height: 1.45;
         }
 
         /* Segmented controls */
@@ -488,13 +582,13 @@
         .viewport-placeholder p {
             margin: 0;
             font-size: 13px;
-            max-width: 280px;
+            max-width: 300px;
         }
 
         #send-canvas {
             display: none;
             width: 100%;
-            max-width: 420px;
+            max-width: 440px;
             height: auto;
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
@@ -563,7 +657,7 @@
             height: 100%;
             width: 0%;
             background: var(--text);
-            transition: width 0.2s ease, background-color 0.2s ease;
+            transition: width 0.18s ease, background-color 0.2s ease;
         }
 
         .progress-fill.is-complete {
@@ -578,8 +672,8 @@
         }
 
         .chunk-cell {
-            width: 12px;
-            height: 12px;
+            width: 11px;
+            height: 11px;
             border-radius: 2px;
             border: 1px solid var(--border);
             background: var(--surface);
@@ -646,8 +740,55 @@
             background: var(--status-ok-bg);
         }
 
-        #result-text {
+        .result-meta-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+
+        .meta-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .meta-chip.is-verified {
+            border-color: var(--status-ok);
+            color: var(--status-ok);
+        }
+
+        .result-preview {
             margin-top: 8px;
+        }
+
+        .result-preview img {
+            display: block;
+            max-width: 100%;
+            max-height: 360px;
+            margin: 0 auto;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            object-fit: contain;
+        }
+
+        .result-preview audio,
+        .result-preview video {
+            display: block;
+            width: 100%;
+            border-radius: var(--radius-sm);
+            background: var(--bg);
+        }
+
+        #result-text {
             padding: 10px 12px;
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
@@ -655,8 +796,23 @@
             color: var(--text);
             font-family: var(--font-mono);
             font-size: 12.5px;
+            max-height: 240px;
+            overflow-y: auto;
             word-break: break-all;
             white-space: pre-wrap;
+        }
+
+        .binary-card {
+            padding: 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 12.5px;
+            color: var(--text-secondary);
         }
 
         /* Demo Panel */
@@ -784,7 +940,7 @@
                     </svg>
                 </div>
                 <h1 class="brand-title">Optical Link</h1>
-                <span class="brand-tag">QR Transport</span>
+                <span class="brand-tag">Fountain / QR Transport</span>
             </div>
 
             <div class="header-actions">
@@ -851,7 +1007,7 @@
                                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                     <polyline points="14 2 14 8 20 8"></polyline>
                                 </svg>
-                                ファイル
+                                ファイル (任意)
                             </button>
                         </div>
                     </div>
@@ -862,14 +1018,51 @@
                     </div>
 
                     <div class="field" id="input-file-group" style="display:none;">
-                        <label for="file-input">送信ファイル</label>
+                        <label for="file-input">送信ファイル (画像 / 音声 / テキスト / バイナリ)</label>
                         <div class="file-drop">
-                            <input type="file" id="file-input">
+                            <input type="file" id="file-input" onchange="handleFileSelection()">
+                            <div class="file-summary" id="file-summary">
+                                <div class="file-summary-head">
+                                    <img class="file-thumb" id="file-thumb" alt="preview">
+                                    <div class="file-meta-lines">
+                                        <div class="file-meta-name" id="file-meta-name">-</div>
+                                        <div class="file-meta-stats" id="file-meta-stats">-</div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
                     <div class="field">
-                        <label for="protocol-select">変調方式</label>
+                        <label for="engine-select">転送方式</label>
+                        <select id="engine-select" onchange="handleEngineChange()">
+                            <option value="fountain" selected>Fountain (噴水符号・バイナリ / Gzip圧縮)</option>
+                            <option value="classic">Classic (従来テキスト方式 / 互換)</option>
+                        </select>
+                        <div class="hint-text" id="engine-hint">
+                            どのフレームを取りこぼしても必要枚数だけ拾えば自動復元されます。画像・音声・任意ファイルに対応。
+                        </div>
+                    </div>
+
+                    <div id="fountain-options">
+                        <div class="field">
+                            <label for="block-size-select">ブロック容量 (1 QR あたり)</label>
+                            <select id="block-size-select" onchange="refreshFileEstimate()">
+                                <option value="64">64 B (低画質カメラ / 遠距離向け)</option>
+                                <option value="120" selected>120 B (標準・推奨)</option>
+                                <option value="180">180 B (高速 / 高精細カメラ向け)</option>
+                                <option value="240">240 B (最大密度 / 近距離向け)</option>
+                            </select>
+                        </div>
+
+                        <label class="checkbox-row">
+                            <input type="checkbox" id="compress-checkbox" checked onchange="refreshFileEstimate()">
+                            <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
+                        </label>
+                    </div>
+
+                    <div class="field" id="classic-protocol-group" style="display:none;">
+                        <label for="protocol-select">変調方式 (Classic)</label>
                         <select id="protocol-select">
                             <option value="qr" selected>QRコード (標準)</option>
                             <option value="apriltag">AprilTag (実験的)</option>
@@ -879,11 +1072,11 @@
                     <div class="field-row">
                         <div class="field">
                             <label for="grid-size">グリッド (N×N)</label>
-                            <input type="number" id="grid-size" value="1" min="1" max="4">
+                            <input type="number" id="grid-size" value="1" min="1" max="4" onchange="refreshFileEstimate()">
                         </div>
                         <div class="field">
                             <label for="fps-input">フレーム速度 (FPS)</label>
-                            <input type="number" id="fps-input" value="5" min="1" max="30">
+                            <input type="number" id="fps-input" value="5" min="1" max="30" onchange="refreshFileEstimate()">
                         </div>
                     </div>
                 </div>
@@ -899,9 +1092,9 @@
                     <div class="field">
                         <label for="recv-protocol-select">受信プロトコル</label>
                         <select id="recv-protocol-select">
-                            <option value="auto" selected>自動検出 (推奨)</option>
-                            <option value="qr">QRコードのみ</option>
-                            <option value="apriltag">AprilTag</option>
+                            <option value="auto" selected>自動検出 (Fountain / Classic 両対応)</option>
+                            <option value="fountain">Fountain (FT1) のみ</option>
+                            <option value="qr">Classic QR のみ</option>
                         </select>
                     </div>
 
@@ -991,41 +1184,54 @@
                     <div class="progress-track">
                         <div class="progress-fill" id="progress-fill"></div>
                     </div>
-                    <div class="chunk-map" id="chunk-map" aria-label="チャンク受信マップ"></div>
+                    <div class="chunk-map" id="chunk-map" aria-label="ブロック受信マップ"></div>
                 </div>
             </div>
 
+            <!-- Restored File / Media / Text Result -->
             <div class="panel" id="result-display">
-                <div class="panel-header" style="margin-bottom: 6px;">
+                <div class="panel-header" style="margin-bottom: 8px;">
                     <h2 class="panel-title">復元完了データ</h2>
-                    <button type="button" class="icon-btn" onclick="copyResultText()">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                        </svg>
-                        <span id="copy-label">コピー</span>
-                    </button>
+                    <div class="inline-actions">
+                        <button type="button" class="icon-btn" id="btn-copy-result" onclick="copyResultText()">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span id="copy-label">コピー</span>
+                        </button>
+                        <a class="icon-btn icon-btn-primary" id="btn-download-result" href="#" download="restored.bin" style="display:none;">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                            <span>ダウンロード</span>
+                        </a>
+                    </div>
                 </div>
-                <div id="result-text"></div>
+                <div class="result-meta-bar" id="result-meta-bar"></div>
+                <div class="result-preview" id="result-preview"></div>
+                <div id="result-text" style="display:none;"></div>
             </div>
 
             <div class="panel demo-panel" id="demo-panel">
                 <div class="panel-header">
-                    <h2 class="panel-title">ループバック通信デモ</h2>
+                    <h2 class="panel-title" id="demo-title">ループバック通信デモ</h2>
                     <button type="button" class="icon-btn" onclick="closeDemoPanel()">閉じる</button>
                 </div>
                 <div class="demo-grid">
                     <div class="demo-card">
                         <h4>Sender</h4>
                         <div class="demo-metric"><span>Session</span><strong id="demo-sender-session">-</strong></div>
-                        <div class="demo-metric"><span>Packets</span><strong id="demo-sender-packets">0</strong></div>
-                        <div class="demo-metric"><span>Retry Queue</span><strong id="demo-sender-retry">none</strong></div>
+                        <div class="demo-metric"><span>Packets / K</span><strong id="demo-sender-packets">0</strong></div>
+                        <div class="demo-metric"><span>Detail</span><strong id="demo-sender-retry">-</strong></div>
                     </div>
                     <div class="demo-card">
                         <h4>Receiver</h4>
-                        <div class="demo-metric"><span>Received</span><strong id="demo-receiver-progress">0 / 0</strong></div>
-                        <div class="demo-metric"><span>Missing</span><strong id="demo-receiver-missing">none</strong></div>
-                        <div class="demo-metric"><span>Last ACK</span><strong id="demo-receiver-ack">none</strong></div>
+                        <div class="demo-metric"><span>Solved</span><strong id="demo-receiver-progress">0 / 0</strong></div>
+                        <div class="demo-metric"><span>Pending / Missing</span><strong id="demo-receiver-missing">none</strong></div>
+                        <div class="demo-metric"><span>Status / ACK</span><strong id="demo-receiver-ack">none</strong></div>
                     </div>
                 </div>
                 <div class="log-box demo-log" id="demo-log">待機中...</div>
@@ -1039,10 +1245,10 @@
                 <div class="status-grid">
                     <div class="status-item"><span class="label">Session</span><span class="value" id="status-session">waiting</span></div>
                     <div class="status-item"><span class="label">Progress</span><span class="value" id="status-progress">0 / 0</span></div>
-                    <div class="status-item"><span class="label">Missing</span><span class="value" id="status-missing">none</span></div>
-                    <div class="status-item"><span class="label">Retry Queue</span><span class="value" id="status-retry">none</span></div>
-                    <div class="status-item"><span class="label">Next Retry</span><span class="value" id="status-next-retry">none</span></div>
-                    <div class="status-item"><span class="label">Last ACK</span><span class="value" id="status-last-ack">none</span></div>
+                    <div class="status-item"><span class="label" id="label-metric-3">Droplets / Missing</span><span class="value" id="status-missing">none</span></div>
+                    <div class="status-item"><span class="label" id="label-metric-4">Buffered / Retry</span><span class="value" id="status-retry">none</span></div>
+                    <div class="status-item"><span class="label" id="label-metric-5">Throughput</span><span class="value" id="status-next-retry">-</span></div>
+                    <div class="status-item"><span class="label" id="label-metric-6">Integrity / ACK</span><span class="value" id="status-last-ack">none</span></div>
                 </div>
             </div>
 
@@ -1067,9 +1273,30 @@
         let isRunning = false;
         let transmissionToken = 0;
 
+        // Active transport runtime state
+        let activeTransportKind = 'fountain'; // 'fountain' | 'classic'
+        let fountainSender = null;            // { encoder, packed, sentDroplets, startedAt, gridSize, fps }
+        let fountainDecoder = new FountainTransport.FountainDecoder();
+        let activeResultObjectUrl = null;
+        let selectedFileThumbUrl = null;
+        let lastFountainIntegrity = 'none';
+
         const MAX_LOG_LINES = 200;
         let logBuffer = [];
         let demoLogBuffer = [];
+
+        function formatBytes(bytes) {
+            if (!Number.isFinite(bytes) || bytes < 0) return '0 B';
+            if (bytes < 1024) return `${bytes} B`;
+            if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+        }
+
+        function formatRate(bytesPerSec) {
+            if (!bytesPerSec || bytesPerSec <= 0) return '-';
+            const kbps = ((bytesPerSec * 8) / 1000).toFixed(1);
+            return `${formatBytes(bytesPerSec)}/s (${kbps} kbps)`;
+        }
 
         function applyTheme(theme) {
             const normalized = theme === 'dark' ? 'dark' : 'light';
@@ -1110,6 +1337,89 @@
             document.getElementById('btn-type-file').classList.toggle('active', type === 'file');
             document.getElementById('input-text-group').style.display = type === 'text' ? 'block' : 'none';
             document.getElementById('input-file-group').style.display = type === 'file' ? 'block' : 'none';
+        }
+
+        function handleEngineChange() {
+            const engine = document.getElementById('engine-select').value;
+            const isFountain = engine === 'fountain';
+            document.getElementById('fountain-options').style.display = isFountain ? 'block' : 'none';
+            document.getElementById('classic-protocol-group').style.display = isFountain ? 'none' : 'block';
+            document.getElementById('engine-hint').innerText = isFountain
+                ? 'どのフレームを取りこぼしても必要枚数だけ拾えば自動復元されます。画像・音声・任意ファイルに対応。'
+                : '従来の固定チャンクテキスト方式です。Python版 Receiver_QRCode.py との相互運用や ACK テストに使用します。';
+            refreshFileEstimate();
+        }
+
+        async function handleFileSelection() {
+            const input = document.getElementById('file-input');
+            const summary = document.getElementById('file-summary');
+            const thumb = document.getElementById('file-thumb');
+            const file = input.files && input.files[0];
+
+            if (selectedFileThumbUrl) {
+                URL.revokeObjectURL(selectedFileThumbUrl);
+                selectedFileThumbUrl = null;
+            }
+            thumb.style.display = 'none';
+            thumb.removeAttribute('src');
+
+            if (!file) {
+                summary.style.display = 'none';
+                return;
+            }
+
+            // バイナリファイルが選ばれたら自動的に Fountain モードへ切り替え
+            const isTextLike = (file.type && file.type.startsWith('text/')) || /\.(txt|md|json|csv|xml|log)$/i.test(file.name);
+            if (!isTextLike && document.getElementById('engine-select').value === 'classic') {
+                document.getElementById('engine-select').value = 'fountain';
+                handleEngineChange();
+            }
+
+            if (file.type && file.type.startsWith('image/')) {
+                selectedFileThumbUrl = URL.createObjectURL(file);
+                thumb.src = selectedFileThumbUrl;
+                thumb.style.display = 'block';
+            }
+
+            summary.style.display = 'block';
+            document.getElementById('file-meta-name').innerText = file.name;
+            document.getElementById('file-meta-stats').innerText = '圧縮サイズを計算中...';
+            await refreshFileEstimate();
+        }
+
+        async function refreshFileEstimate() {
+            const input = document.getElementById('file-input');
+            const file = input && input.files && input.files[0];
+            if (!file) return;
+
+            const statsEl = document.getElementById('file-meta-stats');
+            const engine = document.getElementById('engine-select').value;
+            const fps = clampInt(document.getElementById('fps-input').value, 1, 30, 5);
+            const gridSize = clampInt(document.getElementById('grid-size').value, 1, 4, 1);
+
+            if (engine === 'classic') {
+                statsEl.innerText = `${formatBytes(file.size)} | Classic (テキスト専用)`;
+                return;
+            }
+
+            try {
+                const rawBytes = new Uint8Array(await file.arrayBuffer());
+                const allowCompress = document.getElementById('compress-checkbox').checked;
+                const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+                const packed = await FountainTransport.packEnvelope(rawBytes, {
+                    name: file.name,
+                    mime: file.type || 'application/octet-stream',
+                    compress: allowCompress
+                });
+                const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
+                const estSec = Math.max(1, Math.ceil(K / (fps * gridSize * gridSize)));
+                const compText = packed.compressed
+                    ? `gzip -${Math.round(packed.savedRatio * 100)}%`
+                    : 'raw';
+                statsEl.innerText = `${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (~${estSec}s)`;
+            } catch (_) {
+                statsEl.innerText = `${formatBytes(file.size)} | ${file.type || 'binary'}`;
+            }
         }
 
         function toggleTheaterMode() {
@@ -1156,6 +1466,101 @@
             document.getElementById('demo-panel').style.display = 'none';
         }
 
+        function resetResultPanel() {
+            if (activeResultObjectUrl) {
+                URL.revokeObjectURL(activeResultObjectUrl);
+                activeResultObjectUrl = null;
+            }
+            document.getElementById('result-display').style.display = 'none';
+            document.getElementById('result-meta-bar').innerHTML = '';
+            document.getElementById('result-preview').innerHTML = '';
+            const textEl = document.getElementById('result-text');
+            textEl.innerText = '';
+            textEl.style.display = 'none';
+            document.getElementById('btn-download-result').style.display = 'none';
+            document.getElementById('btn-copy-result').style.display = 'none';
+        }
+
+        function renderRestoredResult({ dataBytes, text, name, mime, compressed, savedRatio, verified, elapsedMs }) {
+            resetResultPanel();
+
+            const resultBox = document.getElementById('result-display');
+            const metaBar = document.getElementById('result-meta-bar');
+            const previewEl = document.getElementById('result-preview');
+            const textEl = document.getElementById('result-text');
+            const dlBtn = document.getElementById('btn-download-result');
+            const copyBtn = document.getElementById('btn-copy-result');
+
+            const safeName = name || 'message.txt';
+            const safeMime = mime || 'text/plain;charset=utf-8';
+            const bytes = dataBytes instanceof Uint8Array
+                ? dataBytes
+                : FountainTransport.utf8Encode(text || '');
+
+            // Metadata chips
+            const chips = [
+                { text: safeName, verified: false },
+                { text: safeMime.split(';')[0], verified: false },
+                { text: formatBytes(bytes.length), verified: false }
+            ];
+            if (compressed) {
+                chips.push({ text: `gzip -${Math.round((savedRatio || 0) * 100)}%`, verified: false });
+            }
+            if (elapsedMs && elapsedMs > 0) {
+                const bps = Math.round((bytes.length * 1000) / elapsedMs);
+                chips.push({ text: `${(elapsedMs / 1000).toFixed(1)}s (${formatBytes(bps)}/s)`, verified: false });
+            }
+            if (verified) {
+                chips.push({ text: 'CRC32 Verified', verified: true });
+            }
+
+            chips.forEach(c => {
+                const span = document.createElement('span');
+                span.className = 'meta-chip' + (c.verified ? ' is-verified' : '');
+                span.innerText = c.text;
+                metaBar.appendChild(span);
+            });
+
+            // Always prepare Blob download
+            const blob = new Blob([bytes], { type: safeMime });
+            activeResultObjectUrl = URL.createObjectURL(blob);
+            dlBtn.href = activeResultObjectUrl;
+            dlBtn.download = safeName;
+            dlBtn.style.display = 'inline-flex';
+
+            const mimeLower = safeMime.toLowerCase();
+            if (mimeLower.startsWith('image/')) {
+                const img = document.createElement('img');
+                img.src = activeResultObjectUrl;
+                img.alt = safeName;
+                previewEl.appendChild(img);
+            } else if (mimeLower.startsWith('audio/')) {
+                const audio = document.createElement('audio');
+                audio.controls = true;
+                audio.src = activeResultObjectUrl;
+                previewEl.appendChild(audio);
+            } else if (mimeLower.startsWith('video/')) {
+                const vid = document.createElement('video');
+                vid.controls = true;
+                vid.src = activeResultObjectUrl;
+                previewEl.appendChild(vid);
+            } else if (mimeLower.startsWith('text/') || mimeLower.includes('json') || mimeLower.includes('xml') || mimeLower.includes('javascript')) {
+                const decodedText = text !== undefined ? text : FountainTransport.utf8Decode(bytes);
+                textEl.innerText = decodedText;
+                textEl.style.display = 'block';
+                copyBtn.style.display = 'inline-flex';
+            } else {
+                const card = document.createElement('div');
+                card.className = 'binary-card';
+                const info = document.createElement('span');
+                info.innerText = `バイナリファイル "${safeName}" (${formatBytes(bytes.length)}) を完全に復元しました。右上の「ダウンロード」から保存できます。`;
+                card.appendChild(info);
+                previewEl.appendChild(card);
+            }
+
+            resultBox.style.display = 'block';
+        }
+
         async function copyResultText() {
             const text = document.getElementById('result-text').innerText;
             const label = document.getElementById('copy-label');
@@ -1191,7 +1596,7 @@
                         devices = await navigator.mediaDevices.enumerateDevices();
                         videoDevices = devices.filter(device => device.kind === 'videoinput');
                     } catch (_) {
-                        // 権限拒否時でも一覧取得自体は継続する
+                        // ignore permission denial
                     } finally {
                         if (tempStream) {
                             tempStream.getTracks().forEach(track => track.stop());
@@ -1225,7 +1630,18 @@
             }
         }
 
-        function renderChunkMap(totalChunks, retryQueue) {
+        function setProgressInstant(pct, isComplete) {
+            const fill = document.getElementById('progress-fill');
+            const prevTransition = fill.style.transition;
+            fill.style.transition = 'none';
+            fill.style.width = `${pct}%`;
+            fill.classList.toggle('is-complete', Boolean(isComplete));
+            void fill.offsetWidth;
+            fill.style.transition = prevTransition || '';
+            document.getElementById('progress-percent').innerText = `${pct}%`;
+        }
+
+        function renderChunkMap(totalChunks, solvedSet, retryQueue) {
             const mapEl = document.getElementById('chunk-map');
             if (!mapEl) return;
 
@@ -1234,16 +1650,15 @@
                 return;
             }
 
-            // 視認性のため最大120セルまで表示
-            const renderCount = Math.min(totalChunks, 120);
+            const renderCount = Math.min(totalChunks, 128);
             const retrySet = new Set(retryQueue || []);
             const frag = document.createDocumentFragment();
 
             for (let i = 1; i <= renderCount; i++) {
                 const cell = document.createElement('span');
                 cell.className = 'chunk-cell';
-                cell.title = `Chunk #${i}`;
-                if (Object.prototype.hasOwnProperty.call(Calculation.receiverState.chunks, i)) {
+                cell.title = `Block #${i}`;
+                if (solvedSet && solvedSet.has(i)) {
                     cell.classList.add('is-received');
                 } else if (retrySet.has(i)) {
                     cell.classList.add('is-retry');
@@ -1256,6 +1671,64 @@
         }
 
         function updateTransportStatus() {
+            if (activeTransportKind === 'fountain' && (fountainDecoder.sessionId || fountainSender)) {
+                if (fountainDecoder.sessionId) {
+                    const stats = fountainDecoder.getStats();
+                    document.getElementById('status-session').innerText = stats.sessionId || 'waiting';
+                    document.getElementById('status-progress').innerText = `${stats.solvedCount} / ${stats.K}`;
+                    document.getElementById('label-metric-3').innerText = 'Droplets';
+                    document.getElementById('status-missing').innerText = `${stats.receivedDroplets} recv (${stats.usefulDroplets} useful)`;
+                    document.getElementById('label-metric-4').innerText = 'Pending Eq';
+                    document.getElementById('status-retry').innerText = String(stats.pendingCount);
+                    document.getElementById('label-metric-5').innerText = 'Throughput';
+                    document.getElementById('status-next-retry').innerText = formatRate(stats.bytesPerSec);
+                    document.getElementById('label-metric-6').innerText = 'Integrity';
+                    document.getElementById('status-last-ack').innerText = stats.isComplete ? lastFountainIntegrity : 'decoding';
+                    document.getElementById('telemetry-proto').innerText = `FT1 / ${stats.blockSize}B blocks`;
+
+                    const pct = stats.K > 0 ? Math.round((stats.solvedCount / stats.K) * 100) : 0;
+                    const fill = document.getElementById('progress-fill');
+                    fill.style.width = `${pct}%`;
+                    fill.classList.toggle('is-complete', stats.isComplete);
+                    document.getElementById('progress-percent').innerText = `${pct}%`;
+
+                    const solvedOneBased = new Set();
+                    for (const idx of fountainDecoder.solved.keys()) {
+                        solvedOneBased.add(idx + 1);
+                    }
+                    renderChunkMap(stats.K, solvedOneBased, []);
+                    return;
+                }
+
+                if (fountainSender) {
+                    const enc = fountainSender.encoder;
+                    const packed = fountainSender.packed;
+                    const estBps = Math.round(enc.blockSize * fountainSender.fps * fountainSender.gridSize * fountainSender.gridSize);
+                    const phase = fountainSender.sentDroplets <= enc.K ? 'systematic' : 'LT coded';
+
+                    document.getElementById('status-session').innerText = enc.sessionId;
+                    document.getElementById('status-progress').innerText = `K=${enc.K} (${fountainSender.sentDroplets} sent)`;
+                    document.getElementById('label-metric-3').innerText = 'Wire Size';
+                    document.getElementById('status-missing').innerText = `${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'})`;
+                    document.getElementById('label-metric-4').innerText = 'Stream Phase';
+                    document.getElementById('status-retry').innerText = phase;
+                    document.getElementById('label-metric-5').innerText = 'Nominal Rate';
+                    document.getElementById('status-next-retry').innerText = formatRate(estBps);
+                    document.getElementById('label-metric-6').innerText = 'CRC32';
+                    document.getElementById('status-last-ack').innerText = packed.meta.crc32;
+                    document.getElementById('telemetry-proto').innerText = `FT1 / ${fountainSender.gridSize}x${fountainSender.gridSize} / ${enc.blockSize}B`;
+
+                    const cycleProgress = Math.min(100, Math.round((Math.min(fountainSender.sentDroplets, enc.K) / enc.K) * 100));
+                    const fill = document.getElementById('progress-fill');
+                    fill.style.width = `${cycleProgress}%`;
+                    fill.classList.remove('is-complete');
+                    document.getElementById('progress-percent').innerText = `${cycleProgress}%`;
+                    renderChunkMap(enc.K, new Set(), []);
+                    return;
+                }
+            }
+
+            // Classic mode telemetry
             const sessionContext = Calculation.getSessionContext ? Calculation.getSessionContext() : { sessionId: null, retryQueue: [], nextRetryIndex: null, lastAck: null };
             const senderContext = Calculation.getSenderContext ? Calculation.getSenderContext() : { sessionId: null, packetsTotal: 0, retryQueue: [], nextRetryChunk: null };
             const sessionId = sessionContext.sessionId || senderContext.sessionId || 'waiting';
@@ -1268,9 +1741,13 @@
 
             document.getElementById('status-session').innerText = sessionId;
             document.getElementById('status-progress').innerText = `${progress.receivedCount} / ${total}`;
+            document.getElementById('label-metric-3').innerText = 'Missing';
             document.getElementById('status-missing').innerText = progress.hasMissing ? progress.missingIndexes.join(', ') : 'none';
+            document.getElementById('label-metric-4').innerText = 'Retry Queue';
             document.getElementById('status-retry').innerText = retryQueue.length ? retryQueue.join(', ') : 'none';
+            document.getElementById('label-metric-5').innerText = 'Next Retry';
             document.getElementById('status-next-retry').innerText = sessionContext.nextRetryIndex ?? senderContext.nextRetryChunk ?? 'none';
+            document.getElementById('label-metric-6').innerText = 'Last ACK';
             document.getElementById('status-last-ack').innerText = lastAck;
 
             const protoLabel = Calculation.receiverState.detectedProtocol
@@ -1283,7 +1760,9 @@
             fill.style.width = `${pct}%`;
             fill.classList.toggle('is-complete', total > 0 && progress.receivedCount === total);
             document.getElementById('progress-percent').innerText = `${pct}%`;
-            renderChunkMap(total, retryQueue);
+
+            const solvedSet = new Set(Object.keys(Calculation.receiverState.chunks).map(Number));
+            renderChunkMap(total, solvedSet, retryQueue);
         }
 
         function log(msg) {
@@ -1314,7 +1793,7 @@
             }
         }
 
-        function refreshDemoPanel() {
+        function refreshClassicDemoPanel() {
             const senderContext = Calculation.getSenderContext ? Calculation.getSenderContext() : { sessionId: 'idle', packetsTotal: 0, retryQueue: [], nextRetryChunk: null };
             const sessionContext = Calculation.getSessionContext ? Calculation.getSessionContext() : { retryQueue: [], nextRetryIndex: null, lastAck: null };
             const progress = Calculation.getProgressSummary ? Calculation.getProgressSummary() : { receivedCount: 0, totalChunks: 0, missingIndexes: [], hasMissing: false };
@@ -1328,11 +1807,172 @@
             updateTransportStatus();
         }
 
-        function startDemoExchange() {
+        async function readCurrentSenderPayload() {
+            if (dataType === 'file') {
+                const fileInput = document.getElementById('file-input');
+                const file = fileInput.files && fileInput.files[0];
+                if (!file) {
+                    throw new Error('送信ファイルを選択してください。');
+                }
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                if (bytes.length === 0) {
+                    throw new Error('選択されたファイルが空です。');
+                }
+                return {
+                    bytes: bytes,
+                    name: file.name,
+                    mime: file.type || 'application/octet-stream'
+                };
+            }
+
+            const textInput = document.getElementById('text-input').value;
+            if (!textInput || textInput.length === 0) {
+                throw new Error('送信するテキストを入力してください。');
+            }
+            return {
+                bytes: FountainTransport.utf8Encode(textInput),
+                text: textInput,
+                name: 'message.txt',
+                mime: 'text/plain;charset=utf-8'
+            };
+        }
+
+        async function startDemoExchange() {
             clearDemoTimer();
             if (isRunning) {
                 stopTransmission();
             }
+            resetResultPanel();
+
+            const engine = document.getElementById('engine-select').value;
+            if (engine === 'fountain') {
+                await startFountainDemo();
+            } else {
+                startClassicDemo();
+            }
+        }
+
+        async function startFountainDemo() {
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            setProgressInstant(0, false);
+
+            let inputPayload;
+            try {
+                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
+                    inputPayload = await readCurrentSenderPayload();
+                } else {
+                    const rawText = document.getElementById('text-input').value;
+                    const demoText = (rawText && rawText.length >= 80)
+                        ? rawText
+                        : (rawText || 'Hello Optical Stream!') + '\n' + 'Fountain Code drop-resilient optical transfer demo payload. '.repeat(6);
+                    inputPayload = {
+                        bytes: FountainTransport.utf8Encode(demoText),
+                        name: 'demo-message.txt',
+                        mime: 'text/plain;charset=utf-8'
+                    };
+                }
+            } catch (err) {
+                alert(err.message);
+                return;
+            }
+
+            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const allowCompress = document.getElementById('compress-checkbox').checked;
+            const packed = await FountainTransport.packEnvelope(inputPayload.bytes, {
+                name: inputPayload.name,
+                mime: inputPayload.mime,
+                compress: allowCompress
+            });
+
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: blockSize,
+                sessionId: 'ftdemo'
+            });
+
+            const panel = document.getElementById('demo-panel');
+            panel.style.display = 'block';
+            document.getElementById('demo-title').innerText = 'ループバック通信デモ (Fountain / 35% ドロップ耐性)';
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
+
+            setHeaderState('active', 'DEMO');
+            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
+
+            let sent = 0;
+            let dropped = 0;
+
+            const refreshDemo = () => {
+                const stats = fountainDecoder.getStats();
+                document.getElementById('demo-sender-session').innerText = encoder.sessionId;
+                document.getElementById('demo-sender-packets').innerText = `${sent} sent (K=${encoder.K})`;
+                document.getElementById('demo-sender-retry').innerText = `${dropped} dropped (ACKなし)`;
+                document.getElementById('demo-receiver-progress').innerText = `${stats.solvedCount} / ${encoder.K}`;
+                document.getElementById('demo-receiver-missing').innerText = `${stats.pendingCount} pending eq`;
+                document.getElementById('demo-receiver-ack').innerText = stats.isComplete ? 'CRC32 OK' : `${stats.receivedDroplets} droplets`;
+                updateTransportStatus();
+            };
+
+            refreshDemo();
+
+            demoTimer = setInterval(async () => {
+                if (fountainDecoder.isComplete()) {
+                    clearDemoTimer();
+                    return;
+                }
+
+                const droplet = encoder.nextDroplet();
+                sent += 1;
+
+                // 35%のフレーム落ちを再現（再送要求なしでLT符号だけで復元する）
+                const shouldDrop = encoder.K >= 2 && (sent % 3 === 2);
+                if (shouldDrop) {
+                    dropped += 1;
+                    writeDemoLog(`[DROP] seq=${droplet.seq} (${droplet.isSystematic ? 'sys' : `deg=${droplet.degree}`}) 読み取り失敗をスキップ`);
+                    refreshDemo();
+                    return;
+                }
+
+                const res = fountainDecoder.addPacket(droplet.packet);
+                if (res && res.accepted) {
+                    const solvedInfo = res.newlySolved.length > 0
+                        ? `solved +${res.newlySolved.length} [${res.newlySolved.map(i => i + 1).slice(0, 6).join(',')}${res.newlySolved.length > 6 ? '...' : ''}]`
+                        : 'buffered eq';
+                    writeDemoLog(`[RECV] seq=${droplet.seq} (${droplet.isSystematic ? 'sys' : `deg=${droplet.degree}`}) -> ${solvedInfo}`);
+
+                    if (res.isComplete) {
+                        clearDemoTimer();
+                        try {
+                            const restored = await FountainTransport.unpackEnvelope(res.envelope);
+                            lastFountainIntegrity = 'CRC32 OK';
+                            setHeaderState('done', 'DONE');
+                            writeDemoLog(`[DONE] ACKなしで100%復元完了 (${dropped}枚ドロップ / ${res.stats.receivedDroplets}枚受信 / CRC32 verified)`);
+                            renderRestoredResult({
+                                dataBytes: restored.data,
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                compressed: restored.meta.compressed,
+                                savedRatio: packed.savedRatio,
+                                verified: restored.verified,
+                                elapsedMs: res.stats.elapsedMs
+                            });
+                        } catch (err) {
+                            lastFountainIntegrity = 'ERROR';
+                            writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
+                        }
+                    }
+                }
+                refreshDemo();
+            }, 280);
+        }
+
+        function startClassicDemo() {
+            activeTransportKind = 'classic';
+            fountainSender = null;
+            fountainDecoder.reset();
+            setProgressInstant(0, false);
 
             const rawText = document.getElementById('text-input').value;
             const textData = rawText && rawText.length > 0 ? rawText : 'Hello Optical Stream! Demo transfer with retry recovery.';
@@ -1356,6 +1996,7 @@
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
+            document.getElementById('demo-title').innerText = 'ループバック通信デモ (Classic ACK/再送)';
             demoLogBuffer = [];
             document.getElementById('demo-log').textContent = '';
 
@@ -1365,7 +2006,7 @@
             setHeaderState('active', 'DEMO');
             writeDemoLog(`[HELLO] ${helloPacket}`);
             writeDemoLog(`[SEND] 送信対象: ${packets.length} packets`);
-            refreshDemoPanel();
+            refreshClassicDemoPanel();
 
             let index = 0;
             let dropChunkIndex = packets.length >= 2 ? 2 : null;
@@ -1378,7 +2019,7 @@
                     if (dropChunkIndex !== null && packet.chunkIdx === dropChunkIndex) {
                         dropChunkIndex = null;
                         writeDemoLog(`[DROP] chunk ${packet.chunkIdx}/${packets.length} の読み取り失敗をシミュレート`);
-                        refreshDemoPanel();
+                        refreshClassicDemoPanel();
                         return;
                     }
 
@@ -1402,12 +2043,18 @@
                             clearDemoTimer();
                             setHeaderState('done', 'DONE');
                             writeDemoLog(`[DONE] 復元完了: "${result.assembledData}"`);
-                            refreshDemoPanel();
+                            renderRestoredResult({
+                                text: result.assembledData,
+                                name: 'message.txt',
+                                mime: 'text/plain;charset=utf-8',
+                                verified: false
+                            });
+                            refreshClassicDemoPanel();
                             return;
                         }
                     }
 
-                    refreshDemoPanel();
+                    refreshClassicDemoPanel();
                     return;
                 }
 
@@ -1416,7 +2063,7 @@
                     const retryPacket = packets[retryIdx - 1];
                     if (!retryPacket) {
                         Calculation.removeRetryChunk(retryIdx);
-                        refreshDemoPanel();
+                        refreshClassicDemoPanel();
                         return;
                     }
 
@@ -1430,18 +2077,24 @@
                             clearDemoTimer();
                             setHeaderState('done', 'DONE');
                             writeDemoLog(`[DONE] 再送を含め全件復元完了: "${result.assembledData}"`);
+                            renderRestoredResult({
+                                text: result.assembledData,
+                                name: 'message.txt',
+                                mime: 'text/plain;charset=utf-8',
+                                verified: false
+                            });
                         }
                     } else {
                         Calculation.removeRetryChunk(retryIdx);
                     }
-                    refreshDemoPanel();
+                    refreshClassicDemoPanel();
                     return;
                 }
 
                 clearDemoTimer();
                 setHeaderState('done', 'DONE');
                 writeDemoLog('[DONE] ループバック通信デモ完了');
-                refreshDemoPanel();
+                refreshClassicDemoPanel();
             }, 600);
         }
 
@@ -1454,31 +2107,15 @@
         async function startTransmission() {
             clearDemoTimer();
 
-            let filePayload = null;
+            const engine = document.getElementById('engine-select').value;
+            let senderPayload = null;
+
             if (currentMode === 'send') {
-                if (dataType === 'file') {
-                    const fileInput = document.getElementById('file-input');
-                    const file = fileInput.files && fileInput.files[0];
-                    if (!file) {
-                        alert('送信ファイルを選択してください。');
-                        return;
-                    }
-                    try {
-                        filePayload = await file.text();
-                        if (!filePayload || filePayload.length === 0) {
-                            alert('選択されたファイルが空です。');
-                            return;
-                        }
-                    } catch (error) {
-                        alert('ファイルの読み込みに失敗しました: ' + error.message);
-                        return;
-                    }
-                } else {
-                    const textInput = document.getElementById('text-input').value;
-                    if (!textInput || textInput.length === 0) {
-                        alert('送信するテキストを入力してください。');
-                        return;
-                    }
+                try {
+                    senderPayload = await readCurrentSenderPayload();
+                } catch (err) {
+                    alert(err.message);
+                    return;
                 }
             }
 
@@ -1488,22 +2125,33 @@
             Calculation.resetReceiver();
             Calculation.resetSender();
             Calculation.resetSession();
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            resetResultPanel();
+            setProgressInstant(0, false);
 
-            document.getElementById('result-display').style.display = 'none';
-            document.getElementById('result-text').innerText = '';
             document.getElementById('viewport-placeholder').style.display = 'none';
-
             document.getElementById('btn-start').style.display = 'none';
             document.getElementById('btn-stop').style.display = 'inline-flex';
 
             setFormDisabled(true);
-            updateTransportStatus();
 
             if (currentMode === 'send') {
+                activeTransportKind = engine;
                 setHeaderState('active', 'TX');
-                runSender(filePayload);
+                if (engine === 'fountain') {
+                    await runFountainSender(senderPayload, transmissionToken);
+                } else {
+                    const classicText = senderPayload.text !== undefined
+                        ? senderPayload.text
+                        : FountainTransport.utf8Decode(senderPayload.bytes);
+                    runClassicSender(classicText);
+                }
             } else {
+                activeTransportKind = 'fountain';
                 setHeaderState('active', 'RX');
+                updateTransportStatus();
                 runReceiver(transmissionToken);
             }
         }
@@ -1554,8 +2202,12 @@
                 Calculation.resetReceiver();
                 Calculation.resetSender();
                 Calculation.resetSession();
+                fountainSender = null;
+                fountainDecoder.reset();
+                lastFountainIntegrity = 'none';
                 setHeaderState('idle', 'IDLE');
                 document.getElementById('status-label').innerText = "待機中";
+                setProgressInstant(0, false);
                 updateTransportStatus();
                 log("システムを停止しました。");
             } else {
@@ -1564,7 +2216,7 @@
             }
         }
 
-        // --- AprilTag 描画処理 (実験的ビジュアルマーカー) ---
+        // --- AprilTag 描画処理 (Classic 実験的ビジュアルマーカー) ---
         function drawAprilTag(ctx, seedValue, x, y, size) {
             ctx.fillStyle = "white";
             ctx.fillRect(x, y, size, size);
@@ -1651,8 +2303,114 @@
             }
         }
 
-        // --- 送信処理 ---
-        function runSender(customText = null) {
+        function renderQrGrid(ctx, container, canvas, gridSize, texts) {
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (texts.length === 1 && gridSize === 1) {
+                drawSingleQr(ctx, container, texts[0], 0, 0, canvas.width);
+                return;
+            }
+
+            const cellsPerFrame = gridSize * gridSize;
+            const gap = 12;
+            const cellSize = (canvas.width - gap * (gridSize + 1)) / gridSize;
+            for (let idx = 0; idx < texts.length && idx < cellsPerFrame; idx++) {
+                const r = Math.floor(idx / gridSize);
+                const c = idx % gridSize;
+                const x = gap + c * (cellSize + gap);
+                const y = gap + r * (cellSize + gap);
+                drawSingleQr(ctx, container, texts[idx], x, y, cellSize);
+            }
+        }
+
+        // --- Fountain 送信処理 (任意バイナリ + Gzip + 噴水符号) ---
+        async function runFountainSender(payload, myToken) {
+            if (typeof QRCode === 'undefined') {
+                alert('QRコード生成ライブラリの読み込みに失敗しています。ネットワーク接続を確認してください。');
+                stopTransmission();
+                return;
+            }
+
+            const fpsInput = document.getElementById('fps-input');
+            const gridInput = document.getElementById('grid-size');
+            const fps = clampInt(fpsInput.value, 1, 30, 5);
+            const gridSize = clampInt(gridInput.value, 1, 4, 1);
+            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const allowCompress = document.getElementById('compress-checkbox').checked;
+            fpsInput.value = String(fps);
+            gridInput.value = String(gridSize);
+
+            document.getElementById('status-label').innerText = 'パッキング・圧縮処理中...';
+
+            let packed;
+            try {
+                packed = await FountainTransport.packEnvelope(payload.bytes, {
+                    name: payload.name,
+                    mime: payload.mime,
+                    compress: allowCompress
+                });
+            } catch (err) {
+                alert('データ圧縮・パッキングに失敗しました: ' + err.message);
+                stopTransmission();
+                return;
+            }
+
+            if (myToken !== transmissionToken || !isRunning) return;
+
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
+            fountainSender = {
+                encoder: encoder,
+                packed: packed,
+                sentDroplets: 0,
+                startedAt: Date.now(),
+                gridSize: gridSize,
+                fps: fps
+            };
+
+            const canvas = document.getElementById('send-canvas');
+            const targetCanvasSize = gridSize > 1 ? Math.min(720, gridSize * 260) : 440;
+            canvas.width = targetCanvasSize;
+            canvas.height = targetCanvasSize;
+            const ctx = canvas.getContext('2d');
+            canvas.style.display = 'block';
+            document.getElementById('video-box').style.display = 'none';
+
+            const container = document.getElementById('qrcode-temp-container');
+            const cellsPerFrame = gridSize * gridSize;
+
+            log(`[FT1] 送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / ${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'})`);
+            log(`[FT1] session=${encoder.sessionId} | K=${encoder.K} blocks | ${blockSize}B/QR | ${gridSize}x${gridSize} | ${fps} FPS`);
+
+            const tick = () => {
+                if (!isRunning || myToken !== transmissionToken || !fountainSender) return;
+                try {
+                    const batchTexts = [];
+                    let lastDroplet = null;
+                    for (let i = 0; i < cellsPerFrame; i++) {
+                        const d = encoder.nextDroplet();
+                        batchTexts.push(d.packet);
+                        lastDroplet = d;
+                        fountainSender.sentDroplets += 1;
+                    }
+                    renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
+
+                    const phaseLabel = lastDroplet && lastDroplet.isSystematic ? 'systematic' : `LT deg=${lastDroplet ? lastDroplet.degree : '-'}`;
+                    document.getElementById('status-label').innerText =
+                        `送信中 (Fountain) — seq #${lastDroplet.seq} (${phaseLabel} / K=${encoder.K})`;
+                    updateTransportStatus();
+                } catch (err) {
+                    log(`[ERROR] Fountain QR描画エラー: ${err.message}`);
+                    stopTransmission();
+                }
+            };
+
+            tick();
+            animationTimer = setInterval(tick, Math.round(1000 / fps));
+        }
+
+        // --- Classic 送信処理 ---
+        function runClassicSender(textData) {
             if (animationTimer !== null) {
                 clearInterval(animationTimer);
                 animationTimer = null;
@@ -1665,7 +2423,6 @@
             fpsInput.value = String(fps);
             gridInput.value = String(gridSize);
 
-            const textData = customText !== null ? customText : document.getElementById('text-input').value;
             const protocol = document.getElementById('protocol-select').value;
 
             if (protocol === 'qr' && typeof QRCode === 'undefined') {
@@ -1706,9 +2463,9 @@
 
             const container = document.getElementById('qrcode-temp-container');
 
-            document.getElementById('status-label').innerText = `送信中 — ${protocol.toUpperCase()} / ${gridSize}x${gridSize} / ${fps} FPS`;
+            document.getElementById('status-label').innerText = `送信中 (Classic) — ${protocol.toUpperCase()} / ${gridSize}x${gridSize} / ${fps} FPS`;
             updateTransportStatus();
-            log(`[SEND] 送信開始: session=${sessionId} | ${protocol.toUpperCase()} | ${gridSize}x${gridSize} | 全 ${packets.length} コマ`);
+            log(`[SEND] Classic送信開始: session=${sessionId} | ${protocol.toUpperCase()} | ${gridSize}x${gridSize} | 全 ${packets.length} コマ`);
             if (protocol === 'apriltag') {
                 log('[WARN] ブラウザ版 AprilTag は送信ビジュアルデモのみ対応です（受信デコードは QRコード のみ対応）。');
             }
@@ -1716,23 +2473,7 @@
 
             const renderFrame = (framePackets, frameSeedIndex) => {
                 if (protocol === 'qr') {
-                    ctx.fillStyle = "#ffffff";
-                    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-                    if (framePackets.length === 1 && gridSize === 1) {
-                        drawSingleQr(ctx, container, framePackets[0].headerText, 0, 0, canvas.width);
-                        return;
-                    }
-
-                    const gap = 12;
-                    const cellSize = (canvas.width - gap * (gridSize + 1)) / gridSize;
-                    for (let idx = 0; idx < framePackets.length && idx < cellsPerFrame; idx++) {
-                        const r = Math.floor(idx / gridSize);
-                        const c = idx % gridSize;
-                        const x = gap + c * (cellSize + gap);
-                        const y = gap + r * (cellSize + gap);
-                        drawSingleQr(ctx, container, framePackets[idx].headerText, x, y, cellSize);
-                    }
+                    renderQrGrid(ctx, container, canvas, gridSize, framePackets.map(p => p.headerText));
                 } else {
                     const headerText = framePackets[0].headerText;
                     ctx.fillStyle = "black";
@@ -1850,11 +2591,6 @@
                 return;
             }
 
-            const recvProtocol = document.getElementById('recv-protocol-select').value;
-            if (recvProtocol === 'apriltag') {
-                log('[WARN] ブラウザ受信機は jsQR を使用しているため QRコード のみデコード可能です。');
-            }
-
             const cameraId = document.getElementById('camera-select').value;
             const video = document.getElementById('receive-video');
             const videoBox = document.getElementById('video-box');
@@ -1934,10 +2670,85 @@
             }
         }
 
-        // 受信データ解析
+        async function handleFountainPacket(cleanText) {
+            const prevSession = fountainDecoder.sessionId;
+            const res = fountainDecoder.addPacket(cleanText);
+            if (!res) {
+                log('[WARN] 破損またはチェックサム不一致の Fountain パケットを無視しました');
+                return;
+            }
+
+            activeTransportKind = 'fountain';
+
+            if (!res.accepted) {
+                return;
+            }
+
+            if (prevSession !== res.stats.sessionId) {
+                log(`[FT1] 新規セッション検出: session=${res.stats.sessionId} | K=${res.stats.K} | ${formatBytes(res.stats.totalBytes)}`);
+            }
+
+            const solvedStr = res.newlySolved.length > 0
+                ? `+${res.newlySolved.length} solved`
+                : 'buffered';
+            log(`[FT1] seq=${res.seq} (deg=${res.degree}) -> ${solvedStr} [${res.stats.solvedCount}/${res.stats.K}]`);
+            document.getElementById('status-label').innerText =
+                `受信中 (Fountain) — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+            updateTransportStatus();
+
+            if (res.isComplete) {
+                try {
+                    const restored = await FountainTransport.unpackEnvelope(res.envelope);
+                    lastFountainIntegrity = 'CRC32 OK';
+                    const savedRatio = restored.meta.compressed && restored.meta.size > 0
+                        ? Math.max(0, 1 - (res.stats.totalBytes / restored.meta.size))
+                        : 0;
+
+                    document.getElementById('status-label').innerText =
+                        `受信完了 (Fountain) — ${restored.meta.name} (${formatBytes(restored.data.length)})`;
+                    log(`[DONE] 全件復元・CRC32検証完了: ${restored.meta.name} (${formatBytes(restored.data.length)} / ${res.stats.receivedDroplets} droplets)`);
+
+                    renderRestoredResult({
+                        dataBytes: restored.data,
+                        name: restored.meta.name,
+                        mime: restored.meta.mime,
+                        compressed: restored.meta.compressed,
+                        savedRatio: savedRatio,
+                        verified: restored.verified,
+                        elapsedMs: res.stats.elapsedMs
+                    });
+
+                    stopTransmission({ preserveCompletion: true });
+                } catch (err) {
+                    lastFountainIntegrity = 'CRC ERROR';
+                    log(`[ERROR] 復号または整合性検証に失敗しました: ${err.message}`);
+                    updateTransportStatus();
+                }
+            }
+        }
+
+        // 受信データ解析 (Fountain FT1 / Classic 自動振り分け)
         function parseReceivedData(rawText) {
             const cleanText = String(rawText || '').replace(/\r?\n/g, '').trim();
             if (!cleanText) return;
+
+            const recvProtocol = document.getElementById('recv-protocol-select').value;
+
+            // 1. Fountain Transport (FT1)
+            if (cleanText.startsWith(`${FountainTransport.PROTOCOL_PREFIX}|`)) {
+                if (recvProtocol !== 'auto' && recvProtocol !== 'fountain') {
+                    return;
+                }
+                handleFountainPacket(cleanText);
+                return;
+            }
+
+            if (recvProtocol === 'fountain') {
+                return;
+            }
+
+            // 2. Classic Transport (HELLO / ACK / QR)
+            activeTransportKind = 'classic';
 
             const handshake = Calculation.parseHandshakePacket(cleanText);
             if (handshake) {
@@ -1959,7 +2770,6 @@
                 return;
             }
 
-            const recvProtocol = document.getElementById('recv-protocol-select').value;
             if (recvProtocol !== 'auto') {
                 const rawProto = cleanText.split('|')[0].trim().toLowerCase();
                 if (rawProto && rawProto !== recvProtocol) {
@@ -2002,10 +2812,12 @@
                     document.getElementById('status-label').innerText = `受信完了 (${progress.receivedCount}/${progress.totalChunks})`;
                     log(`[DONE] 全件受信完了 (${progress.totalChunks} packets)`);
 
-                    const resultBox = document.getElementById('result-display');
-                    const resultText = document.getElementById('result-text');
-                    resultText.innerText = result.assembledData;
-                    resultBox.style.display = 'block';
+                    renderRestoredResult({
+                        text: result.assembledData,
+                        name: 'message.txt',
+                        mime: 'text/plain;charset=utf-8',
+                        verified: false
+                    });
 
                     stopTransmission({ preserveCompletion: true });
                 }
@@ -2024,6 +2836,7 @@
             } catch (_) {
                 applyTheme('light');
             }
+            handleEngineChange();
             loadCameras(false);
         };
     </script>
