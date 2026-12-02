@@ -446,6 +446,15 @@
             border: 1px solid var(--border);
         }
 
+        .segmented.segmented-3 {
+            grid-template-columns: repeat(3, 1fr);
+        }
+
+        .segmented.segmented-3 .seg-btn {
+            padding: 7px 6px;
+            font-size: 12px;
+        }
+
         .seg-btn {
             display: inline-flex;
             align-items: center;
@@ -558,10 +567,199 @@
             border: 1px solid var(--border);
             background: var(--surface);
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
+            gap: 14px;
             overflow: hidden;
             padding: 20px;
+        }
+
+        .viewport-stage.is-duplex {
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            justify-content: center;
+            gap: 18px;
+        }
+
+        .duplex-qr-col {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            flex: 1 1 300px;
+            max-width: 440px;
+        }
+
+        .duplex-qr-col.is-visible {
+            display: flex;
+        }
+
+        .duplex-qr-caption {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--bg);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            max-width: 100%;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .duplex-qr-caption[data-kind="ack"],
+        .duplex-qr-caption[data-kind="done"] {
+            border-color: var(--status-ok);
+            color: var(--status-ok);
+            background: var(--status-ok-bg);
+        }
+
+        .duplex-qr-caption[data-kind="tx"] {
+            border-color: var(--text);
+            color: var(--text);
+        }
+
+        .duplex-cam-col {
+            display: none;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 8px;
+            width: 100%;
+            max-width: 480px;
+        }
+
+        .viewport-stage.is-duplex .duplex-cam-col {
+            width: 210px;
+            max-width: 210px;
+            flex: 0 0 210px;
+        }
+
+        .duplex-cam-col.is-visible {
+            display: flex;
+        }
+
+        @media (max-width: 640px) {
+            .viewport-stage.is-duplex .duplex-cam-col {
+                width: 100%;
+                flex: 1 1 100%;
+                max-width: 300px;
+            }
+        }
+
+        .peer-link-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 6px 9px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .peer-link-bar[data-linked="true"] {
+            border-color: var(--status-ok);
+            color: var(--status-ok);
+            background: var(--status-ok-bg);
+        }
+
+        .peer-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: currentColor;
+            flex-shrink: 0;
+        }
+
+        .duplex-history-panel {
+            display: none;
+        }
+
+        .duplex-history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 360px;
+            overflow-y: auto;
+        }
+
+        .duplex-entry {
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            background: var(--surface);
+            padding: 10px 12px;
+        }
+
+        .duplex-entry.is-delivered {
+            border-color: var(--status-ok);
+        }
+
+        .duplex-entry-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 6px;
+        }
+
+        .duplex-dir {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            font-weight: 600;
+            padding: 1px 6px;
+            border-radius: 4px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        .duplex-entry-meta {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .duplex-entry-body {
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            word-break: break-word;
+            white-space: pre-wrap;
+        }
+
+        .duplex-entry-body img {
+            display: block;
+            max-width: 100%;
+            max-height: 180px;
+            margin-top: 6px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            object-fit: contain;
+        }
+
+        .duplex-entry-body audio {
+            display: block;
+            width: 100%;
+            margin-top: 6px;
+        }
+
+        .duplex-subsection {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid var(--border);
         }
 
         .viewport-placeholder {
@@ -890,7 +1088,8 @@
         body.theater-mode #control-column,
         body.theater-mode #telemetry-panel,
         body.theater-mode #log-panel,
-        body.theater-mode #demo-panel {
+        body.theater-mode #demo-panel,
+        body.theater-mode #duplex-history-panel {
             display: none !important;
         }
 
@@ -972,21 +1171,34 @@
 
                 <div class="field">
                     <label>通信モード</label>
-                    <div class="segmented">
+                    <div class="segmented segmented-3">
                         <button type="button" class="seg-btn active" id="btn-mode-send" onclick="setMode('send')">
                             <svg class="ico" viewBox="0 0 24 24">
                                 <path d="M12 19V5"></path>
                                 <path d="m5 12 7-7 7 7"></path>
                             </svg>
-                            送信 (Sender)
+                            送信
                         </button>
                         <button type="button" class="seg-btn" id="btn-mode-receive" onclick="setMode('receive')">
                             <svg class="ico" viewBox="0 0 24 24">
                                 <path d="M12 5v14"></path>
                                 <path d="m19 12-7 7-7-7"></path>
                             </svg>
-                            受信 (Receiver)
+                            受信
                         </button>
+                        <button type="button" class="seg-btn" id="btn-mode-duplex" onclick="setMode('duplex')">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M7 16V4m0 0-4 4m4-4 4 4"></path>
+                                <path d="M17 8v12m0 0 4-4m-4 4-4-4"></path>
+                            </svg>
+                            双方向 (ARQ)
+                        </button>
+                    </div>
+                </div>
+
+                <div id="duplex-info-banner" style="display:none;" class="field">
+                    <div class="hint-text" style="margin-top:0; padding:9px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                        2台の端末を画面とカメラで向かい合わせて使います。相手画面の ACK QR を読み取り、欠損ブロックだけを選択再送して CRC32 配送確認まで自動完了します。
                     </div>
                 </div>
 
@@ -1117,13 +1329,23 @@
                         <svg class="ico" viewBox="0 0 24 24">
                             <polygon points="6 4 20 12 6 20 6 4"></polygon>
                         </svg>
-                        通信開始
+                        <span id="btn-start-label">通信開始</span>
+                    </button>
+                    <button type="button" class="btn btn-primary" id="btn-duplex-send" onclick="sendDuplexPayload()" style="display:none;">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                        ARQ 確実送信
+                    </button>
+                    <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
+                        送信キャンセル (リンク維持)
                     </button>
                     <button type="button" class="btn btn-danger" id="btn-stop" onclick="stopTransmission()">
                         <svg class="ico" viewBox="0 0 24 24">
                             <rect x="6" y="6" width="12" height="12" rx="1"></rect>
                         </svg>
-                        通信停止
+                        <span id="btn-stop-label">通信停止</span>
                     </button>
                     <button type="button" class="btn" id="btn-demo-start" onclick="startDemoExchange()">
                         <svg class="ico" viewBox="0 0 24 24">
@@ -1132,7 +1354,7 @@
                             <polyline points="7 23 3 19 7 15"></polyline>
                             <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
                         </svg>
-                        ループバック通信デモ
+                        <span id="btn-demo-label">ループバック通信デモ</span>
                     </button>
                 </div>
             </section>
@@ -1154,7 +1376,7 @@
                     </button>
                 </div>
 
-                <div class="viewport-stage">
+                <div class="viewport-stage" id="viewport-stage">
                     <div class="viewport-placeholder" id="viewport-placeholder">
                         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
                             <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -1163,15 +1385,28 @@
                             <path d="M14 14h3v3h-3z"></path>
                             <path d="M19 19h2v2h-2z"></path>
                         </svg>
-                        <p>左側のパネルから送信または受信を開始すると、ここに光学フレームが表示されます。</p>
+                        <p>左側のパネルから送信・受信・双方向リンクを開始すると、ここに光学フレームが表示されます。</p>
                     </div>
 
                     <div id="qrcode-temp-container" style="display:none;"></div>
-                    <canvas id="send-canvas" width="400" height="400"></canvas>
 
-                    <div class="video-container" id="video-box">
-                        <video id="receive-video" autoplay playsinline></video>
-                        <div id="roi-overlay"></div>
+                    <div class="duplex-qr-col" id="qr-col">
+                        <div class="duplex-qr-caption" id="duplex-qr-caption" style="display:none;" data-kind="ping">BEACON: FT1PING</div>
+                        <canvas id="send-canvas" width="400" height="400"></canvas>
+                    </div>
+
+                    <div class="duplex-cam-col" id="cam-col">
+                        <div class="peer-link-bar" id="peer-link-bar" style="display:none;" data-linked="false">
+                            <span style="display:inline-flex; align-items:center; gap:6px;">
+                                <span class="peer-dot"></span>
+                                <span id="peer-link-text">SEARCHING PEER</span>
+                            </span>
+                            <span id="peer-link-id">-</span>
+                        </div>
+                        <div class="video-container" id="video-box">
+                            <video id="receive-video" autoplay playsinline></video>
+                            <div id="roi-overlay"></div>
+                        </div>
                     </div>
                     <canvas id="scan-canvas" style="display:none;"></canvas>
                 </div>
@@ -1186,6 +1421,15 @@
                     </div>
                     <div class="chunk-map" id="chunk-map" aria-label="ブロック受信マップ"></div>
                 </div>
+            </div>
+
+            <!-- Duplex Exchange History -->
+            <div class="panel duplex-history-panel" id="duplex-history-panel">
+                <div class="panel-header" style="margin-bottom: 10px;">
+                    <h2 class="panel-title">双方向送受信履歴 (Exchange Log)</h2>
+                    <button type="button" class="icon-btn" onclick="clearDuplexHistory()">履歴クリア</button>
+                </div>
+                <div class="duplex-history-list" id="duplex-history-list"></div>
             </div>
 
             <!-- Restored File / Media / Text Result -->
@@ -1281,6 +1525,31 @@
         let selectedFileThumbUrl = null;
         let lastFountainIntegrity = 'none';
 
+        // Duplex ARQ runtime state
+        const localPeerId = 'p' + Math.random().toString(36).slice(2, 7);
+        let duplexState = {
+            active: false,
+            phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done'
+            peerId: null,
+            lastPeerSeenAt: 0,
+            arqSender: null,             // FountainTransport.DuplexArqSender
+            txPacked: null,
+            txHistoryEntryId: null,
+            txGridSize: 1,
+            txFps: 5,
+            txTimer: null,
+            finTimer: null,
+            rxDoneTimer: null,
+            rxDoneAt: 0,
+            rxDoneSessionId: null,
+            rxDoneAckPacket: null,
+            linkCheckTimer: null,
+            completedRxSessions: new Map(), // sessionId -> { ackPacket }
+            lastQrText: null
+        };
+        let duplexHistoryObjectUrls = [];
+        let duplexHistorySeq = 0;
+
         const MAX_LOG_LINES = 200;
         let logBuffer = [];
         let demoLogBuffer = [];
@@ -1326,9 +1595,34 @@
             currentMode = mode;
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
             document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
-            document.getElementById('section-sender-options').style.display = mode === 'send' ? 'block' : 'none';
-            document.getElementById('section-receiver-options').style.display = mode === 'receive' ? 'block' : 'none';
-            if (mode === 'receive') loadCameras(true);
+            document.getElementById('btn-mode-duplex').classList.toggle('active', mode === 'duplex');
+
+            const isSend = mode === 'send';
+            const isRecv = mode === 'receive';
+            const isDuplex = mode === 'duplex';
+
+            document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
+            document.getElementById('section-sender-options').style.display = (isSend || isDuplex) ? 'block' : 'none';
+            document.getElementById('section-receiver-options').style.display = (isRecv || isDuplex) ? 'block' : 'none';
+
+            // 双方向モードは常に Fountain ARQ エンジンを使用するため方式切替を簡略化
+            const engineField = document.getElementById('engine-select').closest('.field');
+            const recvProtoField = document.getElementById('recv-protocol-select').closest('.field');
+            if (isDuplex) {
+                document.getElementById('engine-select').value = 'fountain';
+                handleEngineChange();
+                if (engineField) engineField.style.display = 'none';
+                if (recvProtoField) recvProtoField.style.display = 'none';
+            } else {
+                if (engineField) engineField.style.display = 'block';
+                if (recvProtoField) recvProtoField.style.display = 'block';
+            }
+
+            document.getElementById('btn-start-label').innerText = isDuplex ? '双方向リンク開始' : '通信開始';
+            document.getElementById('btn-stop-label').innerText = isDuplex ? 'リンク切断' : '通信停止';
+            document.getElementById('btn-demo-label').innerText = isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ';
+
+            if (isRecv || isDuplex) loadCameras(true);
         }
 
         function setDataType(type) {
@@ -1447,13 +1741,32 @@
         function setFormDisabled(disabled) {
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
-                if (el.id === 'btn-stop') return;
-                if (el.id === 'btn-calibrate' && currentMode === 'receive') {
+                if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx') return;
+                if (el.id === 'btn-calibrate' && (currentMode === 'receive' || currentMode === 'duplex')) {
                     el.disabled = false;
                     return;
                 }
                 el.disabled = disabled;
             });
+        }
+
+        function setDuplexPayloadDisabled(disabled) {
+            // 双方向リンク維持中、モード切替・カメラ選択・デモボタンはロックしつつ送信ペイロードのみ制御する
+            const modeBtns = ['btn-mode-send', 'btn-mode-receive', 'btn-mode-duplex', 'camera-select', 'btn-demo-start'];
+            modeBtns.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = true;
+            });
+
+            const payloadInputs = document.querySelectorAll('#section-sender-options input, #section-sender-options select, #section-sender-options textarea, #section-sender-options button');
+            payloadInputs.forEach(el => {
+                el.disabled = disabled;
+            });
+
+            const calBtn = document.getElementById('btn-calibrate');
+            if (calBtn) calBtn.disabled = false;
+            const sendBtn = document.getElementById('btn-duplex-send');
+            if (sendBtn) sendBtn.disabled = disabled;
         }
 
         function clearLogs() {
@@ -1671,6 +1984,46 @@
         }
 
         function updateTransportStatus() {
+            // Duplex ARQ active TX telemetry (mirrors Peer's live ACK progress!)
+            if (duplexState.active && duplexState.arqSender && (duplexState.phase === 'tx' || duplexState.phase === 'fin')) {
+                const stats = duplexState.arqSender.getStats();
+                const packed = duplexState.txPacked;
+                document.getElementById('status-session').innerText = stats.sessionId;
+                document.getElementById('status-progress').innerText = `Peer ${stats.peerSolvedCount} / ${stats.K}`;
+                document.getElementById('label-metric-3').innerText = 'TX / ARQ Retry';
+                document.getElementById('status-missing').innerText = `${stats.sentCount} sent (${stats.selectiveRetryCount} retry)`;
+                document.getElementById('label-metric-4').innerText = 'Peer Missing';
+                document.getElementById('status-retry').innerText = stats.peerMissing.length
+                    ? stats.peerMissing.slice(0, 6).map(i => i + 1).join(', ')
+                    : (stats.delivered ? 'none' : 'waiting ACK');
+                document.getElementById('label-metric-5').innerText = 'ACK Received';
+                document.getElementById('status-next-retry').innerText = `${stats.ackCount} ACKs`;
+                document.getElementById('label-metric-6').innerText = 'Delivery';
+                document.getElementById('status-last-ack').innerText = stats.delivered ? 'CRC32 Confirmed' : (packed ? packed.meta.crc32 : 'sending');
+                document.getElementById('telemetry-proto').innerText = `DUPLEX ARQ / ${duplexState.txGridSize}x${duplexState.txGridSize}`;
+
+                const pct = stats.K > 0 ? Math.round((stats.peerSolvedCount / stats.K) * 100) : 0;
+                const fill = document.getElementById('progress-fill');
+                fill.style.width = `${pct}%`;
+                fill.classList.toggle('is-complete', stats.delivered);
+                document.getElementById('progress-percent').innerText = `${pct}%`;
+
+                const missingOneBased = stats.peerMissing.map(i => i + 1);
+                const solvedSet = new Set();
+                if (stats.delivered) {
+                    for (let i = 1; i <= stats.K; i++) solvedSet.add(i);
+                } else if (stats.ackCount > 0) {
+                    const missSet = new Set(missingOneBased);
+                    for (let i = 1; i <= stats.K; i++) {
+                        if (!missSet.has(i) && solvedSet.size < stats.peerSolvedCount) {
+                            solvedSet.add(i);
+                        }
+                    }
+                }
+                renderChunkMap(stats.K, solvedSet, missingOneBased);
+                return;
+            }
+
             if (activeTransportKind === 'fountain' && (fountainDecoder.sessionId || fountainSender)) {
                 if (fountainDecoder.sessionId) {
                     const stats = fountainDecoder.getStats();
@@ -1844,12 +2197,176 @@
             }
             resetResultPanel();
 
+            if (currentMode === 'duplex') {
+                await startDuplexDemo();
+                return;
+            }
+
             const engine = document.getElementById('engine-select').value;
             if (engine === 'fountain') {
                 await startFountainDemo();
             } else {
                 startClassicDemo();
             }
+        }
+
+        async function startDuplexDemo() {
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            setProgressInstant(0, false);
+
+            let inputPayload;
+            try {
+                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
+                    inputPayload = await readCurrentSenderPayload();
+                } else {
+                    const rawText = document.getElementById('text-input').value;
+                    const demoText = (rawText && rawText.length >= 160)
+                        ? rawText
+                        : (rawText || 'Hello Duplex ARQ!') + '\n' + 'Bidirectional Optical ARQ verified transfer with Selective Repeat & CRC32 confirmation. '.repeat(4);
+                    inputPayload = {
+                        bytes: FountainTransport.utf8Encode(demoText),
+                        name: 'duplex-demo.txt',
+                        mime: 'text/plain;charset=utf-8'
+                    };
+                }
+            } catch (err) {
+                alert(err.message);
+                return;
+            }
+
+            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const allowCompress = document.getElementById('compress-checkbox').checked;
+            const packed = await FountainTransport.packEnvelope(inputPayload.bytes, {
+                name: inputPayload.name,
+                mime: inputPayload.mime,
+                compress: allowCompress
+            });
+
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: blockSize,
+                sessionId: 'dpx01'
+            });
+            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32);
+
+            const panel = document.getElementById('demo-panel');
+            panel.style.display = 'block';
+            document.getElementById('demo-title').innerText = '双方向 ARQ デモ (選択再送 + CRC32 配送確認)';
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
+
+            const outEntryId = appendDuplexHistory({
+                direction: 'OUT',
+                name: inputPayload.name,
+                mime: inputPayload.mime,
+                size: packed.originalSize,
+                status: '配送中 (ARQ Demo)'
+            });
+
+            setHeaderState('active', 'ARQ DEMO');
+            writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId)} <-> PEER LOCKED`);
+            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
+
+            // 系統パスの約35%を初回ドロップさせる
+            const dropOnce = new Set();
+            for (let i = 0; i < encoder.K; i++) {
+                if (encoder.K >= 2 && i % 3 === 1) dropOnce.add(i);
+            }
+            let dropped = 0;
+            let lastAckStr = null;
+
+            const refreshDemo = () => {
+                const rStats = fountainDecoder.getStats();
+                const sStats = arqSender.getStats();
+                document.getElementById('demo-sender-session').innerText = sStats.sessionId;
+                document.getElementById('demo-sender-packets').innerText = `${sStats.sentCount} sent (K=${sStats.K})`;
+                document.getElementById('demo-sender-retry').innerText = `${sStats.selectiveRetryCount} selective retry / ${dropped} drop`;
+                document.getElementById('demo-receiver-progress').innerText = `${rStats.solvedCount} / ${sStats.K}`;
+                document.getElementById('demo-receiver-missing').innerText = rStats.isComplete
+                    ? 'none'
+                    : (fountainDecoder.getMissingIndices(6).map(i => i + 1).join(',') || 'none');
+                document.getElementById('demo-receiver-ack').innerText = sStats.delivered ? 'DONE + FIN' : `${sStats.ackCount} ACKs`;
+                updateTransportStatus();
+            };
+
+            refreshDemo();
+
+            demoTimer = setInterval(async () => {
+                if (arqSender.delivered) {
+                    clearDemoTimer();
+                    return;
+                }
+
+                const droplet = arqSender.nextDroplet();
+                if (!droplet) {
+                    clearDemoTimer();
+                    return;
+                }
+
+                if (droplet.isSystematic && dropOnce.has(droplet.seq)) {
+                    dropOnce.delete(droplet.seq);
+                    dropped += 1;
+                    writeDemoLog(`[DROP] seq=${droplet.seq} (block #${droplet.seq + 1}) 欠損をシミュレート`);
+                } else {
+                    const res = fountainDecoder.addPacket(droplet.packet);
+                    if (res && res.accepted) {
+                        const tag = droplet.isSelectiveRetry ? 'ARQ RETRY' : (droplet.isSystematic ? 'SYS' : `LT deg=${droplet.degree}`);
+                        writeDemoLog(`[RECV] ${tag} seq=${droplet.seq} -> solved [${res.stats.solvedCount}/${encoder.K}]`);
+                    }
+                }
+
+                if (fountainDecoder.isComplete()) {
+                    try {
+                        const restored = await FountainTransport.unpackEnvelope(fountainDecoder.assembledEnvelope);
+                        const doneAck = FountainTransport.buildAckPacket(encoder.sessionId, 'D', encoder.K, encoder.K, {
+                            dataCrc32: restored.meta.crc32
+                        });
+                        writeDemoLog(`[ACK-D] Receiver -> ${doneAck}`);
+                        const evt = arqSender.handleAck(doneAck);
+                        if (evt && evt.event === 'delivered') {
+                            clearDemoTimer();
+                            const finPkt = FountainTransport.buildFinPacket(encoder.sessionId);
+                            writeDemoLog(`[FIN] Sender -> ${finPkt}`);
+                            writeDemoLog(`[DONE] CRC32配送確認完了 (${arqSender.sentCount} frames / 選択再送 ${arqSender.selectiveRetryCount}回)`);
+                            lastFountainIntegrity = 'CRC32 Confirmed';
+                            setHeaderState('done', 'DELIVERED');
+                            markDuplexHistoryDelivered(outEntryId, restored.meta.crc32, arqSender.sentCount, arqSender.selectiveRetryCount);
+                            appendDuplexHistory({
+                                direction: 'IN',
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                size: restored.data.length,
+                                dataBytes: restored.data,
+                                status: 'CRC32 Verified'
+                            });
+                            renderRestoredResult({
+                                dataBytes: restored.data,
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                compressed: restored.meta.compressed,
+                                savedRatio: packed.savedRatio,
+                                verified: restored.verified,
+                                elapsedMs: fountainDecoder.getStats().elapsedMs
+                            });
+                        }
+                    } catch (err) {
+                        clearDemoTimer();
+                        writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
+                    }
+                } else if (fountainDecoder.sessionId) {
+                    const progAck = fountainDecoder.buildProgressAckPacket(10);
+                    if (progAck && progAck !== lastAckStr) {
+                        lastAckStr = progAck;
+                        const ackEvt = arqSender.handleAck(progAck);
+                        const missList = ackEvt && ackEvt.ack ? ackEvt.ack.missing.map(i => i + 1).join(',') : '-';
+                        writeDemoLog(`[ACK-P] Receiver -> solved=${fountainDecoder.solved.size}/${encoder.K} missing=[${missList || '-'}]`);
+                    }
+                }
+
+                refreshDemo();
+            }, 300);
         }
 
         async function startFountainDemo() {
@@ -2107,6 +2624,31 @@
         async function startTransmission() {
             clearDemoTimer();
 
+            if (currentMode === 'duplex') {
+                transmissionToken += 1;
+                isRunning = true;
+                activeTransportKind = 'fountain';
+                Calculation.resetReceiver();
+                Calculation.resetSender();
+                Calculation.resetSession();
+                fountainSender = null;
+                fountainDecoder.reset();
+                lastFountainIntegrity = 'ready';
+                resetResultPanel();
+                setProgressInstant(0, false);
+
+                document.getElementById('viewport-placeholder').style.display = 'none';
+                document.getElementById('btn-start').style.display = 'none';
+                document.getElementById('btn-stop').style.display = 'inline-flex';
+                document.getElementById('btn-duplex-send').style.display = 'inline-flex';
+                document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+
+                setDuplexPayloadDisabled(false);
+                setHeaderState('active', 'LINK');
+                await startDuplexLink(transmissionToken);
+                return;
+            }
+
             const engine = document.getElementById('engine-select').value;
             let senderPayload = null;
 
@@ -2131,8 +2673,13 @@
             resetResultPanel();
             setProgressInstant(0, false);
 
+            document.getElementById('viewport-stage').classList.remove('is-duplex');
+            document.getElementById('duplex-qr-caption').style.display = 'none';
+            document.getElementById('peer-link-bar').style.display = 'none';
             document.getElementById('viewport-placeholder').style.display = 'none';
             document.getElementById('btn-start').style.display = 'none';
+            document.getElementById('btn-duplex-send').style.display = 'none';
+            document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             document.getElementById('btn-stop').style.display = 'inline-flex';
 
             setFormDisabled(true);
@@ -2140,6 +2687,8 @@
             if (currentMode === 'send') {
                 activeTransportKind = engine;
                 setHeaderState('active', 'TX');
+                document.getElementById('qr-col').classList.add('is-visible');
+                document.getElementById('cam-col').classList.remove('is-visible');
                 if (engine === 'fountain') {
                     await runFountainSender(senderPayload, transmissionToken);
                 } else {
@@ -2151,8 +2700,29 @@
             } else {
                 activeTransportKind = 'fountain';
                 setHeaderState('active', 'RX');
+                document.getElementById('qr-col').classList.remove('is-visible');
+                document.getElementById('cam-col').classList.add('is-visible');
                 updateTransportStatus();
                 runReceiver(transmissionToken);
+            }
+        }
+
+        function clearDuplexTimers() {
+            if (duplexState.txTimer !== null) {
+                clearInterval(duplexState.txTimer);
+                duplexState.txTimer = null;
+            }
+            if (duplexState.finTimer !== null) {
+                clearTimeout(duplexState.finTimer);
+                duplexState.finTimer = null;
+            }
+            if (duplexState.rxDoneTimer !== null) {
+                clearTimeout(duplexState.rxDoneTimer);
+                duplexState.rxDoneTimer = null;
+            }
+            if (duplexState.linkCheckTimer !== null) {
+                clearInterval(duplexState.linkCheckTimer);
+                duplexState.linkCheckTimer = null;
             }
         }
 
@@ -2171,6 +2741,18 @@
                 scanTimer = null;
             }
             clearDemoTimer();
+            clearDuplexTimers();
+
+            duplexState.active = false;
+            duplexState.phase = 'idle';
+            duplexState.peerId = null;
+            duplexState.lastPeerSeenAt = 0;
+            duplexState.arqSender = null;
+            duplexState.txPacked = null;
+            duplexState.txHistoryEntryId = null;
+            duplexState.rxDoneSessionId = null;
+            duplexState.rxDoneAckPacket = null;
+            duplexState.lastQrText = null;
 
             if (videoStream) {
                 videoStream.getTracks().forEach(track => track.stop());
@@ -2187,6 +2769,11 @@
             sendCanvas.style.display = 'none';
             document.getElementById('video-box').style.display = 'none';
             document.getElementById('roi-overlay').style.display = 'none';
+            document.getElementById('qr-col').classList.remove('is-visible');
+            document.getElementById('cam-col').classList.remove('is-visible');
+            document.getElementById('viewport-stage').classList.remove('is-duplex');
+            document.getElementById('duplex-qr-caption').style.display = 'none';
+            document.getElementById('peer-link-bar').style.display = 'none';
             document.getElementById('viewport-placeholder').style.display = 'flex';
 
             document.body.classList.remove('theater-mode');
@@ -2194,6 +2781,8 @@
             if (theaterLabel) theaterLabel.innerText = 'フォーカス表示';
 
             document.getElementById('btn-start').style.display = 'inline-flex';
+            document.getElementById('btn-duplex-send').style.display = 'none';
+            document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             document.getElementById('btn-stop').style.display = 'none';
 
             setFormDisabled(false);
@@ -2247,7 +2836,7 @@
             }
         }
 
-        function drawSingleQr(ctx, container, text, x, y, size) {
+        function drawSingleQr(ctx, container, text, x, y, size, correctLevel = null) {
             if (typeof QRCode === 'undefined') {
                 throw new Error('QRCodeライブラリが読み込まれていません。');
             }
@@ -2263,7 +2852,7 @@
                 height: renderSize,
                 colorDark: "#000000",
                 colorLight: "#ffffff",
-                correctLevel: QRCode.CorrectLevel.L
+                correctLevel: correctLevel !== null ? correctLevel : QRCode.CorrectLevel.L
             });
 
             const qrCanvas = qrDiv.querySelector('canvas');
@@ -2827,6 +3416,659 @@
             if (result.reason === 'conflict') {
                 log(`[WARN] chunk=${result.currentIdx} に異なるペイロードが到着したため破棄しました`);
             }
+        }
+
+        // =====================================================================
+        // Duplex ARQ Mode (双方向カメラ＋画面での選択再送＆CRC32配送確認通信)
+        // =====================================================================
+
+        function renderDuplexControlQr(packetText, captionText, captionKind = 'ping') {
+            const caption = document.getElementById('duplex-qr-caption');
+            if (caption) {
+                caption.style.display = 'inline-flex';
+                caption.setAttribute('data-kind', captionKind);
+                caption.innerText = captionText;
+            }
+
+            if (duplexState.lastQrText === packetText) return;
+            duplexState.lastQrText = packetText;
+
+            const canvas = document.getElementById('send-canvas');
+            if (canvas.width !== 400 || canvas.height !== 400) {
+                canvas.width = 400;
+                canvas.height = 400;
+            }
+            canvas.style.display = 'block';
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('qrcode-temp-container');
+            try {
+                drawSingleQr(ctx, container, packetText, 0, 0, canvas.width, QRCode.CorrectLevel.M);
+            } catch (err) {
+                log(`[ERROR] 制御QR描画エラー: ${err.message}`);
+            }
+        }
+
+        function updatePeerLinkUi() {
+            const bar = document.getElementById('peer-link-bar');
+            const textEl = document.getElementById('peer-link-text');
+            const idEl = document.getElementById('peer-link-id');
+            if (!bar || !duplexState.active) return;
+
+            const isLinked = duplexState.lastPeerSeenAt > 0 && (Date.now() - duplexState.lastPeerSeenAt) < 3500;
+            bar.setAttribute('data-linked', isLinked ? 'true' : 'false');
+            textEl.innerText = isLinked ? 'PEER LOCKED' : 'SEARCHING PEER';
+            idEl.innerText = isLinked ? (duplexState.peerId || 'active') : `me:${localPeerId}`;
+        }
+
+        function enterDuplexReady(statusNote = null) {
+            if (!duplexState.active) return;
+
+            if (duplexState.txTimer !== null) {
+                clearInterval(duplexState.txTimer);
+                duplexState.txTimer = null;
+            }
+            if (duplexState.finTimer !== null) {
+                clearTimeout(duplexState.finTimer);
+                duplexState.finTimer = null;
+            }
+            if (duplexState.rxDoneTimer !== null) {
+                clearTimeout(duplexState.rxDoneTimer);
+                duplexState.rxDoneTimer = null;
+            }
+
+            duplexState.phase = 'ready';
+            duplexState.arqSender = null;
+            duplexState.txPacked = null;
+            duplexState.txHistoryEntryId = null;
+            duplexState.rxDoneSessionId = null;
+            duplexState.rxDoneAckPacket = null;
+
+            const pingPkt = FountainTransport.buildPingPacket(localPeerId);
+            renderDuplexControlQr(pingPkt, `BEACON: ${localPeerId} (待機中)`, 'ping');
+
+            document.getElementById('btn-duplex-send').style.display = 'inline-flex';
+            document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+            setDuplexPayloadDisabled(false);
+
+            setHeaderState('active', 'DUPLEX');
+            document.getElementById('status-label').innerText = statusNote || '双方向リンク待機中 — 送信または相手のフレームを待機';
+            updateTransportStatus();
+        }
+
+        async function startDuplexLink(myToken) {
+            if (typeof QRCode === 'undefined' || typeof jsQR === 'undefined') {
+                alert('QRコード生成または解析ライブラリが読み込まれていません。');
+                stopTransmission();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('このブラウザ環境ではカメラを利用できません (HTTPS または localhost で開いてください)。');
+                stopTransmission();
+                return;
+            }
+
+            duplexState.active = true;
+            duplexState.phase = 'ready';
+            duplexState.peerId = null;
+            duplexState.lastPeerSeenAt = 0;
+            duplexState.arqSender = null;
+            duplexState.lastQrText = null;
+            duplexState.completedRxSessions.clear();
+
+            document.getElementById('viewport-stage').classList.add('is-duplex');
+            document.getElementById('qr-col').classList.add('is-visible');
+            document.getElementById('cam-col').classList.add('is-visible');
+            document.getElementById('peer-link-bar').style.display = 'flex';
+            document.getElementById('video-box').style.display = 'block';
+            document.getElementById('roi-overlay').style.display = 'block';
+
+            enterDuplexReady('双方向リンク — カメラ起動中...');
+            updatePeerLinkUi();
+
+            const cameraId = document.getElementById('camera-select').value;
+            const video = document.getElementById('receive-video');
+            const scanCanvas = document.getElementById('scan-canvas');
+            const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+            try {
+                let stream;
+                if (cameraId) {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: { deviceId: { exact: cameraId } }
+                    });
+                } else {
+                    try {
+                        // 画面同士を向かい合わせるためフロントカメラを優先
+                        stream = await navigator.mediaDevices.getUserMedia({
+                            video: { facingMode: 'user' }
+                        });
+                    } catch (_) {
+                        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                    }
+                }
+
+                if (myToken !== transmissionToken || !isRunning || !duplexState.active) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+
+                videoStream = stream;
+                video.srcObject = videoStream;
+
+                video.onloadedmetadata = () => {
+                    if (myToken === transmissionToken && duplexState.active && duplexState.phase === 'ready') {
+                        document.getElementById('status-label').innerText = '双方向リンク稼働中 — 2台を向かい合わせて送信できます';
+                    }
+                };
+
+                log(`[DUPLEX] リンク開始 (peer=${localPeerId}) — 相手端末も「双方向 (ARQ)」でリンク開始してください`);
+
+                duplexState.linkCheckTimer = setInterval(() => {
+                    if (!duplexState.active) return;
+                    updatePeerLinkUi();
+                }, 500);
+
+                scanTimer = setInterval(() => {
+                    if (!isRunning || myToken !== transmissionToken || !duplexState.active) return;
+                    if (video.readyState < video.HAVE_ENOUGH_DATA || !video.videoWidth || !video.videoHeight) return;
+
+                    let srcX = 0;
+                    let srcY = 0;
+                    let srcW = video.videoWidth;
+                    let srcH = video.videoHeight;
+
+                    if (isCalibrated) {
+                        srcX = Math.floor(video.videoWidth * 0.15);
+                        srcY = Math.floor(video.videoHeight * 0.15);
+                        srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
+                        srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
+                    }
+
+                    if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
+                        scanCanvas.width = srcW;
+                        scanCanvas.height = srcH;
+                    }
+
+                    scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+
+                    const maxCodes = duplexState.phase === 'tx' ? 1 : 4;
+                    for (let attempt = 0; attempt < maxCodes; attempt++) {
+                        if (!isRunning || myToken !== transmissionToken || !duplexState.active) break;
+
+                        const imageData = scanCtx.getImageData(0, 0, srcW, srcH);
+                        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                            inversionAttempts: 'attemptBoth'
+                        });
+
+                        if (!code || !code.data) break;
+
+                        handleDuplexScannedPacket(code.data);
+
+                        if (maxCodes <= 1 || !duplexState.active) break;
+                        maskDetectedQr(scanCtx, code.location);
+                    }
+                }, 80);
+
+            } catch (err) {
+                if (myToken !== transmissionToken) return;
+                alert("カメラの起動に失敗しました: " + err.message);
+                stopTransmission();
+            }
+        }
+
+        async function sendDuplexPayload() {
+            if (!duplexState.active || duplexState.phase === 'tx') return;
+
+            let payload;
+            try {
+                payload = await readCurrentSenderPayload();
+            } catch (err) {
+                alert(err.message);
+                return;
+            }
+
+            const fpsInput = document.getElementById('fps-input');
+            const gridInput = document.getElementById('grid-size');
+            const fps = clampInt(fpsInput.value, 1, 30, 5);
+            const gridSize = clampInt(gridInput.value, 1, 4, 1);
+            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const allowCompress = document.getElementById('compress-checkbox').checked;
+            fpsInput.value = String(fps);
+            gridInput.value = String(gridSize);
+
+            if (duplexState.rxDoneTimer !== null) {
+                clearTimeout(duplexState.rxDoneTimer);
+                duplexState.rxDoneTimer = null;
+            }
+            if (duplexState.finTimer !== null) {
+                clearTimeout(duplexState.finTimer);
+                duplexState.finTimer = null;
+            }
+
+            document.getElementById('status-label').innerText = 'ARQ パッキング・圧縮処理中...';
+
+            let packed;
+            try {
+                packed = await FountainTransport.packEnvelope(payload.bytes, {
+                    name: payload.name,
+                    mime: payload.mime,
+                    compress: allowCompress
+                });
+            } catch (err) {
+                alert('データ圧縮・パッキングに失敗しました: ' + err.message);
+                enterDuplexReady();
+                return;
+            }
+
+            if (!duplexState.active) return;
+
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
+            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32);
+
+            duplexState.phase = 'tx';
+            duplexState.arqSender = arqSender;
+            duplexState.txPacked = packed;
+            duplexState.txGridSize = gridSize;
+            duplexState.txFps = fps;
+            duplexState.lastQrText = null;
+            fountainDecoder.reset();
+            setProgressInstant(0, false);
+
+            duplexState.txHistoryEntryId = appendDuplexHistory({
+                direction: 'OUT',
+                name: payload.name,
+                mime: payload.mime,
+                size: packed.originalSize,
+                status: 'ARQ 送信中...'
+            });
+
+            document.getElementById('btn-duplex-send').style.display = 'none';
+            document.getElementById('btn-duplex-cancel-tx').style.display = 'inline-flex';
+            setDuplexPayloadDisabled(true);
+            setHeaderState('active', 'ARQ TX');
+
+            const canvas = document.getElementById('send-canvas');
+            const targetCanvasSize = gridSize > 1 ? Math.min(720, gridSize * 260) : 440;
+            canvas.width = targetCanvasSize;
+            canvas.height = targetCanvasSize;
+            canvas.style.display = 'block';
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('qrcode-temp-container');
+            const cellsPerFrame = gridSize * gridSize;
+
+            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / CRC32=${packed.meta.crc32})`);
+
+            const caption = document.getElementById('duplex-qr-caption');
+
+            const tick = () => {
+                if (!duplexState.active || duplexState.phase !== 'tx' || !duplexState.arqSender) return;
+                if (duplexState.arqSender.delivered) return;
+
+                try {
+                    const batchTexts = [];
+                    let lastDroplet = null;
+                    for (let i = 0; i < cellsPerFrame; i++) {
+                        const d = duplexState.arqSender.nextDroplet();
+                        if (!d) break;
+                        batchTexts.push(d.packet);
+                        lastDroplet = d;
+                    }
+                    if (batchTexts.length === 0) return;
+
+                    renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
+
+                    const modeTag = lastDroplet.isSelectiveRetry
+                        ? `ARQ RETRY #${lastDroplet.seq + 1}`
+                        : (lastDroplet.isSystematic ? `SYS #${lastDroplet.seq + 1}/${encoder.K}` : `LT deg=${lastDroplet.degree}`);
+
+                    if (caption) {
+                        caption.style.display = 'inline-flex';
+                        caption.setAttribute('data-kind', 'tx');
+                        caption.innerText = `TX DATA: ${modeTag}`;
+                    }
+
+                    const stats = duplexState.arqSender.getStats();
+                    document.getElementById('status-label').innerText =
+                        `ARQ送信中 — Peer ${stats.peerSolvedCount}/${stats.K} (${modeTag})`;
+                    updateTransportStatus();
+                } catch (err) {
+                    log(`[ERROR] Duplex QR描画エラー: ${err.message}`);
+                    cancelDuplexSend();
+                }
+            };
+
+            tick();
+            duplexState.txTimer = setInterval(tick, Math.round(1000 / fps));
+        }
+
+        function cancelDuplexSend() {
+            if (!duplexState.active) return;
+            log('[DUPLEX TX] 送信をキャンセルしました（リンクは維持）');
+            enterDuplexReady('双方向リンク待機中 — 送信キャンセル済');
+        }
+
+        async function handleDuplexScannedPacket(rawText) {
+            const cleanText = String(rawText || '').replace(/\r?\n/g, '').trim();
+            if (!cleanText || !duplexState.active) return;
+
+            // 1. FT1PING (対向機のリンク確認ビーコン)
+            const ping = FountainTransport.parsePingPacket(cleanText);
+            if (ping) {
+                if (ping.peerId === localPeerId) return; // 自分の画面の反射を無視
+                const wasUnlinked = !duplexState.peerId || (Date.now() - duplexState.lastPeerSeenAt) >= 3500;
+                duplexState.peerId = ping.peerId;
+                duplexState.lastPeerSeenAt = Date.now();
+                updatePeerLinkUi();
+                if (wasUnlinked) {
+                    log(`[DUPLEX] 対向端末を検出しました (peer=${ping.peerId}) — 双方向リンク確立`);
+                }
+                if (duplexState.phase === 'rx_done' && (Date.now() - duplexState.rxDoneAt) > 1500) {
+                    enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                }
+                return;
+            }
+
+            // 2. FT1FIN (相手側がこちらの DONE ACK を受け取った完了通知)
+            const fin = FountainTransport.parseFinPacket(cleanText);
+            if (fin) {
+                duplexState.lastPeerSeenAt = Date.now();
+                updatePeerLinkUi();
+                if (duplexState.phase === 'rx_done' && duplexState.rxDoneSessionId === fin.sessionId) {
+                    log(`[DUPLEX] FIN受信 (session=${fin.sessionId}) — 相手側の配送確認完了を受領`);
+                    enterDuplexReady('双方向リンク待機中 — 送受信可能');
+                }
+                return;
+            }
+
+            // 3. FT1ACK (送信中に相手画面から返ってくる選択再送ACK / 完了確認ACK)
+            const ack = FountainTransport.parseAckPacket(cleanText);
+            if (ack) {
+                duplexState.lastPeerSeenAt = Date.now();
+                updatePeerLinkUi();
+
+                if (duplexState.phase !== 'tx' || !duplexState.arqSender) return;
+
+                const prevSolved = duplexState.arqSender.peerSolvedCount;
+                const prevMissingKey = duplexState.arqSender.peerMissing.join(',');
+                const evt = duplexState.arqSender.handleAck(ack);
+                if (!evt) return;
+
+                if (evt.event === 'progress') {
+                    const nextMissingKey = duplexState.arqSender.peerMissing.join(',');
+                    if (duplexState.arqSender.peerSolvedCount !== prevSolved || nextMissingKey !== prevMissingKey) {
+                        const missStr = ack.missing.length ? ack.missing.map(i => i + 1).join(', ') : 'none';
+                        log(`[DUPLEX ACK] Peer ${ack.solved}/${ack.K} | missing=[${missStr}] -> 選択再送ターゲット更新`);
+                    }
+                    updateTransportStatus();
+                } else if (evt.event === 'crc_mismatch') {
+                    log(`[WARN] 相手のDONE ACKのCRC32が一致しませんでした (got=${ack.dataCrc32})`);
+                } else if (evt.event === 'delivered') {
+                    const stats = duplexState.arqSender.getStats();
+                    if (duplexState.txTimer !== null) {
+                        clearInterval(duplexState.txTimer);
+                        duplexState.txTimer = null;
+                    }
+
+                    duplexState.phase = 'fin';
+                    const finPkt = FountainTransport.buildFinPacket(stats.sessionId);
+                    renderDuplexControlQr(finPkt, `TX FIN: 配送確認完了 (${stats.deliveredCrc32 || 'OK'})`, 'done');
+
+                    markDuplexHistoryDelivered(
+                        duplexState.txHistoryEntryId,
+                        stats.deliveredCrc32 || (duplexState.txPacked ? duplexState.txPacked.meta.crc32 : 'OK'),
+                        stats.sentCount,
+                        stats.selectiveRetryCount
+                    );
+
+                    setHeaderState('done', 'DELIVERED');
+                    document.getElementById('status-label').innerText =
+                        `配送確認完了 — CRC32一致 (${stats.sentCount} frames / 選択再送 ${stats.selectiveRetryCount}回)`;
+                    log(`[DUPLEX DONE] 相手端末での完全受信・CRC32検証を確認しました (session=${stats.sessionId}, sent=${stats.sentCount}, retry=${stats.selectiveRetryCount})`);
+                    updateTransportStatus();
+
+                    // FIN QR を 1.8 秒表示してから次の送受信待機状態へ戻る
+                    duplexState.finTimer = setTimeout(() => {
+                        if (duplexState.active && duplexState.phase === 'fin') {
+                            enterDuplexReady('双方向リンク待機中 — 配送確認完了');
+                        }
+                    }, 1800);
+                }
+                return;
+            }
+
+            // 4. FT1 (相手から送られてきたデータドロップレット)
+            if (cleanText.startsWith(`${FountainTransport.PROTOCOL_PREFIX}|`)) {
+                const parsed = FountainTransport.parseDropletPacket(cleanText);
+                if (!parsed) return;
+
+                // 自分の送信フレームの反射を無視
+                if (duplexState.arqSender && parsed.sessionId === duplexState.arqSender.encoder.sessionId) {
+                    return;
+                }
+
+                duplexState.lastPeerSeenAt = Date.now();
+                updatePeerLinkUi();
+
+                // すでに受信完了済みのセッションがまだ流れている場合、DONE ACK を再表示して相手を確実に停止させる
+                const completedEntry = duplexState.completedRxSessions.get(parsed.sessionId);
+                if (completedEntry) {
+                    if (duplexState.phase !== 'tx') {
+                        duplexState.phase = 'rx_done';
+                        duplexState.rxDoneSessionId = parsed.sessionId;
+                        duplexState.rxDoneAckPacket = completedEntry.ackPacket;
+                        duplexState.rxDoneAt = Date.now();
+                        renderDuplexControlQr(completedEntry.ackPacket, `RX DONE: 再確認ACK (${parsed.sessionId})`, 'done');
+                        if (duplexState.rxDoneTimer !== null) clearTimeout(duplexState.rxDoneTimer);
+                        duplexState.rxDoneTimer = setTimeout(() => {
+                            if (duplexState.active && duplexState.phase === 'rx_done') {
+                                enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                            }
+                        }, 4000);
+                    }
+                    return;
+                }
+
+                // 自分が送信中の衝突時は送信完了を優先
+                if (duplexState.phase === 'tx' || duplexState.phase === 'fin') {
+                    return;
+                }
+
+                if (duplexState.rxDoneTimer !== null) {
+                    clearTimeout(duplexState.rxDoneTimer);
+                    duplexState.rxDoneTimer = null;
+                }
+
+                duplexState.phase = 'rx';
+                setHeaderState('active', 'ARQ RX');
+
+                const prevSession = fountainDecoder.sessionId;
+                const res = fountainDecoder.addPacket(parsed);
+                if (!res || !res.accepted) return;
+
+                if (prevSession !== res.stats.sessionId) {
+                    log(`[DUPLEX RX] 受信開始: session=${res.stats.sessionId} | K=${res.stats.K} | ${formatBytes(res.stats.totalBytes)}`);
+                }
+
+                if (res.isComplete) {
+                    try {
+                        const restored = await FountainTransport.unpackEnvelope(res.envelope);
+                        lastFountainIntegrity = 'CRC32 OK';
+                        const doneAck = FountainTransport.buildAckPacket(
+                            res.stats.sessionId,
+                            'D',
+                            res.stats.K,
+                            res.stats.K,
+                            { dataCrc32: restored.meta.crc32 }
+                        );
+                        duplexState.completedRxSessions.set(res.stats.sessionId, { ackPacket: doneAck });
+                        duplexState.phase = 'rx_done';
+                        duplexState.rxDoneSessionId = res.stats.sessionId;
+                        duplexState.rxDoneAckPacket = doneAck;
+                        duplexState.rxDoneAt = Date.now();
+
+                        renderDuplexControlQr(doneAck, `RX DONE: CRC32 OK (${restored.meta.crc32})`, 'done');
+
+                        const savedRatio = restored.meta.compressed && restored.meta.size > 0
+                            ? Math.max(0, 1 - (res.stats.totalBytes / restored.meta.size))
+                            : 0;
+
+                        renderRestoredResult({
+                            dataBytes: restored.data,
+                            name: restored.meta.name,
+                            mime: restored.meta.mime,
+                            compressed: restored.meta.compressed,
+                            savedRatio: savedRatio,
+                            verified: restored.verified,
+                            elapsedMs: res.stats.elapsedMs
+                        });
+
+                        appendDuplexHistory({
+                            direction: 'IN',
+                            name: restored.meta.name,
+                            mime: restored.meta.mime,
+                            size: restored.data.length,
+                            dataBytes: restored.data,
+                            status: `CRC32 OK (${restored.meta.crc32})`
+                        });
+
+                        setHeaderState('done', 'RX DONE');
+                        document.getElementById('status-label').innerText =
+                            `受信完了 (ARQ) — ${restored.meta.name} / 相手へDONE ACK送信中`;
+                        log(`[DUPLEX RX DONE] 復元完了＆DONE ACK表示: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
+                        updateTransportStatus();
+
+                        duplexState.rxDoneTimer = setTimeout(() => {
+                            if (duplexState.active && duplexState.phase === 'rx_done') {
+                                enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                            }
+                        }, 8000);
+                    } catch (err) {
+                        lastFountainIntegrity = 'CRC ERROR';
+                        log(`[ERROR] Duplex復号失敗: ${err.message}`);
+                        enterDuplexReady('双方向リンク待機中 — 復号エラー');
+                    }
+                    return;
+                }
+
+                // 途中進捗 + 欠損ブロック番号をコンパクトな FT1ACK QR として即座に画面へ返す
+                const progAck = fountainDecoder.buildProgressAckPacket(10);
+                if (progAck) {
+                    const missingPreview = fountainDecoder.getMissingIndices(5).map(i => i + 1).join(',');
+                    renderDuplexControlQr(
+                        progAck,
+                        `RX ACK: ${res.stats.solvedCount}/${res.stats.K} (miss: ${missingPreview || '-'})`,
+                        'ack'
+                    );
+                }
+
+                document.getElementById('status-label').innerText =
+                    `ARQ受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+                log(`[DUPLEX RX] seq=${res.seq} -> [${res.stats.solvedCount}/${res.stats.K}] (ACK QR更新)`);
+                updateTransportStatus();
+            }
+        }
+
+        function appendDuplexHistory({ direction, name, mime, size, dataBytes, status }) {
+            const panel = document.getElementById('duplex-history-panel');
+            const list = document.getElementById('duplex-history-list');
+            panel.style.display = 'block';
+
+            duplexHistorySeq += 1;
+            const entryId = `duplex-entry-${duplexHistorySeq}`;
+            const time = new Date().toLocaleTimeString();
+
+            const item = document.createElement('div');
+            item.className = 'duplex-entry' + (direction === 'IN' ? ' is-delivered' : '');
+            item.id = entryId;
+
+            const head = document.createElement('div');
+            head.className = 'duplex-entry-head';
+
+            const leftMeta = document.createElement('div');
+            leftMeta.className = 'duplex-entry-meta';
+
+            const dirTag = document.createElement('span');
+            dirTag.className = 'duplex-dir';
+            dirTag.innerText = direction;
+
+            const nameSpan = document.createElement('strong');
+            nameSpan.style.color = 'var(--text)';
+            nameSpan.innerText = name || 'data';
+
+            const sizeSpan = document.createElement('span');
+            sizeSpan.innerText = `${formatBytes(size || 0)} · ${time}`;
+
+            leftMeta.appendChild(dirTag);
+            leftMeta.appendChild(nameSpan);
+            leftMeta.appendChild(sizeSpan);
+
+            const statusChip = document.createElement('span');
+            statusChip.className = 'meta-chip' + (direction === 'IN' ? ' is-verified' : '');
+            statusChip.setAttribute('data-role', 'status');
+            statusChip.innerText = status || '';
+
+            head.appendChild(leftMeta);
+            head.appendChild(statusChip);
+            item.appendChild(head);
+
+            if (direction === 'IN' && dataBytes instanceof Uint8Array) {
+                const body = document.createElement('div');
+                body.className = 'duplex-entry-body';
+
+                const safeMime = (mime || 'application/octet-stream').toLowerCase();
+                const blob = new Blob([dataBytes], { type: mime || 'application/octet-stream' });
+                const objUrl = URL.createObjectURL(blob);
+                duplexHistoryObjectUrls.push(objUrl);
+
+                if (safeMime.startsWith('image/')) {
+                    const img = document.createElement('img');
+                    img.src = objUrl;
+                    img.alt = name || 'received';
+                    body.appendChild(img);
+                } else if (safeMime.startsWith('audio/')) {
+                    const audio = document.createElement('audio');
+                    audio.controls = true;
+                    audio.src = objUrl;
+                    body.appendChild(audio);
+                } else if (safeMime.startsWith('text/') || safeMime.includes('json')) {
+                    const preview = FountainTransport.utf8Decode(dataBytes);
+                    const textDiv = document.createElement('div');
+                    textDiv.innerText = preview.length > 260 ? preview.slice(0, 260) + '...' : preview;
+                    body.appendChild(textDiv);
+                }
+
+                const dlLink = document.createElement('a');
+                dlLink.className = 'icon-btn';
+                dlLink.style.marginTop = '8px';
+                dlLink.href = objUrl;
+                dlLink.download = name || 'restored.bin';
+                dlLink.innerText = `ダウンロード (${name || 'file'})`;
+                body.appendChild(dlLink);
+
+                item.appendChild(body);
+            }
+
+            list.insertBefore(item, list.firstChild);
+            return entryId;
+        }
+
+        function markDuplexHistoryDelivered(entryId, crc32, sentCount, retryCount) {
+            if (!entryId) return;
+            const item = document.getElementById(entryId);
+            if (!item) return;
+            item.classList.add('is-delivered');
+            const statusChip = item.querySelector('[data-role="status"]');
+            if (statusChip) {
+                statusChip.classList.add('is-verified');
+                statusChip.innerText = `CRC32 配送確認済 (${sentCount}f / retry ${retryCount})`;
+            }
+        }
+
+        function clearDuplexHistory() {
+            duplexHistoryObjectUrls.forEach(u => URL.revokeObjectURL(u));
+            duplexHistoryObjectUrls = [];
+            document.getElementById('duplex-history-list').innerHTML = '';
+            document.getElementById('duplex-history-panel').style.display = 'none';
         }
 
         window.onload = () => {

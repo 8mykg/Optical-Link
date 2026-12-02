@@ -175,3 +175,113 @@ test('FountainDecoder auto-switches to a new session if previous session was inc
   assert.equal(restored.meta.name, 'b.txt');
   assert.equal(Fountain.utf8Decode(restored.data), 'Session B payload');
 });
+
+test('Duplex control packets (FT1PING / FT1ACK / FT1FIN) round-trip cleanly and stay compact', () => {
+  const ping = Fountain.buildPingPacket('peer01');
+  assert.ok(ping.length <= 32);
+  assert.deepEqual(Fountain.parsePingPacket(ping), { type: 'PING', peerId: 'peer01' });
+  assert.equal(Fountain.parsePingPacket(ping.slice(0, -1) + (ping.endsWith('0') ? '1' : '0')), null);
+
+  const ackProg = Fountain.buildAckPacket('sid99', 'P', 7, 12, { missing: [2, 5, 11] });
+  assert.ok(ackProg.length <= 64, `Expected compact ACK QR, got ${ackProg.length} chars`);
+  assert.deepEqual(Fountain.parseAckPacket(ackProg), {
+    type: 'ACK',
+    status: 'P',
+    sessionId: 'sid99',
+    solved: 7,
+    K: 12,
+    missing: [2, 5, 11],
+    dataCrc32: null
+  });
+
+  const ackDone = Fountain.buildAckPacket('sid99', 'D', 12, 12, { dataCrc32: 'e5798f79' });
+  assert.deepEqual(Fountain.parseAckPacket(ackDone), {
+    type: 'ACK',
+    status: 'D',
+    sessionId: 'sid99',
+    solved: 12,
+    K: 12,
+    missing: [],
+    dataCrc32: 'e5798f79'
+  });
+
+  const fin = Fountain.buildFinPacket('sid99');
+  assert.deepEqual(Fountain.parseFinPacket(fin), { type: 'FIN', sessionId: 'sid99' });
+  assert.equal(Fountain.parseFinPacket(fin.replace('sid99', 'other')), null);
+});
+
+test('DuplexArqSender performs selective repeat under packet loss & stale ACKs and confirms CRC32 delivery', async () => {
+  const binary = new Uint8Array(crypto.randomBytes(2400));
+  const packed = await Fountain.packEnvelope(binary, { name: 'audio.mp3', mime: 'audio/mpeg' });
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 120, sessionId: 'arq01' });
+  const arqSender = new Fountain.DuplexArqSender(encoder, packed.meta.crc32);
+  const decoder = new Fountain.FountainDecoder();
+
+  // Drop specific blocks [2, 5, 11, 14] on first encounter
+  const dropOnce = new Set([2, 5, 11, 14]);
+  let latestAck = null;
+  let steps = 0;
+
+  while (!arqSender.delivered && steps < encoder.K * 3) {
+    steps += 1;
+    const droplet = arqSender.nextDroplet();
+    assert.ok(droplet !== null);
+
+    // Simulate dropping specific blocks the first time they are sent
+    if (droplet.isSystematic && dropOnce.has(droplet.seq)) {
+      dropOnce.delete(droplet.seq);
+    } else {
+      decoder.addPacket(droplet.packet);
+    }
+
+    // Receiver generates updated ACK (or sometimes lags by reusing stale ACK)
+    if (decoder.isComplete()) {
+      const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope);
+      latestAck = Fountain.buildAckPacket(decoder.sessionId, 'D', decoder.K, decoder.K, {
+        dataCrc32: restored.meta.crc32
+      });
+    } else if (steps % 2 === 0 || !latestAck) {
+      latestAck = decoder.buildProgressAckPacket(10);
+    }
+
+    // Feed ACK back to Sender (including stale ACKs on odd steps)
+    if (latestAck) {
+      arqSender.handleAck(latestAck);
+    }
+  }
+
+  assert.equal(arqSender.delivered, true);
+  assert.equal(arqSender.deliveredCrc32, packed.meta.crc32);
+  assert.ok(arqSender.selectiveRetryCount >= 4, 'Should have selectively retransmitted dropped blocks');
+  assert.equal(arqSender.nextDroplet(), null, 'Sender should stop emitting droplets once delivered');
+
+  const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope);
+  assert.deepEqual(restored.data, binary);
+});
+
+test('DuplexArqSender rejects DONE ACK with mismatched CRC32 and falls back to LT droplets when ACK stops', async () => {
+  const binary = new Uint8Array(crypto.randomBytes(1200));
+  const packed = await Fountain.packEnvelope(binary, { name: 'safe.bin', mime: 'application/octet-stream' });
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 120, sessionId: 'crc01' });
+  const arqSender = new Fountain.DuplexArqSender(encoder, packed.meta.crc32);
+  const decoder = new Fountain.FountainDecoder();
+
+  // Bad CRC32 DONE ACK must be rejected
+  const badDone = Fountain.buildAckPacket('crc01', 'D', encoder.K, encoder.K, { dataCrc32: '00000000' });
+  const badRes = arqSender.handleAck(badDone);
+  assert.equal(badRes.event, 'crc_mismatch');
+  assert.equal(arqSender.delivered, false);
+
+  // Even with ZERO ACKs coming back and 30% drops, sender still falls back to LT coded droplets and receiver finishes!
+  let i = 0;
+  while (!decoder.isComplete() && i < encoder.K * 3) {
+    const droplet = arqSender.nextDroplet();
+    if (i % 3 !== 1) {
+      decoder.addPacket(droplet.packet);
+    }
+    i += 1;
+  }
+  assert.equal(decoder.isComplete(), true);
+  const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope);
+  assert.deepEqual(restored.data, binary);
+});

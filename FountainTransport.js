@@ -13,6 +13,9 @@
 
     const MAGIC = [0x4f, 0x50, 0x54, 0x4c]; // "OPTL"
     const PROTOCOL_PREFIX = 'FT1';
+    const PING_PREFIX = 'FT1PING';
+    const ACK_PREFIX = 'FT1ACK';
+    const FIN_PREFIX = 'FT1FIN';
 
     // Precompute standard IEEE 802.3 CRC32 table
     const CRC32_TABLE = new Uint32Array(256);
@@ -523,6 +526,25 @@
             return Array.from(this.solved.keys());
         }
 
+        getMissingIndices(limit = 10) {
+            if (this.K <= 0) return [];
+            const missing = [];
+            const maxItems = Math.max(1, Math.floor(Number(limit) || 10));
+            for (let i = 0; i < this.K && missing.length < maxItems; i++) {
+                if (!this.solved.has(i)) {
+                    missing.push(i);
+                }
+            }
+            return missing;
+        }
+
+        buildProgressAckPacket(limit = 10) {
+            if (!this.sessionId || this.K <= 0) return null;
+            return buildAckPacket(this.sessionId, 'P', this.solved.size, this.K, {
+                missing: this.getMissingIndices(limit)
+            });
+        }
+
         getStats() {
             const elapsedMs = this.startedAt
                 ? ((this.completedAt || Date.now()) - this.startedAt)
@@ -749,8 +771,255 @@
         }
     }
 
+    // --- Duplex ARQ Control Packets (Tiny QR Version 2-4 for fast front-cam reading) ---
+    function sanitizeToken(str, fallback) {
+        const cleaned = String(str || '').replace(/[^A-Za-z0-9_-]/g, '');
+        return cleaned || fallback;
+    }
+
+    function buildPingPacket(peerId) {
+        const safePeer = sanitizeToken(peerId, createSessionId());
+        const body = `${PING_PREFIX}|${safePeer}`;
+        return `${body}|${crc32StringHex(body)}`;
+    }
+
+    function parsePingPacket(rawText) {
+        if (typeof rawText !== 'string') return null;
+        const clean = rawText.trim();
+        if (!clean.startsWith(`${PING_PREFIX}|`)) return null;
+        const parts = clean.split('|');
+        if (parts.length !== 3 || parts[0] !== PING_PREFIX) return null;
+        const [prefix, peerId, checksum] = parts;
+        if (!peerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+        const body = `${prefix}|${peerId}`;
+        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+        return { type: 'PING', peerId: peerId };
+    }
+
+    /**
+     * Build compact Duplex feedback QR:
+     * - Progress: FT1ACK|<sid>|P|<solved>/<K>|<missingCsv>|<crc32>
+     * - Done:     FT1ACK|<sid>|D|<K>/<K>|<dataCrc32>|<crc32>
+     */
+    function buildAckPacket(sessionId, status, solved, K, options = {}) {
+        const sid = sanitizeToken(sessionId, 'ft');
+        const mode = String(status).toUpperCase() === 'D' ? 'D' : 'P';
+        const safeK = Math.max(1, Math.floor(Number(K) || 1));
+        const safeSolved = Math.max(0, Math.min(safeK, Math.floor(Number(solved) || 0)));
+
+        let detail = '-';
+        if (mode === 'D') {
+            const crc = String(options.dataCrc32 || '').toLowerCase();
+            detail = /^[0-9a-f]{8}$/.test(crc) ? crc : '-';
+        } else if (Array.isArray(options.missing) && options.missing.length > 0) {
+            const cleaned = [];
+            for (const idx of options.missing) {
+                const n = Number(idx);
+                if (Number.isInteger(n) && n >= 0 && n < safeK && !cleaned.includes(n)) {
+                    cleaned.push(n);
+                    if (cleaned.length >= 10) break;
+                }
+            }
+            detail = cleaned.length > 0 ? cleaned.join(',') : '-';
+        }
+
+        const body = `${ACK_PREFIX}|${sid}|${mode}|${safeSolved}/${safeK}|${detail}`;
+        return `${body}|${crc32StringHex(body)}`;
+    }
+
+    function parseAckPacket(rawText) {
+        if (typeof rawText !== 'string') return null;
+        const clean = rawText.trim();
+        if (!clean.startsWith(`${ACK_PREFIX}|`)) return null;
+        const parts = clean.split('|');
+        if (parts.length !== 6 || parts[0] !== ACK_PREFIX) return null;
+
+        const [prefix, sessionId, mode, progressStr, detail, checksum] = parts;
+        if (!sessionId || (mode !== 'P' && mode !== 'D') || !/^[0-9a-fA-F]{8}$/.test(checksum)) {
+            return null;
+        }
+        const body = `${prefix}|${sessionId}|${mode}|${progressStr}|${detail}`;
+        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+
+        const progMatch = progressStr.match(/^(\d+)\/(\d+)$/);
+        if (!progMatch) return null;
+        const solved = parseInt(progMatch[1], 10);
+        const K = parseInt(progMatch[2], 10);
+        if (K < 1 || solved < 0 || solved > K) return null;
+
+        if (mode === 'D') {
+            const dataCrc32 = /^[0-9a-fA-F]{8}$/.test(detail) ? detail.toLowerCase() : null;
+            return {
+                type: 'ACK',
+                status: 'D',
+                sessionId: sessionId,
+                solved: solved,
+                K: K,
+                missing: [],
+                dataCrc32: dataCrc32
+            };
+        }
+
+        const missing = [];
+        if (detail && detail !== '-') {
+            for (const token of detail.split(',')) {
+                if (!/^\d+$/.test(token)) return null;
+                const idx = parseInt(token, 10);
+                if (idx >= 0 && idx < K && !missing.includes(idx)) {
+                    missing.push(idx);
+                }
+            }
+        }
+
+        return {
+            type: 'ACK',
+            status: 'P',
+            sessionId: sessionId,
+            solved: solved,
+            K: K,
+            missing: missing,
+            dataCrc32: null
+        };
+    }
+
+    function buildFinPacket(sessionId) {
+        const sid = sanitizeToken(sessionId, 'ft');
+        const body = `${FIN_PREFIX}|${sid}`;
+        return `${body}|${crc32StringHex(body)}`;
+    }
+
+    function parseFinPacket(rawText) {
+        if (typeof rawText !== 'string') return null;
+        const clean = rawText.trim();
+        if (!clean.startsWith(`${FIN_PREFIX}|`)) return null;
+        const parts = clean.split('|');
+        if (parts.length !== 3 || parts[0] !== FIN_PREFIX) return null;
+        const [prefix, sessionId, checksum] = parts;
+        if (!sessionId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+        const body = `${prefix}|${sessionId}`;
+        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+        return { type: 'FIN', sessionId: sessionId };
+    }
+
+    /**
+     * DuplexArqSender:
+     * Combines Systematic Fountain streaming with Selective Repeat ARQ driven by FT1ACK feedback.
+     * - Prioritizes exact missing blocks reported by the peer (round-robin to tolerate ACK lag).
+     * - Interleaves Fountain LT coded droplets as fallback so progress never stalls if ACK blurs.
+     * - Stops automatically with CRC32-verified delivery confirmation on FT1ACK(D).
+     */
+    class DuplexArqSender {
+        constructor(encoder, expectedDataCrc32 = null) {
+            this.encoder = encoder;
+            this.expectedDataCrc32 = expectedDataCrc32 ? String(expectedDataCrc32).toLowerCase() : null;
+            this.peerSolvedCount = 0;
+            this.peerMissing = [];
+            this.retryCursor = 0;
+            this.sentCount = 0;
+            this.selectiveRetryCount = 0;
+            this.ackCount = 0;
+            this.lastAckAt = null;
+            this.delivered = false;
+            this.deliveredAt = null;
+            this.deliveredCrc32 = null;
+            this._injectCodedNext = false;
+        }
+
+        handleAck(rawOrParsed) {
+            const ack = typeof rawOrParsed === 'string' ? parseAckPacket(rawOrParsed) : rawOrParsed;
+            if (!ack || ack.type !== 'ACK') return null;
+            if (ack.sessionId !== this.encoder.sessionId) {
+                return { event: 'ignored', reason: 'session_mismatch', ack: ack };
+            }
+            if (this.delivered) {
+                return { event: 'already_delivered', ack: ack };
+            }
+
+            this.ackCount += 1;
+            this.lastAckAt = Date.now();
+            this.peerSolvedCount = Math.max(this.peerSolvedCount, ack.solved);
+
+            if (ack.status === 'D') {
+                if (this.expectedDataCrc32 && ack.dataCrc32 && ack.dataCrc32 !== this.expectedDataCrc32) {
+                    return { event: 'crc_mismatch', ack: ack };
+                }
+                this.peerSolvedCount = this.encoder.K;
+                this.peerMissing = [];
+                this.delivered = true;
+                this.deliveredAt = Date.now();
+                this.deliveredCrc32 = ack.dataCrc32 || this.expectedDataCrc32;
+                return { event: 'delivered', ack: ack };
+            }
+
+            // Update missing list only if it changed (preserves round-robin cursor across repeated stale ACKs)
+            const prevKey = this.peerMissing.join(',');
+            const nextKey = ack.missing.join(',');
+            if (prevKey !== nextKey) {
+                this.peerMissing = ack.missing.slice();
+                if (this.retryCursor >= this.peerMissing.length) {
+                    this.retryCursor = 0;
+                }
+            }
+
+            return { event: 'progress', ack: ack, missingCount: this.peerMissing.length };
+        }
+
+        nextDroplet() {
+            if (this.delivered) return null;
+
+            const enc = this.encoder;
+            const pastSystematic = enc.seq >= enc.K;
+
+            // Eligible confirmed-missing blocks (already transmitted at least once)
+            const eligibleMissing = pastSystematic
+                ? this.peerMissing
+                : this.peerMissing.filter(idx => idx < enc.seq);
+
+            if (eligibleMissing.length > 0 && !this._injectCodedNext) {
+                const pickPos = this.retryCursor % eligibleMissing.length;
+                const targetIdx = eligibleMissing[pickPos];
+                this.retryCursor = (pickPos + 1) % eligibleMissing.length;
+
+                // After finishing one full sweep of missing blocks in coded phase, emit 1 LT coded droplet as insurance
+                if (pastSystematic && this.retryCursor === 0) {
+                    this._injectCodedNext = true;
+                }
+
+                const droplet = enc.encodeDroplet(targetIdx);
+                droplet.isSelectiveRetry = true;
+                this.sentCount += 1;
+                this.selectiveRetryCount += 1;
+                return droplet;
+            }
+
+            this._injectCodedNext = false;
+            const droplet = enc.nextDroplet();
+            droplet.isSelectiveRetry = false;
+            this.sentCount += 1;
+            return droplet;
+        }
+
+        getStats() {
+            return {
+                sessionId: this.encoder.sessionId,
+                K: this.encoder.K,
+                sentCount: this.sentCount,
+                selectiveRetryCount: this.selectiveRetryCount,
+                ackCount: this.ackCount,
+                peerSolvedCount: this.peerSolvedCount,
+                peerMissing: this.peerMissing.slice(),
+                delivered: this.delivered,
+                deliveredCrc32: this.deliveredCrc32,
+                lastAckAt: this.lastAckAt
+            };
+        }
+    }
+
     const FountainTransport = {
         PROTOCOL_PREFIX: PROTOCOL_PREFIX,
+        PING_PREFIX: PING_PREFIX,
+        ACK_PREFIX: ACK_PREFIX,
+        FIN_PREFIX: FIN_PREFIX,
         crc32Bytes: crc32Bytes,
         crc32Hex: crc32Hex,
         utf8Encode: utf8Encode,
@@ -761,8 +1030,15 @@
         packEnvelope: packEnvelope,
         unpackEnvelope: unpackEnvelope,
         parseDropletPacket: parseDropletPacket,
+        buildPingPacket: buildPingPacket,
+        parsePingPacket: parsePingPacket,
+        buildAckPacket: buildAckPacket,
+        parseAckPacket: parseAckPacket,
+        buildFinPacket: buildFinPacket,
+        parseFinPacket: parseFinPacket,
         FountainEncoder: FountainEncoder,
-        FountainDecoder: FountainDecoder
+        FountainDecoder: FountainDecoder,
+        DuplexArqSender: DuplexArqSender
     };
 
     if (typeof module !== 'undefined' && module.exports) {
