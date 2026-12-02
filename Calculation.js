@@ -47,18 +47,23 @@ const Calculation = {
     },
 
     recordAck(sessionId, chunkIdx, status = 'ok') {
+        const normalizedIdx = chunkIdx === null || chunkIdx === undefined || chunkIdx === ''
+            ? null
+            : (Number.isFinite(Number(chunkIdx)) ? Number(chunkIdx) : null);
+        const normalizedStatus = String(status || 'ok').toLowerCase();
         const entry = {
             sessionId: sessionId || this.sessionState.id,
-            chunkIdx: chunkIdx ?? null,
-            status,
+            chunkIdx: normalizedIdx,
+            status: normalizedStatus,
             receivedAt: Date.now()
         };
         this.sessionState.lastAck = entry;
 
-        if (String(status).toLowerCase() === 'missing' && Number.isFinite(Number(chunkIdx))) {
-            const retryIndex = Number(chunkIdx);
-            if (!this.senderState.retryQueue.includes(retryIndex)) {
-                this.senderState.retryQueue.push(retryIndex);
+        if (normalizedIdx !== null && normalizedIdx >= 1) {
+            if (normalizedStatus === 'missing') {
+                this.queueRetryChunk(normalizedIdx);
+            } else if (normalizedStatus === 'ok') {
+                this.removeRetryChunk(normalizedIdx);
             }
         }
 
@@ -67,10 +72,20 @@ const Calculation = {
 
     queueRetryChunk(chunkIdx) {
         const retryIndex = Number(chunkIdx);
-        if (!Number.isFinite(retryIndex)) return this.senderState.retryQueue;
+        if (!Number.isInteger(retryIndex) || retryIndex < 1) return this.senderState.retryQueue;
+        if (this.senderState.packets.length > 0 && retryIndex > this.senderState.packets.length) {
+            return this.senderState.retryQueue;
+        }
         if (!this.senderState.retryQueue.includes(retryIndex)) {
             this.senderState.retryQueue.push(retryIndex);
         }
+        return this.senderState.retryQueue;
+    },
+
+    removeRetryChunk(chunkIdx) {
+        const targetIndex = Number(chunkIdx);
+        if (!Number.isInteger(targetIndex)) return this.senderState.retryQueue;
+        this.senderState.retryQueue = this.senderState.retryQueue.filter(idx => idx !== targetIndex);
         return this.senderState.retryQueue;
     },
 
@@ -168,17 +183,22 @@ const Calculation = {
     },
 
     preparePackets(rawData) {
-        if (!rawData) return [];
+        if (rawData === null || rawData === undefined) return [];
 
         const text = String(rawData);
-        const totalChunks = Math.ceil(text.length / this.config.chunkSize) || 1;
+        if (text.length === 0) return [];
+
+        const chunkSize = Math.max(1, Math.floor(Number(this.config.chunkSize) || 20));
+        const gridSize = Math.max(1, Math.min(4, Math.floor(Number(this.config.gridSize) || 2)));
+        const chars = Array.from(text);
+        const totalChunks = Math.ceil(chars.length / chunkSize);
         const packets = [];
-        const protoFlag = this.config.protocol.toUpperCase();
-        const gridFlag = `${this.config.gridSize}x${this.config.gridSize}`;
+        const protoFlag = String(this.config.protocol || 'qr').toUpperCase();
+        const gridFlag = `${gridSize}x${gridSize}`;
 
         for (let i = 0; i < totalChunks; i++) {
-            const start = i * this.config.chunkSize;
-            const payload = text.substring(start, start + this.config.chunkSize);
+            const start = i * chunkSize;
+            const payload = chars.slice(start, start + chunkSize).join('');
             const encodedPayload = this.escapePayload(payload);
             const checksum = this.checksumFor(encodedPayload);
 
@@ -201,19 +221,36 @@ const Calculation = {
 
     processReceivedPacket(rawHeader) {
         // 例: "QR|2x2|1/3|Hello%20World|A1B2C3D4" のパース
+        if (typeof rawHeader !== 'string') return null;
+
         const parts = rawHeader.split('|');
         if (parts.length < 4) return null;
 
-        const protocol = parts[0];
-        const gridSizeStr = parts[1];
-        const progressStr = parts[2];
-        const maybeChecksum = /^[0-9a-fA-F]{8}$/.test(parts[parts.length - 1]) ? parts.pop() : null;
-        const encodedPayload = parts.slice(3).join('|');
-        const payload = this.unescapePayload(encodedPayload);
+        const protocol = parts[0].trim();
+        const gridSizeStr = parts[1].trim();
+        const progressStr = parts[2].trim();
+        if (!protocol || !gridSizeStr) return null;
+
+        let maybeChecksum = null;
+        let encodedPayload = '';
+
+        if (parts.length >= 5) {
+            const candidateChecksum = parts[parts.length - 1];
+            if (!/^[0-9a-fA-F]{8}$/.test(candidateChecksum)) {
+                return null;
+            }
+            maybeChecksum = candidateChecksum;
+            encodedPayload = parts.slice(3, -1).join('|');
+        } else {
+            // 4フィールドの旧形式（チェックサムなし）互換
+            encodedPayload = parts[3];
+        }
 
         if (maybeChecksum && !this.validateChecksum(encodedPayload, maybeChecksum)) {
             return null;
         }
+
+        const payload = this.unescapePayload(encodedPayload);
 
         const match = progressStr.match(/^(\d+)\/(\d+)$/);
         if (!match) return null;
@@ -221,11 +258,20 @@ const Calculation = {
         const currentIdx = parseInt(match[1], 10);
         const totalChunks = parseInt(match[2], 10);
 
+        if (!Number.isInteger(currentIdx) || !Number.isInteger(totalChunks) || totalChunks < 1 || currentIdx < 1 || currentIdx > totalChunks) {
+            return null;
+        }
+
+        if (this.receiverState.totalExpected !== null && this.receiverState.totalExpected !== totalChunks) {
+            return null;
+        }
+
         this.receiverState.totalExpected = totalChunks;
         this.receiverState.detectedProtocol = protocol;
         this.receiverState.detectedGridSize = gridSizeStr;
 
-        if (!this.receiverState.chunks[currentIdx]) {
+        const hasExisting = Object.prototype.hasOwnProperty.call(this.receiverState.chunks, currentIdx);
+        if (!hasExisting) {
             this.receiverState.chunks[currentIdx] = payload;
 
             const currentCount = Object.keys(this.receiverState.chunks).length;
@@ -246,17 +292,19 @@ const Calculation = {
         }
 
         if (this.receiverState.chunks[currentIdx] === payload) {
-            return { isNew: false, reason: 'duplicate' };
+            return { isNew: false, reason: 'duplicate', currentIdx: currentIdx };
         }
 
-        return { isNew: false, reason: 'replaced' };
+        return { isNew: false, reason: 'conflict', currentIdx: currentIdx };
     },
 
     assembleData() {
         if (!this.receiverState.totalExpected) return "";
         let result = "";
         for (let i = 1; i <= this.receiverState.totalExpected; i++) {
-            result += this.receiverState.chunks[i] || "";
+            if (Object.prototype.hasOwnProperty.call(this.receiverState.chunks, i)) {
+                result += this.receiverState.chunks[i];
+            }
         }
         return result;
     },
@@ -267,7 +315,7 @@ const Calculation = {
         const missingIndexes = [];
 
         for (let i = 1; i <= totalChunks; i++) {
-            if (!(i in this.receiverState.chunks)) {
+            if (!Object.prototype.hasOwnProperty.call(this.receiverState.chunks, i)) {
                 missingIndexes.push(i);
             }
         }
@@ -288,13 +336,16 @@ const Calculation = {
 
     getRetryStatus() {
         const retryQueue = this.buildRetryQueue();
-        const status = {
+        const nextRetryIndex = retryQueue[0] ?? null;
+        const nextRetryChunk = nextRetryIndex !== null
+            ? (this.senderState.packets[nextRetryIndex - 1] ?? null)
+            : null;
+        return {
             isRetryRequired: retryQueue.length > 0,
             retryQueue: retryQueue,
-            nextRetryIndex: retryQueue[0] ?? null,
-            nextRetryChunk: retryQueue[0] ? this.receiverState.chunks[retryQueue[0]] ?? null : null
+            nextRetryIndex: nextRetryIndex,
+            nextRetryChunk: nextRetryChunk
         };
-        return status;
     },
 
     scheduleRetry() {

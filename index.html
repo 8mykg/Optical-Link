@@ -1,152 +1,521 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="ja" data-theme="light">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>光学データ通信システム (Optical Streamer)</title>
+    <title>Optical Link — QR Data Communication</title>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
     <script src="./Calculation.js"></script>
 
     <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background-color: #1e1e2e;
-            color: #cdd6f4;
+        :root {
+            --bg: #ffffff;
+            --surface: #fafafa;
+            --surface-elevated: #ffffff;
+            --surface-subtle: #f4f4f5;
+            --border: #e4e4e7;
+            --border-strong: #d4d4d8;
+            --text: #09090b;
+            --text-secondary: #3f3f46;
+            --text-muted: #71717a;
+            --accent: #09090b;
+            --accent-hover: #27272a;
+            --accent-text: #ffffff;
+            --status-ok: #059669;
+            --status-ok-bg: #ecfdf5;
+            --status-warn: #d97706;
+            --status-warn-bg: #fffbeb;
+            --status-danger: #dc2626;
+            --status-danger-bg: #fef2f2;
+            --code-bg: #fafafa;
+            --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.04);
+            --radius-sm: 6px;
+            --radius-md: 10px;
+            --radius-lg: 14px;
+            --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+            --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        }
+
+        [data-theme="dark"] {
+            --bg: #09090b;
+            --surface: #111113;
+            --surface-elevated: #141417;
+            --surface-subtle: #1c1c20;
+            --border: #27272a;
+            --border-strong: #3f3f46;
+            --text: #fafafa;
+            --text-secondary: #d4d4d8;
+            --text-muted: #a1a1aa;
+            --accent: #fafafa;
+            --accent-hover: #e4e4e7;
+            --accent-text: #09090b;
+            --status-ok: #34d399;
+            --status-ok-bg: rgba(16, 185, 129, 0.12);
+            --status-warn: #fbbf24;
+            --status-warn-bg: rgba(245, 158, 11, 0.12);
+            --status-danger: #f87171;
+            --status-danger-bg: rgba(239, 68, 68, 0.12);
+            --code-bg: #0c0c0e;
+            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
             margin: 0;
-            padding: 20px;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 14px;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        /* Header */
+        .app-header {
+            position: sticky;
+            top: 0;
+            z-index: 20;
+            background: var(--bg);
+            border-bottom: 1px solid var(--border);
+        }
+
+        .header-inner {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 14px 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .brand-mark {
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text);
+        }
+
+        .brand-title {
+            font-size: 15px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
+            margin: 0;
+        }
+
+        .brand-tag {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .state-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            letter-spacing: 0.03em;
+        }
+
+        .state-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+
+        .state-pill[data-state="active"] .state-dot {
+            background: var(--status-ok);
+            box-shadow: 0 0 0 3px var(--status-ok-bg);
+        }
+
+        .state-pill[data-state="done"] .state-dot {
+            background: var(--status-ok);
+        }
+
+        .icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            height: 32px;
+            padding: 0 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-elevated);
+            color: var(--text-secondary);
+            font-family: var(--font-sans);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+        }
+
+        .icon-btn:hover:not(:disabled) {
+            border-color: var(--border-strong);
+            background: var(--surface-subtle);
+            color: var(--text);
+        }
+
+        .icon-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* Layout */
+        .workspace {
+            max-width: 1080px;
+            margin: 0 auto;
+            padding: 24px;
+            display: grid;
+            grid-template-columns: 350px minmax(0, 1fr);
+            gap: 20px;
+            align-items: start;
+        }
+
+        @media (max-width: 860px) {
+            .workspace {
+                grid-template-columns: 1fr;
+                padding: 16px;
+            }
+            .header-inner {
+                padding: 12px 16px;
+            }
+            .brand-tag {
+                display: none;
+            }
+        }
+
+        .stack {
             display: flex;
             flex-direction: column;
+            gap: 16px;
+            min-width: 0;
+        }
+
+        .panel {
+            background: var(--surface-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            padding: 18px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .panel-header {
+            display: flex;
             align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 14px;
         }
 
-        body.theater-mode {
-            background-color: #000000 !important;
+        .panel-title {
+            margin: 0;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text);
+            letter-spacing: -0.01em;
+            display: flex;
+            align-items: center;
+            gap: 7px;
         }
 
-        body.theater-mode .card:not(#view-area) {
-            display: none !important;
+        .panel-subtitle {
+            font-size: 12px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
         }
 
-        body.theater-mode #send-canvas {
-            width: 95vw !important;
-            max-width: 650px !important;
-            height: auto !important;
+        /* Form Elements */
+        .field {
+            margin-top: 14px;
         }
 
-        h1 {
-            color: #89b4fa;
-            margin-bottom: 20px;
+        .field:first-child {
+            margin-top: 0;
         }
 
-        .card {
-            background: #313244;
-            padding: 20px;
-            border-radius: 12px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
-            width: 100%;
-            max-width: 500px;
-            margin-bottom: 15px;
-            box-sizing: border-box;
+        .field-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .field-row .field {
+            margin-top: 0;
         }
 
         label {
             display: block;
-            margin-top: 10px;
-            font-weight: bold;
-            color: #a6adc8;
+            margin-bottom: 6px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
         }
 
         select,
         input[type="number"],
         input[type="text"],
-        input[type="file"],
         textarea {
             width: 100%;
-            padding: 10px;
-            margin-top: 5px;
-            border-radius: 6px;
-            border: 1px solid #45475a;
-            background: #181825;
-            color: #cdd6f4;
-            box-sizing: border-box;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 13px;
+            outline: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
-        .btn-group {
-            display: flex;
-            gap: 10px;
-            margin-top: 10px;
+        textarea {
+            resize: vertical;
+            min-height: 78px;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
         }
 
-        .btn {
-            flex: 1;
-            padding: 12px;
-            border: none;
-            border-radius: 6px;
-            background: #45475a;
-            color: white;
-            font-weight: bold;
-            cursor: pointer;
-            transition: 0.2s;
+        select:focus,
+        input:focus,
+        textarea:focus {
+            border-color: var(--text);
         }
 
-        .btn:disabled {
-            opacity: 0.4;
+        select:disabled,
+        input:disabled,
+        textarea:disabled {
+            opacity: 0.5;
             cursor: not-allowed;
         }
 
-        .btn.active {
-            background: #89b4fa;
-            color: #11111b;
+        .file-drop {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 12px;
+            border: 1px dashed var(--border-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
         }
 
-        .btn-start {
-            background: #a6e3a1;
-            color: #11111b;
-            font-size: 1.1em;
-            width: 100%;
-            padding: 15px;
-            margin-top: 15px;
+        .file-drop input[type="file"] {
+            font-size: 12px;
+            color: var(--text-secondary);
         }
 
-        .btn-stop {
-            background: #f38ba8;
-            color: #11111b;
-            font-size: 1em;
+        /* Segmented controls */
+        .segmented {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px;
+            padding: 3px;
+            border-radius: var(--radius-md);
+            background: var(--surface-subtle);
+            border: 1px solid var(--border);
+        }
+
+        .seg-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 7px 10px;
+            border: 1px solid transparent;
+            border-radius: 7px;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: var(--font-sans);
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .seg-btn:hover:not(:disabled):not(.active) {
+            color: var(--text);
+        }
+
+        .seg-btn.active {
+            background: var(--surface-elevated);
+            color: var(--text);
+            border-color: var(--border);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .seg-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* Buttons */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
             width: 100%;
-            padding: 10px;
-            margin-top: 10px;
+            padding: 9px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface-elevated);
+            color: var(--text);
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+        }
+
+        .btn:hover:not(:disabled) {
+            background: var(--surface-subtle);
+            border-color: var(--border-strong);
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+            padding: 11px 14px;
+            font-weight: 600;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--accent-hover);
+            border-color: var(--accent-hover);
+        }
+
+        .btn-danger {
+            background: var(--status-danger-bg);
+            border-color: var(--status-danger);
+            color: var(--status-danger);
+            padding: 11px 14px;
+            font-weight: 600;
             display: none;
         }
 
-        #view-area {
-            display: none;
-            margin-top: 20px;
+        .btn-danger:hover:not(:disabled) {
+            opacity: 0.88;
+        }
+
+        .btn-toggle.is-locked {
+            background: var(--status-ok-bg);
+            border-color: var(--status-ok);
+            color: var(--status-ok);
+        }
+
+        .action-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 18px;
+            padding-top: 16px;
+            border-top: 1px solid var(--border);
+        }
+
+        /* Optical Viewport */
+        .viewport-stage {
+            position: relative;
+            width: 100%;
+            min-height: 360px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            padding: 20px;
+        }
+
+        .viewport-placeholder {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: var(--text-muted);
             text-align: center;
+            padding: 24px;
         }
 
-        /* カード内からはみ出さない完全ボックス定義 */
-        canvas,
-        video {
-            border-radius: 8px;
-            border: 2px solid #89b4fa;
-            width: 100% !important;
-            max-width: 100% !important;
-            height: auto !important;
-            background: #000000;
-            box-sizing: border-box !important;
-            /* 枠線を含めたサイズ計算 */
-            display: block;
-            margin: 0 auto;
+        .viewport-placeholder svg {
+            opacity: 0.45;
+        }
+
+        .viewport-placeholder p {
+            margin: 0;
+            font-size: 13px;
+            max-width: 280px;
+        }
+
+        #send-canvas {
+            display: none;
+            width: 100%;
+            max-width: 420px;
+            height: auto;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: #ffffff;
         }
 
         .video-container {
             position: relative;
-            display: inline-block;
+            display: none;
             width: 100%;
-            max-width: 400px;
+            max-width: 480px;
+            border-radius: var(--radius-sm);
+            overflow: hidden;
+            border: 1px solid var(--border);
+            background: #000000;
+        }
+
+        #receive-video {
+            display: block;
+            width: 100%;
+            height: auto;
         }
 
         #roi-overlay {
@@ -155,262 +524,576 @@
             left: 15%;
             width: 70%;
             height: 70%;
-            border: 2px dashed #a6e3a1;
-            box-sizing: border-box;
+            border: 1.5px dashed rgba(255, 255, 255, 0.75);
+            border-radius: 4px;
             pointer-events: none;
             display: none;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
         }
 
         #roi-overlay.locked {
-            border: 2px solid #a6e3a1;
-            box-shadow: 0 0 10px #a6e3a1;
+            border: 2px solid var(--status-ok);
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
         }
 
-        #log-output {
-            background: #11111b;
-            color: #a6e3a1;
-            padding: 10px;
-            border-radius: 6px;
-            font-family: monospace;
-            text-align: left;
-            max-height: 150px;
-            overflow-y: auto;
-            margin-top: 15px;
-            font-size: 0.85em;
-            white-space: pre-wrap;
+        /* Progress Bar & Chunk Map */
+        .progress-block {
+            margin-top: 14px;
         }
 
-        #result-display {
-            background: #181825;
-            border: 2px solid #a6e3a1;
-            color: #a6e3a1;
-            padding: 15px;
-            border-radius: 8px;
-            margin-top: 15px;
-            text-align: left;
-            word-break: break-all;
-            font-family: monospace;
-            display: none;
+        .progress-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 11.5px;
+            color: var(--text-muted);
+            font-family: var(--font-mono);
+            margin-bottom: 6px;
         }
 
-        #transport-status {
-            background: #1b1b2a;
-            border: 1px solid #6c7ae0;
-            padding: 15px;
-            margin-top: 15px;
-            border-radius: 10px;
+        .progress-track {
+            width: 100%;
+            height: 5px;
+            border-radius: 999px;
+            background: var(--surface-subtle);
+            overflow: hidden;
         }
 
-        .status-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-            gap: 10px;
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: var(--text);
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+
+        .progress-fill.is-complete {
+            background: var(--status-ok);
+        }
+
+        .chunk-map {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
             margin-top: 10px;
         }
 
+        .chunk-cell {
+            width: 12px;
+            height: 12px;
+            border-radius: 2px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .chunk-cell.is-received {
+            background: var(--status-ok);
+            border-color: var(--status-ok);
+        }
+
+        .chunk-cell.is-retry {
+            background: var(--status-warn);
+            border-color: var(--status-warn);
+        }
+
+        /* Telemetry Metrics */
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        @media (max-width: 560px) {
+            .status-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         .status-item {
-            background: #11111b;
-            border: 1px solid #45475a;
-            border-radius: 8px;
-            padding: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            min-width: 0;
         }
 
         .status-item .label {
             display: block;
-            font-size: 0.7em;
-            color: #a6adc8;
-            margin-bottom: 4px;
+            font-size: 10.5px;
+            font-weight: 500;
+            color: var(--text-muted);
             text-transform: uppercase;
-            letter-spacing: 0.05em;
+            letter-spacing: 0.06em;
+            margin-bottom: 4px;
         }
 
         .status-item .value {
             display: block;
-            color: #cdd6f4;
-            font-weight: bold;
-            word-break: break-word;
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
 
+        /* Result Display */
+        #result-display {
+            display: none;
+            border-color: var(--status-ok);
+            background: var(--status-ok-bg);
+        }
+
+        #result-text {
+            margin-top: 8px;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            word-break: break-all;
+            white-space: pre-wrap;
+        }
+
+        /* Demo Panel */
         .demo-panel {
             display: none;
-            margin-top: 18px;
-            background: #1b1b2a;
-            border: 1px solid #7dcfff;
-            border-radius: 12px;
-            padding: 15px;
         }
 
         .demo-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 12px;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        @media (max-width: 560px) {
+            .demo-grid {
+                grid-template-columns: 1fr;
+            }
         }
 
         .demo-card {
-            background: #11111b;
-            border: 1px solid #45475a;
-            border-radius: 10px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
             padding: 12px;
         }
 
         .demo-card h4 {
-            margin: 0 0 10px;
-            color: #89b4fa;
+            margin: 0 0 8px;
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
         }
 
         .demo-metric {
             display: flex;
             justify-content: space-between;
-            margin-bottom: 6px;
-            color: #cdd6f4;
-            font-size: 0.9em;
+            gap: 8px;
+            padding: 3px 0;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .demo-metric strong {
+            font-family: var(--font-mono);
+            font-variant-numeric: tabular-nums;
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        /* Logs */
+        .log-box {
+            background: var(--code-bg);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            line-height: 1.55;
+            color: var(--text-secondary);
+            max-height: 170px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
         }
 
         .demo-log {
-            margin-top: 12px;
-            background: #0f172a;
-            border: 1px solid #334155;
-            border-radius: 8px;
-            padding: 10px;
-            min-height: 110px;
-            color: #cbd5e1;
-            font-family: monospace;
-            white-space: pre-wrap;
-            font-size: 0.78em;
+            margin-top: 10px;
+            min-height: 96px;
+        }
+
+        /* Focus / Theater Mode */
+        body.theater-mode .app-header,
+        body.theater-mode #control-column,
+        body.theater-mode #telemetry-panel,
+        body.theater-mode #log-panel,
+        body.theater-mode #demo-panel {
+            display: none !important;
+        }
+
+        body.theater-mode .workspace {
+            grid-template-columns: 1fr;
+            max-width: 760px;
+            min-height: 100vh;
+            align-items: center;
+        }
+
+        body.theater-mode #send-canvas {
+            max-width: 620px;
+        }
+
+        /* Icon visibility for theme toggle */
+        .icon-sun { display: none; }
+        .icon-moon { display: inline-block; }
+        [data-theme="dark"] .icon-sun { display: inline-block; }
+        [data-theme="dark"] .icon-moon { display: none; }
+
+        svg.ico {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+            stroke: currentColor;
+            stroke-width: 1.8;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            fill: none;
         }
     </style>
 </head>
 
 <body>
-
-    <h1>🌐 光学データ通信システム</h1>
-
-    <div class="card" id="main-card">
-        <label>1. 通信モード選択</label>
-        <div class="btn-group">
-            <button class="btn active" id="btn-mode-send" onclick="setMode('send')">📤 送信 (Sender)</button>
-            <button class="btn" id="btn-mode-receive" onclick="setMode('receive')">📥 受信 (Receiver)</button>
-        </div>
-
-        <div id="section-sender-options">
-            <label>2. 送信データ種別</label>
-            <div class="btn-group">
-                <button class="btn active" id="btn-type-text" onclick="setDataType('text')">📄 テキスト</button>
-                <button class="btn" id="btn-type-file" onclick="setDataType('file')">📁 ファイル</button>
+    <header class="app-header">
+        <div class="header-inner">
+            <div class="brand">
+                <div class="brand-mark" aria-hidden="true">
+                    <svg class="ico" viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                        <path d="M14 14h3v3h-3z"></path>
+                        <path d="M19 14h2v2"></path>
+                        <path d="M14 19h2v2"></path>
+                        <path d="M19 19h2v2h-2z"></path>
+                    </svg>
+                </div>
+                <h1 class="brand-title">Optical Link</h1>
+                <span class="brand-tag">QR Transport</span>
             </div>
 
-            <div id="input-text-group">
-                <label for="text-input">送信テキスト:</label>
-                <textarea id="text-input" rows="3" placeholder="メッセージを入力...">Hello Optical Stream!</textarea>
-            </div>
-
-            <div id="input-file-group" style="display:none;">
-                <label for="file-input">送信ファイル選択:</label>
-                <input type="file" id="file-input">
-            </div>
-
-            <label>3. 方式選択</label>
-            <select id="protocol-select">
-                <option value="qr" selected>QRコード (標準)</option>
-                <option value="apriltag">AprilTag (高速)</option>
-            </select>
-
-            <label for="grid-size">4. 一度に表示するマーカー数 (N×N)</label>
-            <input type="number" id="grid-size" value="2" min="1" max="4">
-
-            <label for="fps-input">5. 送信速度 (FPS)</label>
-            <input type="number" id="fps-input" value="5" min="1" max="30">
-        </div>
-
-        <div id="section-receiver-options" style="display:none;">
-            <label for="camera-select">2. 使用カメラの選択</label>
-            <select id="camera-select">
-                <option value="">カメラを読み込み中...</option>
-            </select>
-
-            <label>3. 受信方式の設定</label>
-            <select id="recv-protocol-select">
-                <option value="auto" selected>✨ 自動検出 (推奨)</option>
-                <option value="qr">QRコード</option>
-                <option value="apriltag">AprilTag</option>
-            </select>
-
-            <label>4. キャリブレーション (解析領域固定)</label>
-            <button class="btn" id="btn-calibrate" type="button" onclick="toggleCalibration()"
-                style="background: #fab387; color: #11111b;">🎯 解析枠を固定する</button>
-        </div>
-
-        <div style="margin-top: 12px;">
-            <button class="btn" id="btn-demo-start" onclick="startDemoExchange()" style="background: #7dcfff; color: #11111b;">🎭 同時通信デモUI</button>
-        </div>
-
-        <button class="btn btn-start" id="btn-start" onclick="startTransmission()">🚀 通信実行 (START)</button>
-        <button class="btn btn-stop" id="btn-stop" onclick="stopTransmission()">⏹️ 停止 (STOP)</button>
-    </div>
-
-    <div id="demo-panel" class="demo-panel">
-        <h3 style="margin-top:0; color:#a6e3a1;">🧪 同時通信デモ</h3>
-        <div class="demo-grid">
-            <div class="demo-card">
-                <h4>Sender</h4>
-                <div class="demo-metric"><span>Session</span><strong id="demo-sender-session">-</strong></div>
-                <div class="demo-metric"><span>Packets</span><strong id="demo-sender-packets">0</strong></div>
-                <div class="demo-metric"><span>Retry</span><strong id="demo-sender-retry">-</strong></div>
-            </div>
-            <div class="demo-card">
-                <h4>Receiver</h4>
-                <div class="demo-metric"><span>Received</span><strong id="demo-receiver-progress">0 / 0</strong></div>
-                <div class="demo-metric"><span>Missing</span><strong id="demo-receiver-missing">-</strong></div>
-                <div class="demo-metric"><span>Last ACK</span><strong id="demo-receiver-ack">-</strong></div>
+            <div class="header-actions">
+                <div class="state-pill" id="header-state-pill" data-state="idle">
+                    <span class="state-dot"></span>
+                    <span id="header-state-text">IDLE</span>
+                </div>
+                <button type="button" class="icon-btn" id="btn-theme-toggle" onclick="toggleTheme()" aria-label="テーマ切替">
+                    <svg class="ico icon-moon" viewBox="0 0 24 24">
+                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    </svg>
+                    <svg class="ico icon-sun" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                    </svg>
+                    <span id="theme-label">Dark</span>
+                </button>
             </div>
         </div>
-        <div class="demo-log" id="demo-log">デモ開始待機中...</div>
-    </div>
+    </header>
 
-    <div id="view-area" class="card">
-        <h3 id="status-label">通信待機中...</h3>
+    <main class="workspace">
+        <!-- Left Column: Controls -->
+        <aside class="stack" id="control-column">
+            <section class="panel" id="main-card">
+                <div class="panel-header">
+                    <h2 class="panel-title">Configuration</h2>
+                </div>
 
-        <div id="active-controls" style="margin-bottom: 15px;">
-            <button type="button" class="btn" onclick="toggleTheaterMode()"
-                style="background: #cba6f7; color: #11111b;">🔍 拡大 ＆ 背景暗転</button>
-        </div>
+                <div class="field">
+                    <label>通信モード</label>
+                    <div class="segmented">
+                        <button type="button" class="seg-btn active" id="btn-mode-send" onclick="setMode('send')">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M12 19V5"></path>
+                                <path d="m5 12 7-7 7 7"></path>
+                            </svg>
+                            送信 (Sender)
+                        </button>
+                        <button type="button" class="seg-btn" id="btn-mode-receive" onclick="setMode('receive')">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M12 5v14"></path>
+                                <path d="m19 12-7 7-7-7"></path>
+                            </svg>
+                            受信 (Receiver)
+                        </button>
+                    </div>
+                </div>
 
-        <div id="qrcode-temp-container" style="display:none;"></div>
-        <canvas id="send-canvas" width="400" height="400" style="display:none;"></canvas>
+                <div id="section-sender-options">
+                    <div class="field">
+                        <label>データ種別</label>
+                        <div class="segmented">
+                            <button type="button" class="seg-btn active" id="btn-type-text" onclick="setDataType('text')">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <path d="M4 7V4h16v3"></path>
+                                    <path d="M9 20h6"></path>
+                                    <path d="M12 4v16"></path>
+                                </svg>
+                                テキスト
+                            </button>
+                            <button type="button" class="seg-btn" id="btn-type-file" onclick="setDataType('file')">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                </svg>
+                                ファイル
+                            </button>
+                        </div>
+                    </div>
 
-        <div class="video-container" id="video-box" style="display:none;">
-            <video id="receive-video" autoplay playsinline></video>
-            <div id="roi-overlay"></div>
-        </div>
-        <canvas id="scan-canvas" style="display:none;"></canvas>
+                    <div class="field" id="input-text-group">
+                        <label for="text-input">送信テキスト</label>
+                        <textarea id="text-input" rows="3" placeholder="送信するメッセージを入力...">Hello Optical Stream!</textarea>
+                    </div>
 
-        <div id="transport-status">
-            <strong style="color: #89b4fa;">📡 トランスポート状態</strong>
-            <div class="status-grid">
-                <div class="status-item"><span class="label">Session</span><span class="value" id="status-session">-</span></div>
-                <div class="status-item"><span class="label">Progress</span><span class="value" id="status-progress">0 / 0</span></div>
-                <div class="status-item"><span class="label">Missing</span><span class="value" id="status-missing">-</span></div>
-                <div class="status-item"><span class="label">Retry</span><span class="value" id="status-retry">-</span></div>
-                <div class="status-item"><span class="label">Next</span><span class="value" id="status-next-retry">-</span></div>
-                <div class="status-item"><span class="label">Last ACK</span><span class="value" id="status-last-ack">-</span></div>
+                    <div class="field" id="input-file-group" style="display:none;">
+                        <label for="file-input">送信ファイル</label>
+                        <div class="file-drop">
+                            <input type="file" id="file-input">
+                        </div>
+                    </div>
+
+                    <div class="field">
+                        <label for="protocol-select">変調方式</label>
+                        <select id="protocol-select">
+                            <option value="qr" selected>QRコード (標準)</option>
+                            <option value="apriltag">AprilTag (実験的)</option>
+                        </select>
+                    </div>
+
+                    <div class="field-row">
+                        <div class="field">
+                            <label for="grid-size">グリッド (N×N)</label>
+                            <input type="number" id="grid-size" value="1" min="1" max="4">
+                        </div>
+                        <div class="field">
+                            <label for="fps-input">フレーム速度 (FPS)</label>
+                            <input type="number" id="fps-input" value="5" min="1" max="30">
+                        </div>
+                    </div>
+                </div>
+
+                <div id="section-receiver-options" style="display:none;">
+                    <div class="field">
+                        <label for="camera-select">入力カメラ</label>
+                        <select id="camera-select">
+                            <option value="">カメラを読み込み中...</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label for="recv-protocol-select">受信プロトコル</label>
+                        <select id="recv-protocol-select">
+                            <option value="auto" selected>自動検出 (推奨)</option>
+                            <option value="qr">QRコードのみ</option>
+                            <option value="apriltag">AprilTag</option>
+                        </select>
+                    </div>
+
+                    <div class="field">
+                        <label>キャリブレーション (ROI)</label>
+                        <button class="btn btn-toggle" id="btn-calibrate" type="button" onclick="toggleCalibration()">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M4 9V5a1 1 0 0 1 1-1h4"></path>
+                                <path d="M20 9V5a1 1 0 0 0-1-1h-4"></path>
+                                <path d="M4 15v4a1 1 0 0 0 1 1h4"></path>
+                                <path d="M20 15v4a1 1 0 0 1-1 1h-4"></path>
+                            </svg>
+                            <span id="calibrate-label">解析枠を固定する</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="action-stack">
+                    <button type="button" class="btn btn-primary" id="btn-start" onclick="startTransmission()">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                        </svg>
+                        通信開始
+                    </button>
+                    <button type="button" class="btn btn-danger" id="btn-stop" onclick="stopTransmission()">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <rect x="6" y="6" width="12" height="12" rx="1"></rect>
+                        </svg>
+                        通信停止
+                    </button>
+                    <button type="button" class="btn" id="btn-demo-start" onclick="startDemoExchange()">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <polyline points="17 1 21 5 17 9"></polyline>
+                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                            <polyline points="7 23 3 19 7 15"></polyline>
+                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                        </svg>
+                        ループバック通信デモ
+                    </button>
+                </div>
+            </section>
+        </aside>
+
+        <!-- Right Column: Optical Viewport & Telemetry -->
+        <section class="stack">
+            <div class="panel" id="view-area">
+                <div class="panel-header">
+                    <h2 class="panel-title" id="status-label">待機中</h2>
+                    <button type="button" class="icon-btn" id="btn-theater" onclick="toggleTheaterMode()">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <polyline points="15 3 21 3 21 9"></polyline>
+                            <polyline points="9 21 3 21 3 15"></polyline>
+                            <line x1="21" y1="3" x2="14" y2="10"></line>
+                            <line x1="3" y1="21" x2="10" y2="14"></line>
+                        </svg>
+                        <span id="theater-label">フォーカス表示</span>
+                    </button>
+                </div>
+
+                <div class="viewport-stage">
+                    <div class="viewport-placeholder" id="viewport-placeholder">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                            <path d="M14 14h3v3h-3z"></path>
+                            <path d="M19 19h2v2h-2z"></path>
+                        </svg>
+                        <p>左側のパネルから送信または受信を開始すると、ここに光学フレームが表示されます。</p>
+                    </div>
+
+                    <div id="qrcode-temp-container" style="display:none;"></div>
+                    <canvas id="send-canvas" width="400" height="400"></canvas>
+
+                    <div class="video-container" id="video-box">
+                        <video id="receive-video" autoplay playsinline></video>
+                        <div id="roi-overlay"></div>
+                    </div>
+                    <canvas id="scan-canvas" style="display:none;"></canvas>
+                </div>
+
+                <div class="progress-block">
+                    <div class="progress-meta">
+                        <span id="progress-label">Transfer Progress</span>
+                        <span id="progress-percent">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="chunk-map" id="chunk-map" aria-label="チャンク受信マップ"></div>
+                </div>
             </div>
-        </div>
 
-        <div id="log-output">=== システムログ表示エリア ===\n</div>
+            <div class="panel" id="result-display">
+                <div class="panel-header" style="margin-bottom: 6px;">
+                    <h2 class="panel-title">復元完了データ</h2>
+                    <button type="button" class="icon-btn" onclick="copyResultText()">
+                        <svg class="ico" viewBox="0 0 24 24">
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                        </svg>
+                        <span id="copy-label">コピー</span>
+                    </button>
+                </div>
+                <div id="result-text"></div>
+            </div>
 
-        <div id="result-display">
-            <strong style="color: #89b4fa;">🎉 復元完了データ:</strong>
-            <div id="result-text" style="margin-top: 8px; font-size: 1.1em;"></div>
-        </div>
-    </div>
+            <div class="panel demo-panel" id="demo-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">ループバック通信デモ</h2>
+                    <button type="button" class="icon-btn" onclick="closeDemoPanel()">閉じる</button>
+                </div>
+                <div class="demo-grid">
+                    <div class="demo-card">
+                        <h4>Sender</h4>
+                        <div class="demo-metric"><span>Session</span><strong id="demo-sender-session">-</strong></div>
+                        <div class="demo-metric"><span>Packets</span><strong id="demo-sender-packets">0</strong></div>
+                        <div class="demo-metric"><span>Retry Queue</span><strong id="demo-sender-retry">none</strong></div>
+                    </div>
+                    <div class="demo-card">
+                        <h4>Receiver</h4>
+                        <div class="demo-metric"><span>Received</span><strong id="demo-receiver-progress">0 / 0</strong></div>
+                        <div class="demo-metric"><span>Missing</span><strong id="demo-receiver-missing">none</strong></div>
+                        <div class="demo-metric"><span>Last ACK</span><strong id="demo-receiver-ack">none</strong></div>
+                    </div>
+                </div>
+                <div class="log-box demo-log" id="demo-log">待機中...</div>
+            </div>
+
+            <div class="panel" id="telemetry-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">Transport Telemetry</h2>
+                    <span class="panel-subtitle" id="telemetry-proto">-</span>
+                </div>
+                <div class="status-grid">
+                    <div class="status-item"><span class="label">Session</span><span class="value" id="status-session">waiting</span></div>
+                    <div class="status-item"><span class="label">Progress</span><span class="value" id="status-progress">0 / 0</span></div>
+                    <div class="status-item"><span class="label">Missing</span><span class="value" id="status-missing">none</span></div>
+                    <div class="status-item"><span class="label">Retry Queue</span><span class="value" id="status-retry">none</span></div>
+                    <div class="status-item"><span class="label">Next Retry</span><span class="value" id="status-next-retry">none</span></div>
+                    <div class="status-item"><span class="label">Last ACK</span><span class="value" id="status-last-ack">none</span></div>
+                </div>
+            </div>
+
+            <div class="panel" id="log-panel">
+                <div class="panel-header">
+                    <h2 class="panel-title">System Log</h2>
+                    <button type="button" class="icon-btn" onclick="clearLogs()">クリア</button>
+                </div>
+                <div class="log-box" id="log-output">待機中...</div>
+            </div>
+        </section>
+    </main>
 
     <script>
         let currentMode = 'send';
         let dataType = 'text';
         let animationTimer = null;
         let scanTimer = null;
+        let demoTimer = null;
         let videoStream = null;
         let isCalibrated = false;
+        let isRunning = false;
+        let transmissionToken = 0;
+
+        const MAX_LOG_LINES = 200;
+        let logBuffer = [];
+        let demoLogBuffer = [];
+
+        function applyTheme(theme) {
+            const normalized = theme === 'dark' ? 'dark' : 'light';
+            document.documentElement.setAttribute('data-theme', normalized);
+            const label = document.getElementById('theme-label');
+            if (label) label.innerText = normalized === 'dark' ? 'Light' : 'Dark';
+            try {
+                localStorage.setItem('optical-link-theme', normalized);
+            } catch (_) {
+                // ignore storage errors
+            }
+        }
+
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-theme');
+            applyTheme(current === 'dark' ? 'light' : 'dark');
+        }
+
+        function setHeaderState(state, text) {
+            const pill = document.getElementById('header-state-pill');
+            const label = document.getElementById('header-state-text');
+            if (pill) pill.setAttribute('data-state', state);
+            if (label) label.innerText = text;
+        }
 
         function setMode(mode) {
             currentMode = mode;
@@ -418,7 +1101,7 @@
             document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
             document.getElementById('section-sender-options').style.display = mode === 'send' ? 'block' : 'none';
             document.getElementById('section-receiver-options').style.display = mode === 'receive' ? 'block' : 'none';
-            if (mode === 'receive') loadCameras();
+            if (mode === 'receive') loadCameras(true);
         }
 
         function setDataType(type) {
@@ -430,48 +1113,146 @@
         }
 
         function toggleTheaterMode() {
-            document.body.classList.toggle('theater-mode');
+            const enabled = document.body.classList.toggle('theater-mode');
+            const label = document.getElementById('theater-label');
+            if (label) label.innerText = enabled ? '通常表示へ戻す' : 'フォーカス表示';
         }
 
         function toggleCalibration() {
             isCalibrated = !isCalibrated;
             const overlay = document.getElementById('roi-overlay');
             const btn = document.getElementById('btn-calibrate');
+            const label = document.getElementById('calibrate-label');
+            overlay.classList.toggle('locked', isCalibrated);
+            btn.classList.toggle('is-locked', isCalibrated);
             if (isCalibrated) {
-                overlay.classList.add('locked');
-                btn.innerText = "🔓 解析枠の固定を解除";
-                btn.style.background = "#a6e3a1";
-                log("🎯 解析領域を中央の枠に限定固定");
+                label.innerText = "解析枠の固定を解除";
+                log("[ROI] 解析領域を中央の枠に限定固定しました");
             } else {
-                overlay.classList.remove('locked');
-                btn.innerText = "🎯 解析枠を固定する";
-                btn.style.background = "#fab387";
-                log("🔓 全画面解析モード");
+                label.innerText = "解析枠を固定する";
+                log("[ROI] 全画面解析モードに切り替えました");
             }
         }
 
         function setFormDisabled(disabled) {
-            const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card .btn');
+            const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
-                if (el.id !== 'btn-stop') el.disabled = disabled;
+                if (el.id === 'btn-stop') return;
+                if (el.id === 'btn-calibrate' && currentMode === 'receive') {
+                    el.disabled = false;
+                    return;
+                }
+                el.disabled = disabled;
             });
         }
 
-        async function loadCameras() {
-            const select = document.getElementById('camera-select');
-            select.innerHTML = '';
+        function clearLogs() {
+            logBuffer = [];
+            document.getElementById('log-output').textContent = '待機中...';
+        }
+
+        function closeDemoPanel() {
+            clearDemoTimer();
+            document.getElementById('demo-panel').style.display = 'none';
+        }
+
+        async function copyResultText() {
+            const text = document.getElementById('result-text').innerText;
+            const label = document.getElementById('copy-label');
+            if (!text || !navigator.clipboard) return;
             try {
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                const videoDevices = devices.filter(device => device.kind === 'videoinput');
+                await navigator.clipboard.writeText(text);
+                label.innerText = 'コピー完了';
+                setTimeout(() => { label.innerText = 'コピー'; }, 1500);
+            } catch (_) {
+                label.innerText = '失敗';
+                setTimeout(() => { label.innerText = 'コピー'; }, 1500);
+            }
+        }
+
+        async function loadCameras(requestPermission = false) {
+            const select = document.getElementById('camera-select');
+            const previousValue = select.value;
+
+            if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+                select.innerHTML = '<option value="">この環境ではカメラAPIを利用できません (HTTPS / localhost が必要)</option>';
+                return;
+            }
+
+            let tempStream = null;
+            try {
+                let devices = await navigator.mediaDevices.enumerateDevices();
+                let videoDevices = devices.filter(device => device.kind === 'videoinput');
+
+                const hasLabels = videoDevices.some(d => d.label && d.label.trim().length > 0);
+                if (requestPermission && !hasLabels && navigator.mediaDevices.getUserMedia) {
+                    try {
+                        tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                        devices = await navigator.mediaDevices.enumerateDevices();
+                        videoDevices = devices.filter(device => device.kind === 'videoinput');
+                    } catch (_) {
+                        // 権限拒否時でも一覧取得自体は継続する
+                    } finally {
+                        if (tempStream) {
+                            tempStream.getTracks().forEach(track => track.stop());
+                            tempStream = null;
+                        }
+                    }
+                }
+
+                select.innerHTML = '';
+                if (videoDevices.length === 0) {
+                    select.innerHTML = '<option value="">利用可能なカメラが見つかりません</option>';
+                    return;
+                }
+
                 videoDevices.forEach((device, index) => {
                     const option = document.createElement('option');
                     option.value = device.deviceId;
                     option.text = device.label || `カメラ ${index + 1}`;
                     select.appendChild(option);
                 });
+
+                if (previousValue && Array.from(select.options).some(opt => opt.value === previousValue)) {
+                    select.value = previousValue;
+                }
             } catch (err) {
                 select.innerHTML = '<option value="">カメラ取得失敗</option>';
+            } finally {
+                if (tempStream) {
+                    tempStream.getTracks().forEach(track => track.stop());
+                }
             }
+        }
+
+        function renderChunkMap(totalChunks, retryQueue) {
+            const mapEl = document.getElementById('chunk-map');
+            if (!mapEl) return;
+
+            if (!totalChunks || totalChunks <= 0) {
+                mapEl.innerHTML = '';
+                return;
+            }
+
+            // 視認性のため最大120セルまで表示
+            const renderCount = Math.min(totalChunks, 120);
+            const retrySet = new Set(retryQueue || []);
+            const frag = document.createDocumentFragment();
+
+            for (let i = 1; i <= renderCount; i++) {
+                const cell = document.createElement('span');
+                cell.className = 'chunk-cell';
+                cell.title = `Chunk #${i}`;
+                if (Object.prototype.hasOwnProperty.call(Calculation.receiverState.chunks, i)) {
+                    cell.classList.add('is-received');
+                } else if (retrySet.has(i)) {
+                    cell.classList.add('is-retry');
+                }
+                frag.appendChild(cell);
+            }
+
+            mapEl.innerHTML = '';
+            mapEl.appendChild(frag);
         }
 
         function updateTransportStatus() {
@@ -479,28 +1260,58 @@
             const senderContext = Calculation.getSenderContext ? Calculation.getSenderContext() : { sessionId: null, packetsTotal: 0, retryQueue: [], nextRetryChunk: null };
             const sessionId = sessionContext.sessionId || senderContext.sessionId || 'waiting';
             const progress = Calculation.getProgressSummary ? Calculation.getProgressSummary() : { receivedCount: 0, totalChunks: 0, missingIndexes: [], hasMissing: false };
-            const retryQueue = Array.isArray(sessionContext.retryQueue) && sessionContext.retryQueue.length ? sessionContext.retryQueue : (Array.isArray(senderContext.retryQueue) ? senderContext.retryQueue : []);
+            const total = progress.totalChunks || senderContext.packetsTotal || 0;
+            const retryQueue = Array.isArray(sessionContext.retryQueue) && sessionContext.retryQueue.length
+                ? sessionContext.retryQueue
+                : (Array.isArray(senderContext.retryQueue) ? senderContext.retryQueue : []);
             const lastAck = sessionContext.lastAck ? `${sessionContext.lastAck.chunkIdx ?? '-'}(${sessionContext.lastAck.status})` : 'none';
 
             document.getElementById('status-session').innerText = sessionId;
-            document.getElementById('status-progress').innerText = `${progress.receivedCount} / ${progress.totalChunks || senderContext.packetsTotal || 0}`;
+            document.getElementById('status-progress').innerText = `${progress.receivedCount} / ${total}`;
             document.getElementById('status-missing').innerText = progress.hasMissing ? progress.missingIndexes.join(', ') : 'none';
             document.getElementById('status-retry').innerText = retryQueue.length ? retryQueue.join(', ') : 'none';
             document.getElementById('status-next-retry').innerText = sessionContext.nextRetryIndex ?? senderContext.nextRetryChunk ?? 'none';
             document.getElementById('status-last-ack').innerText = lastAck;
+
+            const protoLabel = Calculation.receiverState.detectedProtocol
+                ? `${Calculation.receiverState.detectedProtocol} / ${Calculation.receiverState.detectedGridSize || '-'}`
+                : (senderContext.packetsTotal > 0 ? `${String(Calculation.config.protocol).toUpperCase()} / ${Calculation.config.gridSize}x${Calculation.config.gridSize}` : '-');
+            document.getElementById('telemetry-proto').innerText = protoLabel;
+
+            const pct = total > 0 ? Math.round((progress.receivedCount / total) * 100) : 0;
+            const fill = document.getElementById('progress-fill');
+            fill.style.width = `${pct}%`;
+            fill.classList.toggle('is-complete', total > 0 && progress.receivedCount === total);
+            document.getElementById('progress-percent').innerText = `${pct}%`;
+            renderChunkMap(total, retryQueue);
         }
 
         function log(msg) {
             const logBox = document.getElementById('log-output');
             const time = new Date().toLocaleTimeString();
-            logBox.innerText = `[${time}] ${msg}\n` + logBox.innerText;
+            logBuffer.unshift(`[${time}] ${msg}`);
+            if (logBuffer.length > MAX_LOG_LINES) {
+                logBuffer.length = MAX_LOG_LINES;
+            }
+            logBox.textContent = logBuffer.join('\n');
             updateTransportStatus();
         }
 
         function writeDemoLog(msg) {
             const logBox = document.getElementById('demo-log');
             const time = new Date().toLocaleTimeString();
-            logBox.innerText = `[${time}] ${msg}\n` + logBox.innerText;
+            demoLogBuffer.unshift(`[${time}] ${msg}`);
+            if (demoLogBuffer.length > MAX_LOG_LINES) {
+                demoLogBuffer.length = MAX_LOG_LINES;
+            }
+            logBox.textContent = demoLogBuffer.join('\n');
+        }
+
+        function clearDemoTimer() {
+            if (demoTimer !== null) {
+                clearInterval(demoTimer);
+                demoTimer = null;
+            }
         }
 
         function refreshDemoPanel() {
@@ -514,12 +1325,19 @@
             document.getElementById('demo-receiver-progress').innerText = `${progress.receivedCount} / ${progress.totalChunks || senderContext.packetsTotal || 0}`;
             document.getElementById('demo-receiver-missing').innerText = progress.hasMissing ? progress.missingIndexes.join(', ') : 'none';
             document.getElementById('demo-receiver-ack').innerText = sessionContext.lastAck ? `${sessionContext.lastAck.chunkIdx ?? '-'}(${sessionContext.lastAck.status})` : 'none';
+            updateTransportStatus();
         }
 
         function startDemoExchange() {
-            const textData = document.getElementById('text-input').value || 'Hello Optical Stream!';
+            clearDemoTimer();
+            if (isRunning) {
+                stopTransmission();
+            }
+
+            const rawText = document.getElementById('text-input').value;
+            const textData = rawText && rawText.length > 0 ? rawText : 'Hello Optical Stream! Demo transfer with retry recovery.';
             const protocol = document.getElementById('protocol-select').value;
-            const gridSize = parseInt(document.getElementById('grid-size').value) || 2;
+            const gridSize = clampInt(document.getElementById('grid-size').value, 1, 4, 1);
 
             Calculation.config.gridSize = gridSize;
             Calculation.config.protocol = protocol;
@@ -528,6 +1346,7 @@
             Calculation.resetSession();
 
             const sessionId = Calculation.createSession('demo-session');
+            const helloPacket = Calculation.buildHandshakePacket(sessionId, protocol, gridSize);
             const packets = Calculation.preparePackets(textData);
             Calculation.senderState = {
                 sessionId,
@@ -537,96 +1356,173 @@
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
-            document.getElementById('demo-log').innerText = '';
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
 
-            writeDemoLog(`🤝 HELLO ${sessionId} / ${protocol.toUpperCase()} / ${gridSize}x${gridSize}`);
-            writeDemoLog(`📨 送信対象: ${packets.length} packets`);
+            const parsedHello = Calculation.parseHandshakePacket(helloPacket);
+            Calculation.attachHandshake(parsedHello);
+
+            setHeaderState('active', 'DEMO');
+            writeDemoLog(`[HELLO] ${helloPacket}`);
+            writeDemoLog(`[SEND] 送信対象: ${packets.length} packets`);
             refreshDemoPanel();
 
             let index = 0;
-            let simulated = false;
+            let dropChunkIndex = packets.length >= 2 ? 2 : null;
 
-            const demoTimer = setInterval(() => {
-                if (index >= packets.length) {
-                    clearInterval(demoTimer);
-                    writeDemoLog('✅ 同時通信デモ完了: 送受信が完了しました');
+            demoTimer = setInterval(() => {
+                if (index < packets.length) {
+                    const packet = packets[index];
+                    index += 1;
+
+                    if (dropChunkIndex !== null && packet.chunkIdx === dropChunkIndex) {
+                        dropChunkIndex = null;
+                        writeDemoLog(`[DROP] chunk ${packet.chunkIdx}/${packets.length} の読み取り失敗をシミュレート`);
+                        refreshDemoPanel();
+                        return;
+                    }
+
+                    const result = Calculation.processReceivedPacket(packet.headerText);
+                    if (result && result.isNew) {
+                        const ack = Calculation.buildAckPacket(sessionId, result.currentIdx, 'ok');
+                        Calculation.recordAck(sessionId, result.currentIdx, 'ok');
+                        writeDemoLog(`[RECV] chunk ${result.currentIdx}/${result.totalChunks} -> ${ack}`);
+
+                        const progress = Calculation.getProgressSummary();
+                        if (progress.hasMissing) {
+                            const missingIdx = progress.missingIndexes[0];
+                            if (missingIdx < result.currentIdx && !Calculation.senderState.retryQueue.includes(missingIdx)) {
+                                const missingAck = Calculation.buildAckPacket(sessionId, missingIdx, 'missing');
+                                Calculation.recordAck(sessionId, missingIdx, 'missing');
+                                writeDemoLog(`[NACK] 欠損検知 -> ${missingAck}`);
+                            }
+                        }
+
+                        if (result.isComplete) {
+                            clearDemoTimer();
+                            setHeaderState('done', 'DONE');
+                            writeDemoLog(`[DONE] 復元完了: "${result.assembledData}"`);
+                            refreshDemoPanel();
+                            return;
+                        }
+                    }
+
                     refreshDemoPanel();
                     return;
                 }
 
-                const packet = packets[index];
-                const result = Calculation.processReceivedPacket(packet.headerText);
-                if (result && result.isNew) {
-                    const ack = Calculation.buildAckPacket(sessionId, result.currentIdx, 'ok');
-                    Calculation.recordAck(sessionId, result.currentIdx, 'ok');
-                    writeDemoLog(`📡 ACK ${ack}`);
-                    if (index === 1) {
-                        const missingChunk = 2;
-                        Calculation.queueRetryChunk(missingChunk);
-                        Calculation.recordAck(sessionId, missingChunk, 'missing');
-                        writeDemoLog(`⚠️ 再送要求: chunk ${missingChunk}`);
+                if (Calculation.senderState.retryQueue.length > 0) {
+                    const retryIdx = Calculation.senderState.retryQueue[0];
+                    const retryPacket = packets[retryIdx - 1];
+                    if (!retryPacket) {
+                        Calculation.removeRetryChunk(retryIdx);
+                        refreshDemoPanel();
+                        return;
                     }
+
+                    writeDemoLog(`[RETRY] chunk ${retryIdx}/${packets.length} を再送`);
+                    const result = Calculation.processReceivedPacket(retryPacket.headerText);
+                    if (result && result.isNew) {
+                        const ack = Calculation.buildAckPacket(sessionId, result.currentIdx, 'ok');
+                        Calculation.recordAck(sessionId, result.currentIdx, 'ok');
+                        writeDemoLog(`[RECV] 再送chunk ${result.currentIdx} を受信 -> ${ack}`);
+                        if (result.isComplete) {
+                            clearDemoTimer();
+                            setHeaderState('done', 'DONE');
+                            writeDemoLog(`[DONE] 再送を含め全件復元完了: "${result.assembledData}"`);
+                        }
+                    } else {
+                        Calculation.removeRetryChunk(retryIdx);
+                    }
+                    refreshDemoPanel();
+                    return;
                 }
 
-                if (!simulated) {
-                    simulated = true;
-                    writeDemoLog(`📤 Sender: session ${sessionId} / first packet ${packet.chunkIdx}/${packets.length}`);
-                }
-
+                clearDemoTimer();
+                setHeaderState('done', 'DONE');
+                writeDemoLog('[DONE] ループバック通信デモ完了');
                 refreshDemoPanel();
-                index += 1;
-            }, 700);
+            }, 600);
+        }
+
+        function clampInt(value, min, max, fallback) {
+            const parsed = parseInt(value, 10);
+            if (!Number.isFinite(parsed)) return fallback;
+            return Math.min(max, Math.max(min, parsed));
         }
 
         async function startTransmission() {
-            Calculation.resetReceiver();
-            document.getElementById('result-display').style.display = 'none';
-            document.getElementById('result-text').innerText = '';
+            clearDemoTimer();
 
-            document.getElementById('view-area').style.display = 'block';
-            document.getElementById('btn-start').style.display = 'none';
-            document.getElementById('btn-stop').style.display = 'block';
-
-            setFormDisabled(true);
-            updateTransportStatus();
-
+            let filePayload = null;
             if (currentMode === 'send') {
                 if (dataType === 'file') {
                     const fileInput = document.getElementById('file-input');
                     const file = fileInput.files && fileInput.files[0];
                     if (!file) {
                         alert('送信ファイルを選択してください。');
-                        setFormDisabled(false);
-                        document.getElementById('btn-start').style.display = 'block';
-                        document.getElementById('btn-stop').style.display = 'none';
                         return;
                     }
-
                     try {
-                        const fileText = await file.text();
-                        Calculation.config.gridSize = parseInt(document.getElementById('grid-size').value) || 2;
-                        Calculation.config.protocol = document.getElementById('protocol-select').value;
-                        runSender(fileText);
-                        return;
+                        filePayload = await file.text();
+                        if (!filePayload || filePayload.length === 0) {
+                            alert('選択されたファイルが空です。');
+                            return;
+                        }
                     } catch (error) {
                         alert('ファイルの読み込みに失敗しました: ' + error.message);
-                        setFormDisabled(false);
-                        document.getElementById('btn-start').style.display = 'block';
-                        document.getElementById('btn-stop').style.display = 'none';
+                        return;
+                    }
+                } else {
+                    const textInput = document.getElementById('text-input').value;
+                    if (!textInput || textInput.length === 0) {
+                        alert('送信するテキストを入力してください。');
                         return;
                     }
                 }
+            }
 
-                runSender();
+            transmissionToken += 1;
+            isRunning = true;
+
+            Calculation.resetReceiver();
+            Calculation.resetSender();
+            Calculation.resetSession();
+
+            document.getElementById('result-display').style.display = 'none';
+            document.getElementById('result-text').innerText = '';
+            document.getElementById('viewport-placeholder').style.display = 'none';
+
+            document.getElementById('btn-start').style.display = 'none';
+            document.getElementById('btn-stop').style.display = 'inline-flex';
+
+            setFormDisabled(true);
+            updateTransportStatus();
+
+            if (currentMode === 'send') {
+                setHeaderState('active', 'TX');
+                runSender(filePayload);
             } else {
-                runReceiver();
+                setHeaderState('active', 'RX');
+                runReceiver(transmissionToken);
             }
         }
 
-        // ★停止時に画面・カメラ・キャンバスを完全に消去する処理
-        function stopTransmission() {
-            if (animationTimer) clearInterval(animationTimer);
-            if (scanTimer) clearInterval(scanTimer);
+        function stopTransmission(options = {}) {
+            const { preserveCompletion = false } = options;
+
+            transmissionToken += 1;
+            isRunning = false;
+
+            if (animationTimer !== null) {
+                clearInterval(animationTimer);
+                animationTimer = null;
+            }
+            if (scanTimer !== null) {
+                clearInterval(scanTimer);
+                scanTimer = null;
+            }
+            clearDemoTimer();
 
             if (videoStream) {
                 videoStream.getTracks().forEach(track => track.stop());
@@ -643,23 +1539,33 @@
             sendCanvas.style.display = 'none';
             document.getElementById('video-box').style.display = 'none';
             document.getElementById('roi-overlay').style.display = 'none';
-
-            Calculation.resetReceiver();
-            Calculation.resetSender();
-            Calculation.resetSession();
+            document.getElementById('viewport-placeholder').style.display = 'flex';
 
             document.body.classList.remove('theater-mode');
-            document.getElementById('btn-start').style.display = 'block';
+            const theaterLabel = document.getElementById('theater-label');
+            if (theaterLabel) theaterLabel.innerText = 'フォーカス表示';
+
+            document.getElementById('btn-start').style.display = 'inline-flex';
             document.getElementById('btn-stop').style.display = 'none';
-            document.getElementById('status-label').innerText = "⏹️ 通信停止";
 
             setFormDisabled(false);
-            updateTransportStatus();
-            log("システムを停止しました。");
+
+            if (!preserveCompletion) {
+                Calculation.resetReceiver();
+                Calculation.resetSender();
+                Calculation.resetSession();
+                setHeaderState('idle', 'IDLE');
+                document.getElementById('status-label').innerText = "待機中";
+                updateTransportStatus();
+                log("システムを停止しました。");
+            } else {
+                setHeaderState('done', 'DONE');
+                updateTransportStatus();
+            }
         }
 
-        // --- AprilTag リアル描画処理 (データASCII依存) ---
-        function drawAprilTag(ctx, charCode, x, y, size) {
+        // --- AprilTag 描画処理 (実験的ビジュアルマーカー) ---
+        function drawAprilTag(ctx, seedValue, x, y, size) {
             ctx.fillStyle = "white";
             ctx.fillRect(x, y, size, size);
 
@@ -667,28 +1573,106 @@
             const border = size * 0.15;
             ctx.fillRect(x + border, y + border, size - border * 2, size - border * 2);
 
-            // 文字コード値を 6x6 ビットパターンにマッピング
             ctx.fillStyle = "white";
             const innerSize = size - border * 2;
             const bitSize = innerSize / 6;
+            let state = (seedValue >>> 0) ^ 0x9e3779b9;
 
             for (let r = 0; r < 6; r++) {
                 for (let c = 0; c < 6; c++) {
-                    const bitIdx = r * 6 + c;
-                    // charCode のビットが立っているか判定
-                    if ((charCode >> (bitIdx % 8)) & 1) {
-                        ctx.fillRect(x + border + c * bitSize, y + border + r * bitSize, bitSize, bitSize);
+                    state ^= state << 13;
+                    state ^= state >>> 17;
+                    state ^= state << 5;
+                    if ((state & 1) === 1) {
+                        ctx.fillRect(
+                            x + border + c * bitSize,
+                            y + border + r * bitSize,
+                            Math.ceil(bitSize),
+                            Math.ceil(bitSize)
+                        );
                     }
+                }
+            }
+        }
+
+        function drawSingleQr(ctx, container, text, x, y, size) {
+            if (typeof QRCode === 'undefined') {
+                throw new Error('QRCodeライブラリが読み込まれていません。');
+            }
+
+            container.innerHTML = "";
+            const qrDiv = document.createElement('div');
+            container.appendChild(qrDiv);
+
+            const renderSize = Math.max(128, Math.floor(size));
+            new QRCode(qrDiv, {
+                text: text,
+                width: renderSize,
+                height: renderSize,
+                colorDark: "#000000",
+                colorLight: "#ffffff",
+                correctLevel: QRCode.CorrectLevel.L
+            });
+
+            const qrCanvas = qrDiv.querySelector('canvas');
+            const quietZone = Math.max(8, Math.floor(size * 0.06));
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(x, y, size, size);
+
+            if (qrCanvas) {
+                ctx.imageSmoothingEnabled = false;
+                ctx.drawImage(
+                    qrCanvas,
+                    x + quietZone,
+                    y + quietZone,
+                    size - quietZone * 2,
+                    size - quietZone * 2
+                );
+                return;
+            }
+
+            const img = qrDiv.querySelector('img');
+            if (img) {
+                const drawImg = () => {
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.drawImage(
+                        img,
+                        x + quietZone,
+                        y + quietZone,
+                        size - quietZone * 2,
+                        size - quietZone * 2
+                    );
+                };
+                if (img.complete && img.naturalWidth > 0) {
+                    drawImg();
+                } else {
+                    img.onload = drawImg;
                 }
             }
         }
 
         // --- 送信処理 ---
         function runSender(customText = null) {
-            const fps = parseInt(document.getElementById('fps-input').value) || 5;
-            const textData = customText ?? (document.getElementById('text-input').value || "No Data");
+            if (animationTimer !== null) {
+                clearInterval(animationTimer);
+                animationTimer = null;
+            }
+
+            const fpsInput = document.getElementById('fps-input');
+            const gridInput = document.getElementById('grid-size');
+            const fps = clampInt(fpsInput.value, 1, 30, 5);
+            const gridSize = clampInt(gridInput.value, 1, 4, 1);
+            fpsInput.value = String(fps);
+            gridInput.value = String(gridSize);
+
+            const textData = customText !== null ? customText : document.getElementById('text-input').value;
             const protocol = document.getElementById('protocol-select').value;
-            const gridSize = parseInt(document.getElementById('grid-size').value) || 2;
+
+            if (protocol === 'qr' && typeof QRCode === 'undefined') {
+                alert('QRコード生成ライブラリの読み込みに失敗しています。ネットワーク接続を確認してください。');
+                stopTransmission();
+                return;
+            }
 
             Calculation.config.gridSize = gridSize;
             Calculation.config.protocol = protocol;
@@ -696,148 +1680,255 @@
             const helloPacket = Calculation.buildHandshakePacket(sessionId, protocol, gridSize);
             const packets = Calculation.preparePackets(textData);
 
+            if (packets.length === 0) {
+                alert('送信データが空のため送信を開始できません。');
+                stopTransmission();
+                return;
+            }
+
             Calculation.senderState = {
                 sessionId: sessionId,
                 packets: packets,
                 retryQueue: []
             };
 
+            const cellsPerFrame = gridSize * gridSize;
             let packetIdx = 0;
-            let helloSent = false;
+            let needsHelloBroadcast = true;
 
             const canvas = document.getElementById('send-canvas');
+            const targetCanvasSize = gridSize > 1 ? Math.min(720, gridSize * 260) : 400;
+            canvas.width = targetCanvasSize;
+            canvas.height = targetCanvasSize;
             const ctx = canvas.getContext('2d');
             canvas.style.display = 'block';
             document.getElementById('video-box').style.display = 'none';
 
             const container = document.getElementById('qrcode-temp-container');
 
-            document.getElementById('status-label').innerText = `📤 送信中 (${protocol.toUpperCase()} / ${fps} FPS)...`;
+            document.getElementById('status-label').innerText = `送信中 — ${protocol.toUpperCase()} / ${gridSize}x${gridSize} / ${fps} FPS`;
             updateTransportStatus();
-            log(`【送信開始】 session=${sessionId} | ${protocol.toUpperCase()} | ${gridSize}x${gridSize} | 全 ${packets.length} コマ`);
-            log(`🤝 HELLO送信: ${helloPacket}`);
+            log(`[SEND] 送信開始: session=${sessionId} | ${protocol.toUpperCase()} | ${gridSize}x${gridSize} | 全 ${packets.length} コマ`);
+            if (protocol === 'apriltag') {
+                log('[WARN] ブラウザ版 AprilTag は送信ビジュアルデモのみ対応です（受信デコードは QRコード のみ対応）。');
+            }
+            log(`[HELLO] ${helloPacket}`);
 
-            const renderPacket = (targetPacket, index) => {
-                const headerText = targetPacket.headerText;
-
+            const renderFrame = (framePackets, frameSeedIndex) => {
                 if (protocol === 'qr') {
-                    container.innerHTML = "";
-                    const qrDiv = document.createElement('div');
-                    container.appendChild(qrDiv);
+                    ctx.fillStyle = "#ffffff";
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-                    new QRCode(qrDiv, {
-                        text: headerText,
-                        width: 360,
-                        height: 360,
-                        correctLevel: QRCode.CorrectLevel.L
-                    });
+                    if (framePackets.length === 1 && gridSize === 1) {
+                        drawSingleQr(ctx, container, framePackets[0].headerText, 0, 0, canvas.width);
+                        return;
+                    }
 
-                    setTimeout(() => {
-                        const img = qrDiv.querySelector('img');
-                        if (img && img.complete) {
-                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-                        }
-                    }, 10);
-
+                    const gap = 12;
+                    const cellSize = (canvas.width - gap * (gridSize + 1)) / gridSize;
+                    for (let idx = 0; idx < framePackets.length && idx < cellsPerFrame; idx++) {
+                        const r = Math.floor(idx / gridSize);
+                        const c = idx % gridSize;
+                        const x = gap + c * (cellSize + gap);
+                        const y = gap + r * (cellSize + gap);
+                        drawSingleQr(ctx, container, framePackets[idx].headerText, x, y, cellSize);
+                    }
                 } else {
+                    const headerText = framePackets[0].headerText;
                     ctx.fillStyle = "black";
                     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-                    const totalCells = gridSize * gridSize;
                     const padding = 10;
                     const tagSize = (canvas.width - (padding * (gridSize + 1))) / gridSize;
 
                     for (let r = 0; r < gridSize; r++) {
                         for (let c = 0; c < gridSize; c++) {
                             const cellIdx = r * gridSize + c;
-                            const dynamicValue = (index + 1) * 10 + cellIdx + (headerText.charCodeAt(cellIdx % headerText.length) || 0);
-
+                            const dynamicValue = ((frameSeedIndex + 1) * 131) + cellIdx * 17 + (headerText.charCodeAt(cellIdx % headerText.length) || 0);
                             const x = padding + c * (tagSize + padding);
                             const y = padding + r * (tagSize + padding);
-
                             drawAprilTag(ctx, dynamicValue, x, y, tagSize);
                         }
                     }
                 }
             };
 
-            animationTimer = setInterval(() => {
-                if (packets.length === 0) return;
+            const tick = () => {
+                if (!isRunning || packets.length === 0) return;
 
-                if (Calculation.senderState.retryQueue.length > 0) {
-                    const retryIndex = Calculation.senderState.retryQueue.shift();
-                    const retryPacket = packets[retryIndex - 1];
-                    if (retryPacket) {
-                        renderPacket(retryPacket, retryIndex - 1);
-                        log(`🔁 再送実行: session=${sessionId} | chunk=${retryIndex}`);
-                    updateTransportStatus();
+                try {
+                    if (Calculation.senderState.retryQueue.length > 0) {
+                        const retryBatch = [];
+                        while (Calculation.senderState.retryQueue.length > 0 && retryBatch.length < cellsPerFrame) {
+                            const retryIndex = Calculation.senderState.retryQueue.shift();
+                            const retryPacket = packets[retryIndex - 1];
+                            if (retryPacket) {
+                                retryBatch.push(retryPacket);
+                            }
+                        }
+                        if (retryBatch.length > 0) {
+                            renderFrame(retryBatch, retryBatch[0].chunkIdx - 1);
+                            log(`[RETRY] 再送実行: session=${sessionId} | chunks=${retryBatch.map(p => p.chunkIdx).join(', ')}`);
+                            updateTransportStatus();
+                            return;
+                        }
                     }
-                    return;
+
+                    if (needsHelloBroadcast) {
+                        renderFrame([{ headerText: helloPacket }], 0);
+                        needsHelloBroadcast = false;
+                        return;
+                    }
+
+                    const batch = [];
+                    const batchCount = protocol === 'qr' ? Math.min(cellsPerFrame, packets.length) : 1;
+                    const startIdx = packetIdx;
+                    for (let i = 0; i < batchCount; i++) {
+                        batch.push(packets[(packetIdx + i) % packets.length]);
+                    }
+                    renderFrame(batch, startIdx);
+
+                    const nextIdx = packetIdx + batchCount;
+                    if (nextIdx >= packets.length) {
+                        packetIdx = 0;
+                        needsHelloBroadcast = true;
+                    } else {
+                        packetIdx = nextIdx;
+                    }
+                } catch (err) {
+                    log(`[ERROR] パケット描画エラー: ${err.message}`);
+                    stopTransmission();
                 }
+            };
 
-                const currentPacket = helloSent ? packets[packetIdx] : { headerText: helloPacket };
-                renderPacket(currentPacket, helloSent ? packetIdx : 0);
+            tick();
+            animationTimer = setInterval(tick, Math.round(1000 / fps));
+        }
 
-                if (!helloSent) {
-                    helloSent = true;
-                    return;
-                }
+        function maskDetectedQr(ctx, location) {
+            if (!location) return;
+            const points = [
+                location.topLeftCorner,
+                location.topRightCorner,
+                location.bottomRightCorner,
+                location.bottomLeftCorner
+            ];
+            if (points.some(p => !p)) return;
 
-                packetIdx = (packetIdx + 1) % packets.length;
-            }, 1000 / fps);
+            ctx.save();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(points[0].x, points[0].y);
+            for (let i = 1; i < points.length; i++) {
+                ctx.lineTo(points[i].x, points[i].y);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function getMaxCodesPerFrame() {
+            const detected = Calculation.receiverState.detectedGridSize;
+            const match = typeof detected === 'string' ? detected.match(/^(\d+)x(\d+)$/) : null;
+            if (match) {
+                const n = Math.min(4, Math.max(1, parseInt(match[1], 10)));
+                return n * n;
+            }
+            return 4;
         }
 
         // --- 受信処理 ---
-        async function runReceiver() {
+        async function runReceiver(myToken) {
+            if (typeof jsQR === 'undefined') {
+                alert('QRコード解析ライブラリ (jsQR) が読み込まれていません。');
+                stopTransmission();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('このブラウザ環境ではカメラを利用できません (HTTPS または localhost で開いてください)。');
+                stopTransmission();
+                return;
+            }
+
+            const recvProtocol = document.getElementById('recv-protocol-select').value;
+            if (recvProtocol === 'apriltag') {
+                log('[WARN] ブラウザ受信機は jsQR を使用しているため QRコード のみデコード可能です。');
+            }
+
             const cameraId = document.getElementById('camera-select').value;
             const video = document.getElementById('receive-video');
             const videoBox = document.getElementById('video-box');
             const scanCanvas = document.getElementById('scan-canvas');
-            const scanCtx = scanCanvas.getContext('2d');
+            const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
             const overlay = document.getElementById('roi-overlay');
 
-            videoBox.style.display = 'inline-block';
-            video.style.display = 'block';
+            videoBox.style.display = 'block';
             overlay.style.display = 'block';
             document.getElementById('send-canvas').style.display = 'none';
-            document.getElementById('status-label').innerText = "📥 カメラ起動中...";
+            document.getElementById('status-label').innerText = "カメラ起動中...";
 
             try {
-                videoStream = await navigator.mediaDevices.getUserMedia({
-                    video: cameraId ? {deviceId: {exact: cameraId}} : true
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: cameraId ? { deviceId: { exact: cameraId } } : { facingMode: 'environment' }
                 });
+
+                if (myToken !== transmissionToken || !isRunning) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+
+                videoStream = stream;
                 video.srcObject = videoStream;
 
                 video.onloadedmetadata = () => {
-                    document.getElementById('status-label').innerText = "📥 解析中...";
+                    if (myToken === transmissionToken && isRunning) {
+                        document.getElementById('status-label').innerText = "受信待機中 — 光学スキャン稼働";
+                    }
                 };
 
                 scanTimer = setInterval(() => {
-                    if (video.readyState === video.HAVE_ENOUGH_DATA) {
-                        scanCanvas.width = video.videoWidth;
-                        scanCanvas.height = video.videoHeight;
+                    if (!isRunning || myToken !== transmissionToken) return;
+                    if (video.readyState < video.HAVE_ENOUGH_DATA || !video.videoWidth || !video.videoHeight) return;
 
-                        let srcX = 0, srcY = 0, srcW = video.videoWidth, srcH = video.videoHeight;
+                    let srcX = 0;
+                    let srcY = 0;
+                    let srcW = video.videoWidth;
+                    let srcH = video.videoHeight;
 
-                        if (isCalibrated) {
-                            srcX = video.videoWidth * 0.15;
-                            srcY = video.videoHeight * 0.15;
-                            srcW = video.videoWidth * 0.7;
-                            srcH = video.videoHeight * 0.7;
-                        }
+                    if (isCalibrated) {
+                        srcX = Math.floor(video.videoWidth * 0.15);
+                        srcY = Math.floor(video.videoHeight * 0.15);
+                        srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
+                        srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
+                    }
 
-                        scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, scanCanvas.width, scanCanvas.height);
+                    if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
+                        scanCanvas.width = srcW;
+                        scanCanvas.height = srcH;
+                    }
 
-                        const imageData = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
-                        const code = jsQR(imageData.data, imageData.width, imageData.height);
+                    scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
 
-                        if (code && code.data) {
-                            parseReceivedData(code.data);
-                        }
+                    const maxCodes = getMaxCodesPerFrame();
+                    for (let attempt = 0; attempt < maxCodes; attempt++) {
+                        if (!isRunning || myToken !== transmissionToken) break;
+
+                        const imageData = scanCtx.getImageData(0, 0, srcW, srcH);
+                        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                            inversionAttempts: 'attemptBoth'
+                        });
+
+                        if (!code || !code.data) break;
+
+                        parseReceivedData(code.data);
+
+                        if (maxCodes <= 1 || !isRunning) break;
+                        maskDetectedQr(scanCtx, code.location);
                     }
                 }, 80);
 
             } catch (err) {
+                if (myToken !== transmissionToken) return;
                 alert("カメラの起動に失敗しました: " + err.message);
                 stopTransmission();
             }
@@ -850,9 +1941,12 @@
 
             const handshake = Calculation.parseHandshakePacket(cleanText);
             if (handshake) {
+                const isSameSession = Calculation.sessionState.id === handshake.sessionId;
                 Calculation.attachHandshake(handshake);
-                log(`🤝 HELLO受信: session=${handshake.sessionId} | protocol=${handshake.protocol} | grid=${handshake.gridSize}`);
-                document.getElementById('status-label').innerText = `📥 受信中... session=${handshake.sessionId}`;
+                if (!isSameSession) {
+                    log(`[HELLO] session=${handshake.sessionId} | protocol=${handshake.protocol} | grid=${handshake.gridSize}`);
+                    document.getElementById('status-label').innerText = `受信中 — session=${handshake.sessionId}`;
+                }
                 updateTransportStatus();
                 return;
             }
@@ -860,15 +1954,24 @@
             const ack = Calculation.parseAckPacket(cleanText);
             if (ack) {
                 Calculation.recordAck(ack.sessionId, ack.chunkIdx, ack.status);
-                log(`📬 ACK受信: session=${ack.sessionId} | chunk=${ack.chunkIdx} | status=${ack.status}`);
+                log(`[ACK] session=${ack.sessionId} | chunk=${ack.chunkIdx} | status=${ack.status}`);
                 updateTransportStatus();
                 return;
+            }
+
+            const recvProtocol = document.getElementById('recv-protocol-select').value;
+            if (recvProtocol !== 'auto') {
+                const rawProto = cleanText.split('|')[0].trim().toLowerCase();
+                if (rawProto && rawProto !== recvProtocol) {
+                    log(`[WARN] 設定プロトコル(${recvProtocol.toUpperCase()})と異なるパケット(${rawProto.toUpperCase()})を無視しました`);
+                    return;
+                }
             }
 
             const result = Calculation.processReceivedPacket(cleanText);
 
             if (!result) {
-                log('⚠️ 破損または不正なQRパケットを無視しました');
+                log('[WARN] 破損または不正なQRパケットを無視しました');
                 return;
             }
 
@@ -878,53 +1981,50 @@
                 const sessionId = Calculation.sessionState.id || 'unknown';
                 const ackPacket = Calculation.buildAckPacket(sessionId, result.currentIdx, 'ok');
                 Calculation.recordAck(sessionId, result.currentIdx, 'ok');
-                log(`⚡ コマGET: [${progress.receivedCount} / ${progress.totalChunks}] (方式: ${result.protocol})`);
-                log(`📡 ACK送信: ${ackPacket}`);
+                log(`[RECV] [${progress.receivedCount} / ${progress.totalChunks}] chunk=${result.currentIdx} (${result.protocol})`);
+                log(`[ACK] ${ackPacket}`);
                 updateTransportStatus();
-                document.getElementById('status-label').innerText = `📥 受信中... (${progress.receivedCount}/${progress.totalChunks})`;
+                document.getElementById('status-label').innerText = `受信中 (${progress.receivedCount}/${progress.totalChunks})`;
 
                 if (progress.hasMissing) {
                     const retryStatus = Calculation.getRetryStatus();
                     const retrySchedule = Calculation.scheduleRetry();
-                    const sessionContext = Calculation.getSessionContext();
                     const missingPreview = progress.missingIndexes.slice(0, 5).join(', ');
-                    const retryQueue = retryStatus.retryQueue;
                     const nextMissingChunk = retryStatus.nextRetryIndex;
                     const missingAckPacket = Calculation.buildAckPacket(sessionId, nextMissingChunk, 'missing');
 
-                    Calculation.recordAck(sessionId, nextMissingChunk, 'missing');
-                    Calculation.queueRetryChunk(nextMissingChunk);
-
                     document.getElementById('status-label').innerText += ` / 欠損: ${missingPreview}`;
-                    log(`⚠️ 再読取対象: ${missingPreview}`);
-                    log(`📡 再送要求送信: ${missingAckPacket}`);
-                    log(`🔁 再送キュー: ${retryQueue.join(', ')}`);
-                    log(`🎯 次の再送対象: chunk ${retryStatus.nextRetryIndex}`);
-                    log(`⏱️ 再送スケジュール: ${retrySchedule.timeoutMs}ms 後に再試行`);
-                    log(`📡 セッション: ${sessionContext.sessionId} / 再送待ち=${sessionContext.isRetryRequired}`);
+                    log(`[MISSING] 未受信チャンク: ${missingPreview} (次候補: ${nextMissingChunk} / ${retrySchedule.timeoutMs}ms)`);
+                    log(`[NACK] 再送要求生成: ${missingAckPacket}`);
                 }
 
                 if (result.isComplete) {
-                    log(`🎉【全件受信完了！】`);
+                    document.getElementById('status-label').innerText = `受信完了 (${progress.receivedCount}/${progress.totalChunks})`;
+                    log(`[DONE] 全件受信完了 (${progress.totalChunks} packets)`);
 
                     const resultBox = document.getElementById('result-display');
                     const resultText = document.getElementById('result-text');
                     resultText.innerText = result.assembledData;
                     resultBox.style.display = 'block';
 
-                    stopTransmission();
+                    stopTransmission({ preserveCompletion: true });
                 }
                 return;
             }
 
-            if (result.reason === 'duplicate') {
-                log('ℹ️ 重複QRを無視しました');
+            if (result.reason === 'conflict') {
+                log(`[WARN] chunk=${result.currentIdx} に異なるペイロードが到着したため破棄しました`);
             }
         }
 
         window.onload = () => {
-            loadCameras();
-            navigator.mediaDevices.getUserMedia({video: true}).then(loadCameras).catch(() => { });
+            try {
+                const saved = localStorage.getItem('optical-link-theme');
+                applyTheme(saved || 'light');
+            } catch (_) {
+                applyTheme('light');
+            }
+            loadCameras(false);
         };
     </script>
 </body>
