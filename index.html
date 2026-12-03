@@ -1450,15 +1450,20 @@
             <div class="panel" id="view-area">
                 <div class="panel-header">
                     <h2 class="panel-title" id="status-label">待機中</h2>
-                    <button type="button" class="icon-btn" id="btn-theater" onclick="toggleTheaterMode()">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <polyline points="15 3 21 3 21 9"></polyline>
-                            <polyline points="9 21 3 21 3 15"></polyline>
-                            <line x1="21" y1="3" x2="14" y2="10"></line>
-                            <line x1="3" y1="21" x2="10" y2="14"></line>
-                        </svg>
-                        <span id="theater-label">フォーカス表示</span>
-                    </button>
+                    <div class="inline-actions">
+                        <button type="button" class="icon-btn" id="btn-stage-stop" onclick="stopTransmission()" style="display:none; color: var(--status-danger); border-color: var(--status-danger);">
+                            停止
+                        </button>
+                        <button type="button" class="icon-btn" id="btn-theater" onclick="toggleTheaterMode()">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <polyline points="15 3 21 3 21 9"></polyline>
+                                <polyline points="9 21 3 21 3 15"></polyline>
+                                <line x1="21" y1="3" x2="14" y2="10"></line>
+                                <line x1="3" y1="21" x2="10" y2="14"></line>
+                            </svg>
+                            <span id="theater-label">フォーカス表示</span>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="viewport-stage" id="viewport-stage">
@@ -1607,8 +1612,17 @@
                         </div>
 
                         <div id="duplex-info-banner" style="display:none;" class="field">
-                            <div class="hint-text" style="margin-top:0; padding:9px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
-                                2台を向かい合わせて使います。相手が見えると「見えている応答QR」へ切り替わり、双方が認識できると <strong>MUTUAL LOCKED</strong> になります。送信時は欠損ブロックだけを選択再送し、CRC32 配送確認まで自動完了します。
+                            <label>双方向リンク開始時の役割（通信中は操作不要）</label>
+                            <div class="segmented" id="duplex-role-group">
+                                <button type="button" class="seg-btn active" id="btn-duplex-role-sender" onclick="setDuplexRole('sender')">
+                                    送信側 (相互認識で自動送信)
+                                </button>
+                                <button type="button" class="seg-btn" id="btn-duplex-role-receiver" onclick="setDuplexRole('receiver')">
+                                    受信側 (自動受信・ACK応答)
+                                </button>
+                            </div>
+                            <div class="hint-text" id="duplex-role-hint" style="margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                                送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。
                             </div>
                         </div>
 
@@ -1884,12 +1898,16 @@
 
         // Duplex ARQ runtime state
         const localPeerId = 'p' + Math.random().toString(36).slice(2, 7);
+        let duplexRole = 'sender';       // 'sender' (auto-send on MUTUAL LOCKED) | 'receiver' (hands-free ACK & receive)
         let duplexState = {
             active: false,
             phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done'
             peerId: null,
             lastPeerSeenAt: 0,
             peerSeesMeAt: 0,
+            autoSendArmed: false,
+            autoSendTimer: null,
+            preloadedPayload: null,      // Pre-read payload prepared before starting duplex link
             arqSender: null,             // FountainTransport.DuplexArqSender
             rateController: null,        // FountainTransport.OpticalRateController
             autoFpsEnabled: true,
@@ -1924,9 +1942,10 @@
         let perfDecodeMsEma = 0;
         let perfLastUiUpdate = 0;
 
-        // Sliding window state for Block Map (keeps large files easy to inspect block-by-block)
+        // Sliding window state for Block Map (pulls frontier aggressively back near the front so upcoming blocks stay visible)
         const CHUNK_WINDOW_SIZE = 64;
-        const CHUNK_TAIL_MARGIN = 10;
+        const CHUNK_TAIL_MARGIN = 8;
+        const CHUNK_LEAD_CONTEXT = 6;
         let chunkWindowStart = 1;
 
         function resetChunkWindow() {
@@ -2182,6 +2201,30 @@
             if (label) label.innerText = text;
         }
 
+        function setDuplexRole(role) {
+            duplexRole = role === 'receiver' ? 'receiver' : 'sender';
+            const isSender = duplexRole === 'sender';
+            const btnSend = document.getElementById('btn-duplex-role-sender');
+            const btnRecv = document.getElementById('btn-duplex-role-receiver');
+            if (btnSend) btnSend.classList.toggle('active', isSender);
+            if (btnRecv) btnRecv.classList.toggle('active', !isSender);
+
+            const hint = document.getElementById('duplex-role-hint');
+            if (hint) {
+                hint.innerHTML = isSender
+                    ? '送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。'
+                    : '受信専用待機としてリンク開始します。相手を認識すると自動で応答QR・選択再送ACK・完了証明を返し、ファイル復元まで無操作で完了します。';
+            }
+
+            if (currentMode === 'duplex') {
+                document.getElementById('section-sender-options').style.display = isSender ? 'block' : 'none';
+                document.getElementById('section-receiver-options').classList.toggle('duplex-subsection', isSender);
+                document.getElementById('btn-start-label').innerText = isSender
+                    ? '双方向リンク開始 (自動送信予約)'
+                    : '双方向リンク開始 (受信待機)';
+            }
+        }
+
         function setMode(mode) {
             currentMode = mode;
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
@@ -2194,10 +2237,10 @@
 
             document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
             document.getElementById('auto-fps-group').style.display = isDuplex ? 'block' : 'none';
-            document.getElementById('section-sender-options').style.display = (isSend || isDuplex) ? 'block' : 'none';
+            document.getElementById('section-sender-options').style.display = (isSend || (isDuplex && duplexRole === 'sender')) ? 'block' : 'none';
             const recvSection = document.getElementById('section-receiver-options');
             recvSection.style.display = (isRecv || isDuplex) ? 'block' : 'none';
-            recvSection.classList.toggle('duplex-subsection', isDuplex);
+            recvSection.classList.toggle('duplex-subsection', isDuplex && duplexRole === 'sender');
 
             // 双方向モードは常に Fountain ARQ エンジンを使用するため方式切替を簡略化
             const engineField = document.getElementById('engine-select').closest('.field');
@@ -2207,12 +2250,13 @@
                 handleEngineChange();
                 if (engineField) engineField.style.display = 'none';
                 if (recvProtoField) recvProtoField.style.display = 'none';
+                setDuplexRole(duplexRole);
             } else {
                 if (engineField) engineField.style.display = 'block';
                 if (recvProtoField) recvProtoField.style.display = 'block';
+                document.getElementById('btn-start-label').innerText = '通信開始';
             }
 
-            document.getElementById('btn-start-label').innerText = isDuplex ? '双方向リンク開始' : '通信開始';
             document.getElementById('btn-stop-label').innerText = isDuplex ? 'リンク切断' : '通信停止';
             document.getElementById('btn-demo-label').innerText = isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ';
 
@@ -2345,9 +2389,13 @@
         }
 
         function setDuplexPayloadDisabled(disabled) {
-            // 双方向リンク維持中、モード切替・カメラ選択・デモボタンはロックしつつ送信ペイロードのみ制御する
-            const modeBtns = ['btn-mode-send', 'btn-mode-receive', 'btn-mode-duplex', 'camera-select', 'btn-demo-start'];
-            modeBtns.forEach(id => {
+            // 双方向リンク維持中、モード切替・役割切替・カメラ選択・デモボタンはロックしつつ送信ペイロードのみ制御する
+            const lockedIds = [
+                'btn-mode-send', 'btn-mode-receive', 'btn-mode-duplex',
+                'btn-duplex-role-sender', 'btn-duplex-role-receiver',
+                'camera-select', 'btn-demo-start'
+            ];
+            lockedIds.forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = true;
             });
@@ -2373,6 +2421,18 @@
             }
 
             const linkState = getDuplexLinkState();
+            if (duplexState.autoSendArmed) {
+                sendBtn.disabled = true;
+                if (linkState === 'mutual') {
+                    labelEl.innerText = '相互認識OK — 自動送信開始中...';
+                } else if (linkState === 'oneway') {
+                    labelEl.innerText = '自動送信予約中 (相手確認待ち)';
+                } else {
+                    labelEl.innerText = '自動送信予約中 (SEARCHING)';
+                }
+                return;
+            }
+
             if (linkState === 'mutual') {
                 sendBtn.disabled = false;
                 labelEl.innerText = 'ARQ 確実送信';
@@ -2624,10 +2684,10 @@
 
                 const currentEnd = windowStart + CHUNK_WINDOW_SIZE - 1;
                 if (focusIdx >= currentEnd - CHUNK_TAIL_MARGIN) {
-                    // 表示末尾付近まで処理が進んだら、後ろの未処理ブロックが見えるように自動スライド
-                    windowStart = Math.min(maxStart, Math.max(1, focusIdx - (CHUNK_WINDOW_SIZE - CHUNK_TAIL_MARGIN - 6)));
+                    // 末尾付近まで進んだら、グイッと先頭寄り（手前6ブロックの余白のみ）へ引っ張って後続ブロックを広く表示する
+                    windowStart = Math.min(maxStart, Math.max(1, focusIdx - CHUNK_LEAD_CONTEXT));
                 } else if (focusIdx < windowStart) {
-                    windowStart = Math.max(1, focusIdx - 8);
+                    windowStart = Math.max(1, focusIdx - CHUNK_LEAD_CONTEXT);
                 }
 
                 chunkWindowStart = windowStart;
@@ -3358,6 +3418,16 @@
             clearDemoTimer();
 
             if (currentMode === 'duplex') {
+                let preloaded = null;
+                if (duplexRole === 'sender') {
+                    try {
+                        preloaded = await readCurrentSenderPayload();
+                    } catch (err) {
+                        alert(err.message);
+                        return;
+                    }
+                }
+
                 transmissionToken += 1;
                 isRunning = true;
                 activeTransportKind = 'fountain';
@@ -3368,16 +3438,28 @@
                 fountainDecoder.reset();
                 lastFountainIntegrity = 'ready';
                 resetResultPanel();
+                resetChunkWindow();
                 setProgressInstant(0, false);
+
+                duplexState.autoSendArmed = (duplexRole === 'sender');
+                duplexState.preloadedPayload = preloaded;
 
                 document.getElementById('viewport-placeholder').style.display = 'none';
                 document.getElementById('btn-start').style.display = 'none';
                 document.getElementById('btn-stop').style.display = 'inline-flex';
-                document.getElementById('btn-duplex-send').style.display = 'inline-flex';
+                document.getElementById('btn-stage-stop').style.display = 'inline-flex';
+                // 受信専用役割のときは送信ボタンを隠してシンプルに保つ
+                document.getElementById('btn-duplex-send').style.display = (duplexRole === 'sender') ? 'inline-flex' : 'none';
                 document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
 
-                setDuplexPayloadDisabled(false);
-                setHeaderState('active', 'LINK');
+                setDuplexPayloadDisabled(duplexRole === 'sender');
+                setHeaderState('active', duplexRole === 'sender' ? 'ARMED' : 'LINK');
+
+                if (window.innerWidth <= 960) {
+                    const viewArea = document.getElementById('view-area');
+                    if (viewArea) viewArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+
                 await startDuplexLink(transmissionToken);
                 return;
             }
@@ -3415,8 +3497,14 @@
             document.getElementById('btn-duplex-send').style.display = 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             document.getElementById('btn-stop').style.display = 'inline-flex';
+            document.getElementById('btn-stage-stop').style.display = 'inline-flex';
 
             setFormDisabled(true);
+
+            if (window.innerWidth <= 960) {
+                const viewArea = document.getElementById('view-area');
+                if (viewArea) viewArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
 
             if (currentMode === 'send') {
                 activeTransportKind = engine;
@@ -3442,6 +3530,10 @@
         }
 
         function clearDuplexTimers() {
+            if (duplexState.autoSendTimer !== null) {
+                clearTimeout(duplexState.autoSendTimer);
+                duplexState.autoSendTimer = null;
+            }
             if (duplexState.txTimer !== null) {
                 clearTimeout(duplexState.txTimer);
                 duplexState.txTimer = null;
@@ -3602,6 +3694,8 @@
             duplexState.peerId = null;
             duplexState.lastPeerSeenAt = 0;
             duplexState.peerSeesMeAt = 0;
+            duplexState.autoSendArmed = false;
+            duplexState.preloadedPayload = null;
             duplexState.arqSender = null;
             duplexState.rateController = null;
             duplexState.txPacked = null;
@@ -3640,6 +3734,7 @@
             document.getElementById('btn-duplex-send').style.display = 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             document.getElementById('btn-stop').style.display = 'none';
+            document.getElementById('btn-stage-stop').style.display = 'none';
 
             setFormDisabled(false);
 
@@ -4369,6 +4464,26 @@
 
             if (duplexState.phase === 'ready') {
                 refreshDuplexBeaconQr();
+
+                // 送信側ロールで自動送信が予約されている場合、MUTUAL LOCKED 成立でハンズフリー自動送信を起動
+                if (duplexState.autoSendArmed) {
+                    if (state === 'mutual' && duplexState.autoSendTimer === null) {
+                        document.getElementById('status-label').innerText = `相互認識OK (${duplexState.peerId}) — 自動送信を開始します...`;
+                        log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED) -> 予約済みデータを自動送信します`);
+                        duplexState.autoSendTimer = setTimeout(() => {
+                            duplexState.autoSendTimer = null;
+                            if (duplexState.active && duplexState.phase === 'ready' && duplexState.autoSendArmed && getDuplexLinkState() === 'mutual') {
+                                const queued = duplexState.preloadedPayload;
+                                duplexState.autoSendArmed = false;
+                                duplexState.preloadedPayload = null;
+                                sendDuplexPayload(queued);
+                            }
+                        }, 350);
+                    } else if (state !== 'mutual' && duplexState.autoSendTimer !== null) {
+                        clearTimeout(duplexState.autoSendTimer);
+                        duplexState.autoSendTimer = null;
+                    }
+                }
             }
             updateDuplexSendButtonState();
         }
@@ -4376,6 +4491,10 @@
         function enterDuplexReady(statusNote = null) {
             if (!duplexState.active) return;
 
+            if (duplexState.autoSendTimer !== null) {
+                clearTimeout(duplexState.autoSendTimer);
+                duplexState.autoSendTimer = null;
+            }
             if (duplexState.txTimer !== null) {
                 clearTimeout(duplexState.txTimer);
                 duplexState.txTimer = null;
@@ -4399,16 +4518,20 @@
 
             refreshDuplexBeaconQr();
 
-            document.getElementById('btn-duplex-send').style.display = 'inline-flex';
+            document.getElementById('btn-duplex-send').style.display = (duplexRole === 'sender') ? 'inline-flex' : 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
-            setDuplexPayloadDisabled(false);
+            setDuplexPayloadDisabled(duplexState.autoSendArmed);
 
             const linkState = getDuplexLinkState();
-            setHeaderState('active', linkState === 'mutual' ? 'MUTUAL' : 'DUPLEX');
+            setHeaderState('active', linkState === 'mutual' ? 'MUTUAL' : (duplexState.autoSendArmed ? 'ARMED' : 'DUPLEX'));
             document.getElementById('status-label').innerText = statusNote || (
-                linkState === 'mutual'
-                    ? `相互認識OK (${duplexState.peerId}) — ARQ 確実送信できます`
-                    : '双方向リンク待機中 — 2台を向かい合わせて相互認識してください'
+                duplexState.autoSendArmed
+                    ? '自動送信予約中 — 2台を向かい合わせると相互認識後に自動で送信開始します'
+                    : (linkState === 'mutual'
+                        ? `相互認識OK (${duplexState.peerId}) — ARQ 確実送信できます`
+                        : (duplexRole === 'receiver'
+                            ? '受信待機中 — 送信側端末の QR にカメラを向けてください'
+                            : '双方向リンク待機中 — 2台を向かい合わせて相互認識してください'))
             );
             updateTransportStatus();
         }
@@ -4507,7 +4630,7 @@
             }
         }
 
-        async function sendDuplexPayload() {
+        async function sendDuplexPayload(overridePayload = null) {
             if (!duplexState.active || duplexState.phase === 'tx') return;
             if (getDuplexLinkState() !== 'mutual') {
                 log('[DUPLEX] 相互認識 (MUTUAL LOCKED) が完了するまで送信できません');
@@ -4515,9 +4638,15 @@
                 return;
             }
 
+            if (duplexState.autoSendTimer !== null) {
+                clearTimeout(duplexState.autoSendTimer);
+                duplexState.autoSendTimer = null;
+            }
+            duplexState.autoSendArmed = false;
+
             let payload;
             try {
-                payload = await readCurrentSenderPayload();
+                payload = overridePayload || await readCurrentSenderPayload();
             } catch (err) {
                 alert(err.message);
                 return;
