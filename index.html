@@ -1330,7 +1330,11 @@
             min-height: 96px;
         }
 
-        /* Focus / Theater Mode */
+        /* Focus / Theater Mode (Safe on both desktop & mobile viewports) */
+        body.theater-mode {
+            overflow-y: auto;
+        }
+
         body.theater-mode .app-header,
         body.theater-mode #inspector-column {
             display: none !important;
@@ -1339,12 +1343,48 @@
         body.theater-mode .workspace {
             grid-template-columns: 1fr;
             max-width: 780px;
-            height: 100vh;
-            align-items: center;
+            min-height: 100dvh;
+            height: auto;
+            overflow: visible;
+            align-items: stretch;
+            padding: calc(56px + env(safe-area-inset-top, 0px)) 16px calc(20px + env(safe-area-inset-bottom, 0px));
+        }
+
+        body.theater-mode .stage-column,
+        body.theater-mode .stage-column > #view-area {
+            height: auto;
+            overflow: visible;
+        }
+
+        body.theater-mode #btn-theater {
+            position: fixed;
+            top: calc(12px + env(safe-area-inset-top, 0px));
+            right: 16px;
+            z-index: 999;
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+            height: 36px;
+            padding: 0 14px;
         }
 
         body.theater-mode #send-canvas {
-            max-width: min(620px, 68vh);
+            max-width: min(92vw, 560px);
+            max-height: 62dvh;
+            width: auto;
+            height: auto;
+        }
+
+        .chunk-range {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .chunk-range-warn {
+            color: var(--status-warn);
+            margin-left: 6px;
         }
 
         /* Icon visibility for theme toggle */
@@ -1458,7 +1498,10 @@
 
                 <div class="progress-block">
                     <div class="progress-meta">
-                        <span id="progress-label">Transfer Progress</span>
+                        <span>
+                            <span id="progress-label">Transfer Progress</span>
+                            <span class="chunk-range" id="chunk-range"></span>
+                        </span>
                         <span id="progress-percent">0%</span>
                     </div>
                     <div class="progress-track">
@@ -1714,12 +1757,12 @@
                                 </svg>
                                 <span id="btn-start-label">通信開始</span>
                             </button>
-                            <button type="button" class="btn btn-primary" id="btn-duplex-send" onclick="sendDuplexPayload()" style="display:none;">
+                            <button type="button" class="btn btn-primary" id="btn-duplex-send" onclick="sendDuplexPayload()" style="display:none;" disabled>
                                 <svg class="ico" viewBox="0 0 24 24">
                                     <line x1="22" y1="2" x2="11" y2="13"></line>
                                     <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                                 </svg>
-                                ARQ 確実送信
+                                <span id="btn-duplex-send-label">相互認識待ち (SEARCHING)</span>
                             </button>
                             <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
                                 送信キャンセル (リンク維持)
@@ -1880,6 +1923,17 @@
         let perfScanTimestamps = [];
         let perfDecodeMsEma = 0;
         let perfLastUiUpdate = 0;
+
+        // Sliding window state for Block Map (keeps large files easy to inspect block-by-block)
+        const CHUNK_WINDOW_SIZE = 64;
+        const CHUNK_TAIL_MARGIN = 10;
+        let chunkWindowStart = 1;
+
+        function resetChunkWindow() {
+            chunkWindowStart = 1;
+            const rangeEl = document.getElementById('chunk-range');
+            if (rangeEl) rangeEl.textContent = '';
+        }
 
         async function initScannerCapabilities() {
             nativeBarcodeSupported = false;
@@ -2305,8 +2359,30 @@
 
             const calBtn = document.getElementById('btn-calibrate');
             if (calBtn) calBtn.disabled = false;
+            updateDuplexSendButtonState();
+        }
+
+        function updateDuplexSendButtonState() {
             const sendBtn = document.getElementById('btn-duplex-send');
-            if (sendBtn) sendBtn.disabled = disabled;
+            const labelEl = document.getElementById('btn-duplex-send-label');
+            if (!sendBtn || !labelEl) return;
+
+            if (!duplexState.active || duplexState.phase !== 'ready') {
+                sendBtn.disabled = true;
+                return;
+            }
+
+            const linkState = getDuplexLinkState();
+            if (linkState === 'mutual') {
+                sendBtn.disabled = false;
+                labelEl.innerText = 'ARQ 確実送信';
+            } else if (linkState === 'oneway') {
+                sendBtn.disabled = true;
+                labelEl.innerText = '相手側の確認待ち (ONE-WAY)';
+            } else {
+                sendBtn.disabled = true;
+                labelEl.innerText = '相互認識待ち (SEARCHING)';
+            }
         }
 
         function clearLogs() {
@@ -2496,21 +2572,72 @@
 
         function renderChunkMap(totalChunks, solvedSet, retryQueue, options = {}) {
             const mapEl = document.getElementById('chunk-map');
+            const rangeEl = document.getElementById('chunk-range');
             if (!mapEl) return;
 
             if (!totalChunks || totalChunks <= 0) {
                 mapEl.innerHTML = '';
+                if (rangeEl) rangeEl.textContent = '';
+                chunkWindowStart = 1;
                 return;
             }
 
-            const maxCells = 128;
-            const renderCount = Math.min(totalChunks, maxCells);
             const retrySet = new Set(retryQueue || []);
             const activeSet = options.activeSet || null;
             const sentSet = options.sentSet || null;
-            const frag = document.createDocumentFragment();
 
-            for (let i = 1; i <= renderCount; i++) {
+            let windowStart = 1;
+            let windowEnd = totalChunks;
+
+            if (totalChunks > CHUNK_WINDOW_SIZE) {
+                const maxStart = totalChunks - CHUNK_WINDOW_SIZE + 1;
+                windowStart = Math.max(1, Math.min(maxStart, chunkWindowStart));
+
+                // 進行先端（送信中ブロック or 受信済み最大ブロック or 残り欠損ブロック）を追従してウィンドウを自動スライド
+                let focusIdx = 1;
+                if (activeSet && activeSet.size > 0) {
+                    focusIdx = Math.max(...activeSet);
+                } else {
+                    let highestSolved = 0;
+                    if (solvedSet && solvedSet.size > 0) {
+                        for (const idx of solvedSet) {
+                            if (idx > highestSolved) highestSolved = idx;
+                        }
+                    }
+                    let firstUnsolved = null;
+                    for (let i = 1; i <= totalChunks; i++) {
+                        if (!solvedSet || !solvedSet.has(i)) {
+                            firstUnsolved = i;
+                            break;
+                        }
+                    }
+
+                    if (highestSolved >= totalChunks && firstUnsolved !== null) {
+                        // 末尾まで到達済みなら残っている欠損ブロックへ自動で戻って監視する
+                        focusIdx = firstUnsolved;
+                    } else if (highestSolved > 0) {
+                        focusIdx = highestSolved;
+                    } else if (retrySet.size > 0) {
+                        focusIdx = Math.min(...retrySet);
+                    }
+                }
+
+                const currentEnd = windowStart + CHUNK_WINDOW_SIZE - 1;
+                if (focusIdx >= currentEnd - CHUNK_TAIL_MARGIN) {
+                    // 表示末尾付近まで処理が進んだら、後ろの未処理ブロックが見えるように自動スライド
+                    windowStart = Math.min(maxStart, Math.max(1, focusIdx - (CHUNK_WINDOW_SIZE - CHUNK_TAIL_MARGIN - 6)));
+                } else if (focusIdx < windowStart) {
+                    windowStart = Math.max(1, focusIdx - 8);
+                }
+
+                chunkWindowStart = windowStart;
+                windowEnd = Math.min(totalChunks, windowStart + CHUNK_WINDOW_SIZE - 1);
+            } else {
+                chunkWindowStart = 1;
+            }
+
+            const frag = document.createDocumentFragment();
+            for (let i = windowStart; i <= windowEnd; i++) {
                 const cell = document.createElement('span');
                 cell.className = 'chunk-cell';
                 let stateLabel = '未処理';
@@ -2531,15 +2658,27 @@
                 frag.appendChild(cell);
             }
 
-            if (totalChunks > maxCells) {
-                const overflow = document.createElement('span');
-                overflow.className = 'chunk-overflow';
-                overflow.innerText = `+${totalChunks - maxCells}`;
-                frag.appendChild(overflow);
-            }
-
             mapEl.innerHTML = '';
             mapEl.appendChild(frag);
+
+            if (rangeEl) {
+                rangeEl.textContent = '';
+                const rangeText = totalChunks > CHUNK_WINDOW_SIZE
+                    ? ` · #${windowStart}–#${windowEnd} / ${totalChunks}`
+                    : ` · ${totalChunks} blocks`;
+                rangeEl.appendChild(document.createTextNode(rangeText));
+
+                // スライド範囲外に欠損・再送待ちブロックがある場合は小さく通知
+                if (totalChunks > CHUNK_WINDOW_SIZE && retrySet.size > 0) {
+                    const outOfView = Array.from(retrySet).filter(idx => idx < windowStart || idx > windowEnd).sort((a, b) => a - b);
+                    if (outOfView.length > 0) {
+                        const warn = document.createElement('span');
+                        warn.className = 'chunk-range-warn';
+                        warn.textContent = `(範囲外欠損 #${outOfView.slice(0, 3).join(',#')}${outOfView.length > 3 ? '...' : ''})`;
+                        rangeEl.appendChild(warn);
+                    }
+                }
+            }
         }
 
         function updateTransportStatus() {
@@ -2760,6 +2899,7 @@
                 stopTransmission();
             }
             resetResultPanel();
+            resetChunkWindow();
             setInspectorTab('debug');
 
             if (currentMode === 'duplex') {
@@ -3264,6 +3404,7 @@
             fountainDecoder.reset();
             lastFountainIntegrity = 'decoding';
             resetResultPanel();
+            resetChunkWindow();
             setProgressInstant(0, false);
 
             document.getElementById('viewport-stage').classList.remove('is-duplex');
@@ -3511,6 +3652,7 @@
                 lastFountainIntegrity = 'none';
                 setHeaderState('idle', 'IDLE');
                 document.getElementById('status-label').innerText = "待機中";
+                resetChunkWindow();
                 setProgressInstant(0, false);
                 updateTransportStatus();
                 log("システムを停止しました。");
@@ -4228,6 +4370,7 @@
             if (duplexState.phase === 'ready') {
                 refreshDuplexBeaconQr();
             }
+            updateDuplexSendButtonState();
         }
 
         function enterDuplexReady(statusNote = null) {
@@ -4366,6 +4509,11 @@
 
         async function sendDuplexPayload() {
             if (!duplexState.active || duplexState.phase === 'tx') return;
+            if (getDuplexLinkState() !== 'mutual') {
+                log('[DUPLEX] 相互認識 (MUTUAL LOCKED) が完了するまで送信できません');
+                updateDuplexSendButtonState();
+                return;
+            }
 
             let payload;
             try {
@@ -4887,6 +5035,12 @@
             document.getElementById('duplex-history-list').innerHTML = '';
             document.getElementById('duplex-history-panel').style.display = 'none';
         }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.body.classList.contains('theater-mode')) {
+                toggleTheaterMode();
+            }
+        });
 
         window.onload = () => {
             try {
