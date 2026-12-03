@@ -777,9 +777,16 @@
         return cleaned || fallback;
     }
 
-    function buildPingPacket(peerId) {
+    /**
+     * Build compact Duplex readiness / mutual-visibility beacon:
+     *   FT1PING|<peerId>|<seenPeerIdOrDash>|<crc32>
+     * When Device B sees Device A, Device B sets seenPeerId = A so Device A knows
+     * BOTH cameras can see BOTH screens (MUTUAL LOCKED).
+     */
+    function buildPingPacket(peerId, seenPeerId = null) {
         const safePeer = sanitizeToken(peerId, createSessionId());
-        const body = `${PING_PREFIX}|${safePeer}`;
+        const safeSeen = seenPeerId ? sanitizeToken(seenPeerId, '-') : '-';
+        const body = `${PING_PREFIX}|${safePeer}|${safeSeen}`;
         return `${body}|${crc32StringHex(body)}`;
     }
 
@@ -788,12 +795,30 @@
         const clean = rawText.trim();
         if (!clean.startsWith(`${PING_PREFIX}|`)) return null;
         const parts = clean.split('|');
-        if (parts.length !== 3 || parts[0] !== PING_PREFIX) return null;
-        const [prefix, peerId, checksum] = parts;
-        if (!peerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
-        const body = `${prefix}|${peerId}`;
-        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
-        return { type: 'PING', peerId: peerId };
+
+        // 4-part format: FT1PING|<peerId>|<seenPeerId>|<crc32>
+        if (parts.length === 4 && parts[0] === PING_PREFIX) {
+            const [prefix, peerId, seenRaw, checksum] = parts;
+            if (!peerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+            const body = `${prefix}|${peerId}|${seenRaw}`;
+            if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+            return {
+                type: 'PING',
+                peerId: peerId,
+                seenPeerId: (seenRaw && seenRaw !== '-') ? seenRaw : null
+            };
+        }
+
+        // Legacy 3-part format compatibility: FT1PING|<peerId>|<crc32>
+        if (parts.length === 3 && parts[0] === PING_PREFIX) {
+            const [prefix, peerId, checksum] = parts;
+            if (!peerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+            const body = `${prefix}|${peerId}`;
+            if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+            return { type: 'PING', peerId: peerId, seenPeerId: null };
+        }
+
+        return null;
     }
 
     /**

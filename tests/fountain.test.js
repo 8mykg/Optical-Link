@@ -178,9 +178,14 @@ test('FountainDecoder auto-switches to a new session if previous session was inc
 
 test('Duplex control packets (FT1PING / FT1ACK / FT1FIN) round-trip cleanly and stay compact', () => {
   const ping = Fountain.buildPingPacket('peer01');
-  assert.ok(ping.length <= 32);
-  assert.deepEqual(Fountain.parsePingPacket(ping), { type: 'PING', peerId: 'peer01' });
+  assert.ok(ping.length <= 36);
+  assert.deepEqual(Fountain.parsePingPacket(ping), { type: 'PING', peerId: 'peer01', seenPeerId: null });
   assert.equal(Fountain.parsePingPacket(ping.slice(0, -1) + (ping.endsWith('0') ? '1' : '0')), null);
+
+  // Mutual visibility beacon: peer02 confirms it can see peer01
+  const mutualPing = Fountain.buildPingPacket('peer02', 'peer01');
+  assert.ok(mutualPing.length <= 42);
+  assert.deepEqual(Fountain.parsePingPacket(mutualPing), { type: 'PING', peerId: 'peer02', seenPeerId: 'peer01' });
 
   const ackProg = Fountain.buildAckPacket('sid99', 'P', 7, 12, { missing: [2, 5, 11] });
   assert.ok(ackProg.length <= 64, `Expected compact ACK QR, got ${ackProg.length} chars`);

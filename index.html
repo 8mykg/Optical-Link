@@ -212,21 +212,96 @@
             color: var(--accent-text);
         }
 
-        /* Layout */
-        .workspace {
-            max-width: 1080px;
-            margin: 0 auto;
-            padding: 24px;
-            display: grid;
-            grid-template-columns: 360px minmax(0, 1fr);
-            gap: 20px;
-            align-items: start;
+        /* Layout: Fixed Optical Stage (Left) + Independently Scrollable Inspector (Right) */
+        .header-inner {
+            max-width: 1280px;
         }
 
-        @media (max-width: 860px) {
+        .workspace {
+            max-width: 1280px;
+            margin: 0 auto;
+            padding: 18px 24px;
+            display: grid;
+            grid-template-columns: minmax(420px, 1.15fr) minmax(360px, 0.85fr);
+            gap: 20px;
+            align-items: stretch;
+            height: calc(100vh - 57px);
+            overflow: hidden;
+        }
+
+        .stage-column {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .stage-column > #view-area {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .stage-column .viewport-stage {
+            flex: 1 1 auto;
+            min-height: 240px;
+        }
+
+        .inspector-column {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+            height: 100%;
+            gap: 12px;
+            overflow: hidden;
+        }
+
+        .inspector-tabs {
+            flex-shrink: 0;
+        }
+
+        .inspector-scroll {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding-right: 4px;
+        }
+
+        .inspector-pane {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            min-width: 0;
+        }
+
+        @media (max-width: 960px) {
             .workspace {
                 grid-template-columns: 1fr;
-                padding: 16px;
+                height: auto;
+                overflow: visible;
+                padding: 14px 16px 24px;
+                gap: 16px;
+            }
+            .stage-column,
+            .stage-column > #view-area,
+            .inspector-column {
+                height: auto;
+                overflow: visible;
+            }
+            .stage-column .viewport-stage {
+                min-height: 300px;
+            }
+            .inspector-scroll {
+                overflow-y: visible;
+                padding-right: 0;
             }
             .header-inner {
                 padding: 12px 16px;
@@ -614,10 +689,17 @@
         }
 
         .duplex-qr-caption[data-kind="ack"],
-        .duplex-qr-caption[data-kind="done"] {
+        .duplex-qr-caption[data-kind="done"],
+        .duplex-qr-caption[data-kind="mutual"] {
             border-color: var(--status-ok);
             color: var(--status-ok);
             background: var(--status-ok-bg);
+        }
+
+        .duplex-qr-caption[data-kind="oneway"] {
+            border-color: var(--status-warn);
+            color: var(--status-warn);
+            background: var(--status-warn-bg);
         }
 
         .duplex-qr-caption[data-kind="tx"] {
@@ -666,7 +748,13 @@
             color: var(--text-muted);
         }
 
-        .peer-link-bar[data-linked="true"] {
+        .peer-link-bar[data-link-state="oneway"] {
+            border-color: var(--status-warn);
+            color: var(--status-warn);
+            background: var(--status-warn-bg);
+        }
+
+        .peer-link-bar[data-link-state="mutual"] {
             border-color: var(--status-ok);
             color: var(--status-ok);
             background: var(--status-ok-bg);
@@ -958,8 +1046,11 @@
         .chunk-map {
             display: flex;
             flex-wrap: wrap;
+            align-items: center;
             gap: 4px;
             margin-top: 10px;
+            max-height: 76px;
+            overflow-y: auto;
         }
 
         .chunk-cell {
@@ -971,12 +1062,75 @@
             transition: background-color 0.15s ease, border-color 0.15s ease;
         }
 
+        .chunk-cell.is-sent {
+            background: var(--border-strong);
+            border-color: var(--border-strong);
+        }
+
+        .chunk-cell.is-active {
+            background: var(--text);
+            border-color: var(--text);
+        }
+
         .chunk-cell.is-received {
             background: var(--status-ok);
             border-color: var(--status-ok);
         }
 
         .chunk-cell.is-retry {
+            background: var(--status-warn);
+            border-color: var(--status-warn);
+        }
+
+        .chunk-overflow {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            color: var(--text-muted);
+            padding-left: 4px;
+        }
+
+        .chunk-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-top: 8px;
+            font-size: 10.5px;
+            font-family: var(--font-mono);
+            color: var(--text-muted);
+        }
+
+        .chunk-legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .chunk-legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 2px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            display: inline-block;
+        }
+
+        .chunk-legend-dot.is-active {
+            background: var(--text);
+            border-color: var(--text);
+        }
+
+        .chunk-legend-dot.is-sent {
+            background: var(--border-strong);
+            border-color: var(--border-strong);
+        }
+
+        .chunk-legend-dot.is-received {
+            background: var(--status-ok);
+            border-color: var(--status-ok);
+        }
+
+        .chunk-legend-dot.is-retry {
             background: var(--status-warn);
             border-color: var(--status-warn);
         }
@@ -1178,23 +1332,19 @@
 
         /* Focus / Theater Mode */
         body.theater-mode .app-header,
-        body.theater-mode #control-column,
-        body.theater-mode #telemetry-panel,
-        body.theater-mode #log-panel,
-        body.theater-mode #demo-panel,
-        body.theater-mode #duplex-history-panel {
+        body.theater-mode #inspector-column {
             display: none !important;
         }
 
         body.theater-mode .workspace {
             grid-template-columns: 1fr;
-            max-width: 760px;
-            min-height: 100vh;
+            max-width: 780px;
+            height: 100vh;
             align-items: center;
         }
 
         body.theater-mode #send-canvas {
-            max-width: 620px;
+            max-width: min(620px, 68vh);
         }
 
         /* Icon visibility for theme toggle */
@@ -1255,222 +1405,8 @@
     </header>
 
     <main class="workspace">
-        <!-- Left Column: Controls -->
-        <aside class="stack" id="control-column">
-            <section class="panel" id="main-card">
-                <div class="panel-header">
-                    <h2 class="panel-title">Configuration</h2>
-                </div>
-
-                <div class="field">
-                    <label>通信モード</label>
-                    <div class="segmented segmented-3">
-                        <button type="button" class="seg-btn active" id="btn-mode-send" onclick="setMode('send')">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <path d="M12 19V5"></path>
-                                <path d="m5 12 7-7 7 7"></path>
-                            </svg>
-                            送信
-                        </button>
-                        <button type="button" class="seg-btn" id="btn-mode-receive" onclick="setMode('receive')">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <path d="M12 5v14"></path>
-                                <path d="m19 12-7 7-7-7"></path>
-                            </svg>
-                            受信
-                        </button>
-                        <button type="button" class="seg-btn" id="btn-mode-duplex" onclick="setMode('duplex')">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <path d="M7 16V4m0 0-4 4m4-4 4 4"></path>
-                                <path d="M17 8v12m0 0 4-4m-4 4-4-4"></path>
-                            </svg>
-                            双方向 (ARQ)
-                        </button>
-                    </div>
-                </div>
-
-                <div id="duplex-info-banner" style="display:none;" class="field">
-                    <div class="hint-text" style="margin-top:0; padding:9px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
-                        2台の端末を画面とカメラで向かい合わせて使います。相手画面の ACK QR を読み取り、欠損ブロックだけを選択再送して CRC32 配送確認まで自動完了します。
-                    </div>
-                </div>
-
-                <div id="section-sender-options">
-                    <div class="field">
-                        <label>データ種別</label>
-                        <div class="segmented">
-                            <button type="button" class="seg-btn active" id="btn-type-text" onclick="setDataType('text')">
-                                <svg class="ico" viewBox="0 0 24 24">
-                                    <path d="M4 7V4h16v3"></path>
-                                    <path d="M9 20h6"></path>
-                                    <path d="M12 4v16"></path>
-                                </svg>
-                                テキスト
-                            </button>
-                            <button type="button" class="seg-btn" id="btn-type-file" onclick="setDataType('file')">
-                                <svg class="ico" viewBox="0 0 24 24">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                                    <polyline points="14 2 14 8 20 8"></polyline>
-                                </svg>
-                                ファイル (任意)
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="field" id="input-text-group">
-                        <label for="text-input">送信テキスト</label>
-                        <textarea id="text-input" rows="3" placeholder="送信するメッセージを入力...">Hello Optical Stream!</textarea>
-                    </div>
-
-                    <div class="field" id="input-file-group" style="display:none;">
-                        <label for="file-input">送信ファイル (画像 / 音声 / テキスト / バイナリ)</label>
-                        <div class="file-drop">
-                            <input type="file" id="file-input" onchange="handleFileSelection()">
-                            <div class="file-summary" id="file-summary">
-                                <div class="file-summary-head">
-                                    <img class="file-thumb" id="file-thumb" alt="preview">
-                                    <div class="file-meta-lines">
-                                        <div class="file-meta-name" id="file-meta-name">-</div>
-                                        <div class="file-meta-stats" id="file-meta-stats">-</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="field">
-                        <label for="engine-select">転送方式</label>
-                        <select id="engine-select" onchange="handleEngineChange()">
-                            <option value="fountain" selected>Fountain (噴水符号・バイナリ / Gzip圧縮)</option>
-                            <option value="classic">Classic (従来テキスト方式 / 互換)</option>
-                        </select>
-                        <div class="hint-text" id="engine-hint">
-                            どのフレームを取りこぼしても必要枚数だけ拾えば自動復元されます。画像・音声・任意ファイルに対応。
-                        </div>
-                    </div>
-
-                    <div id="fountain-options">
-                        <div class="field">
-                            <label for="block-size-select">ブロック容量 (1 QR あたり)</label>
-                            <select id="block-size-select" onchange="refreshFileEstimate()">
-                                <option value="64">64 B (低画質カメラ / 遠距離向け)</option>
-                                <option value="120" selected>120 B (標準・推奨)</option>
-                                <option value="180">180 B (高速 / 高精細カメラ向け)</option>
-                                <option value="240">240 B (最大密度 / 近距離向け)</option>
-                            </select>
-                        </div>
-
-                        <label class="checkbox-row">
-                            <input type="checkbox" id="compress-checkbox" checked onchange="refreshFileEstimate()">
-                            <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
-                        </label>
-                    </div>
-
-                    <div class="field" id="classic-protocol-group" style="display:none;">
-                        <label for="protocol-select">変調方式 (Classic)</label>
-                        <select id="protocol-select">
-                            <option value="qr" selected>QRコード (標準)</option>
-                            <option value="apriltag">AprilTag (実験的)</option>
-                        </select>
-                    </div>
-
-                    <div class="field-row">
-                        <div class="field">
-                            <label for="grid-size">グリッド (N×N)</label>
-                            <input type="number" id="grid-size" value="1" min="1" max="4" onchange="refreshFileEstimate()">
-                        </div>
-                        <div class="field">
-                            <label for="fps-input">フレーム速度 (FPS)</label>
-                            <input type="number" id="fps-input" value="5" min="1" max="30" onchange="refreshFileEstimate()">
-                        </div>
-                    </div>
-
-                    <div id="auto-fps-group" style="display:none;">
-                        <label class="checkbox-row">
-                            <input type="checkbox" id="auto-fps-checkbox" checked>
-                            <span>Auto-FPS 輻輳制御 (AIMD: 2〜18 FPS 自動調整)</span>
-                        </label>
-                    </div>
-                </div>
-
-                <div id="section-receiver-options" style="display:none;">
-                    <div class="field">
-                        <label for="camera-select">入力カメラ</label>
-                        <select id="camera-select">
-                            <option value="">カメラを読み込み中...</option>
-                        </select>
-                    </div>
-
-                    <div class="field">
-                        <label for="scanner-engine-select">スキャナエンジン</label>
-                        <select id="scanner-engine-select" onchange="updateScannerHint()">
-                            <option value="auto" selected>自動 (Native BarcodeDetector 優先)</option>
-                            <option value="jsqr">jsQR (ソフトウェア固定)</option>
-                        </select>
-                        <div class="hint-text" id="scanner-engine-hint">スキャナ対応状況を確認中...</div>
-                    </div>
-
-                    <div class="field">
-                        <label for="recv-protocol-select">受信プロトコル</label>
-                        <select id="recv-protocol-select">
-                            <option value="auto" selected>自動検出 (Fountain / Classic 両対応)</option>
-                            <option value="fountain">Fountain (FT1) のみ</option>
-                            <option value="qr">Classic QR のみ</option>
-                        </select>
-                    </div>
-
-                    <div class="field">
-                        <label>キャリブレーション (ROI)</label>
-                        <button class="btn btn-toggle" id="btn-calibrate" type="button" onclick="toggleCalibration()">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <path d="M4 9V5a1 1 0 0 1 1-1h4"></path>
-                                <path d="M20 9V5a1 1 0 0 0-1-1h-4"></path>
-                                <path d="M4 15v4a1 1 0 0 0 1 1h4"></path>
-                                <path d="M20 15v4a1 1 0 0 1-1 1h-4"></path>
-                            </svg>
-                            <span id="calibrate-label">解析枠を固定する</span>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="action-stack">
-                    <button type="button" class="btn btn-primary" id="btn-start" onclick="startTransmission()">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <polygon points="6 4 20 12 6 20 6 4"></polygon>
-                        </svg>
-                        <span id="btn-start-label">通信開始</span>
-                    </button>
-                    <button type="button" class="btn btn-primary" id="btn-duplex-send" onclick="sendDuplexPayload()" style="display:none;">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <line x1="22" y1="2" x2="11" y2="13"></line>
-                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                        </svg>
-                        ARQ 確実送信
-                    </button>
-                    <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
-                        送信キャンセル (リンク維持)
-                    </button>
-                    <button type="button" class="btn btn-danger" id="btn-stop" onclick="stopTransmission()">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <rect x="6" y="6" width="12" height="12" rx="1"></rect>
-                        </svg>
-                        <span id="btn-stop-label">通信停止</span>
-                    </button>
-                    <button type="button" class="btn" id="btn-demo-start" onclick="startDemoExchange()">
-                        <svg class="ico" viewBox="0 0 24 24">
-                            <polyline points="17 1 21 5 17 9"></polyline>
-                            <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
-                            <polyline points="7 23 3 19 7 15"></polyline>
-                            <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
-                        </svg>
-                        <span id="btn-demo-label">ループバック通信デモ</span>
-                    </button>
-                </div>
-            </section>
-        </aside>
-
-        <!-- Right Column: Optical Viewport & Telemetry -->
-        <section class="stack">
+        <!-- Left Column: Fixed Optical Stage (Never scrolls off-screen on desktop) -->
+        <section class="stage-column" id="stage-column">
             <div class="panel" id="view-area">
                 <div class="panel-header">
                     <h2 class="panel-title" id="status-label">待機中</h2>
@@ -1494,7 +1430,7 @@
                             <path d="M14 14h3v3h-3z"></path>
                             <path d="M19 19h2v2h-2z"></path>
                         </svg>
-                        <p>左側のパネルから送信・受信・双方向リンクを開始すると、ここに光学フレームが表示されます。</p>
+                        <p>右側の「操作・設定」パネルから送信・受信・双方向リンクを開始すると、ここに光学フレームが固定表示されます。</p>
                     </div>
 
                     <div id="qrcode-temp-container" style="display:none;"></div>
@@ -1505,10 +1441,10 @@
                     </div>
 
                     <div class="duplex-cam-col" id="cam-col">
-                        <div class="peer-link-bar" id="peer-link-bar" style="display:none;" data-linked="false">
+                        <div class="peer-link-bar" id="peer-link-bar" style="display:none;" data-link-state="none">
                             <span style="display:inline-flex; align-items:center; gap:6px;">
                                 <span class="peer-dot"></span>
-                                <span id="peer-link-text">SEARCHING PEER</span>
+                                <span id="peer-link-text">SEARCHING</span>
                             </span>
                             <span id="peer-link-id">-</span>
                         </div>
@@ -1528,108 +1464,360 @@
                     <div class="progress-track">
                         <div class="progress-fill" id="progress-fill"></div>
                     </div>
-                    <div class="chunk-map" id="chunk-map" aria-label="ブロック受信マップ"></div>
-                </div>
-            </div>
-
-            <!-- Duplex Exchange History -->
-            <div class="panel duplex-history-panel" id="duplex-history-panel">
-                <div class="panel-header" style="margin-bottom: 10px;">
-                    <h2 class="panel-title">双方向送受信履歴 (Exchange Log)</h2>
-                    <button type="button" class="icon-btn" onclick="clearDuplexHistory()">履歴クリア</button>
-                </div>
-                <div class="duplex-history-list" id="duplex-history-list"></div>
-            </div>
-
-            <!-- Restored File / Media / Text Result -->
-            <div class="panel" id="result-display">
-                <div class="panel-header" style="margin-bottom: 8px;">
-                    <h2 class="panel-title">復元完了データ</h2>
-                    <div class="inline-actions">
-                        <button type="button" class="icon-btn" id="btn-copy-result" onclick="copyResultText()">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
-                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
-                            </svg>
-                            <span id="copy-label">コピー</span>
-                        </button>
-                        <a class="icon-btn icon-btn-primary" id="btn-download-result" href="#" download="restored.bin" style="display:none;">
-                            <svg class="ico" viewBox="0 0 24 24">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                                <polyline points="7 10 12 15 17 10"></polyline>
-                                <line x1="12" y1="15" x2="12" y2="3"></line>
-                            </svg>
-                            <span>ダウンロード</span>
-                        </a>
+                    <div class="chunk-map" id="chunk-map" aria-label="ブロック状態マップ"></div>
+                    <div class="chunk-legend" id="chunk-legend">
+                        <span class="chunk-legend-item"><span class="chunk-legend-dot"></span>未処理</span>
+                        <span class="chunk-legend-item"><span class="chunk-legend-dot is-sent"></span>送信済</span>
+                        <span class="chunk-legend-item"><span class="chunk-legend-dot is-active"></span>送信中</span>
+                        <span class="chunk-legend-item"><span class="chunk-legend-dot is-received"></span>受信・復元済</span>
+                        <span class="chunk-legend-item"><span class="chunk-legend-dot is-retry"></span>欠損・再送待ち</span>
                     </div>
                 </div>
-                <div class="result-meta-bar" id="result-meta-bar"></div>
-                <div class="result-preview" id="result-preview"></div>
-                <div id="result-text" style="display:none;"></div>
-            </div>
-
-            <div class="panel demo-panel" id="demo-panel">
-                <div class="panel-header">
-                    <h2 class="panel-title" id="demo-title">ループバック通信デモ</h2>
-                    <button type="button" class="icon-btn" onclick="closeDemoPanel()">閉じる</button>
-                </div>
-                <div class="demo-grid">
-                    <div class="demo-card">
-                        <h4>Sender</h4>
-                        <div class="demo-metric"><span>Session</span><strong id="demo-sender-session">-</strong></div>
-                        <div class="demo-metric"><span>Packets / K</span><strong id="demo-sender-packets">0</strong></div>
-                        <div class="demo-metric"><span>Detail</span><strong id="demo-sender-retry">-</strong></div>
-                    </div>
-                    <div class="demo-card">
-                        <h4>Receiver</h4>
-                        <div class="demo-metric"><span>Solved</span><strong id="demo-receiver-progress">0 / 0</strong></div>
-                        <div class="demo-metric"><span>Pending / Missing</span><strong id="demo-receiver-missing">none</strong></div>
-                        <div class="demo-metric"><span>Status / ACK</span><strong id="demo-receiver-ack">none</strong></div>
-                    </div>
-                </div>
-                <div class="log-box demo-log" id="demo-log">待機中...</div>
-            </div>
-
-            <div class="panel" id="telemetry-panel">
-                <div class="panel-header">
-                    <h2 class="panel-title">Transport Telemetry</h2>
-                    <span class="panel-subtitle" id="telemetry-proto">-</span>
-                </div>
-                <div class="status-grid">
-                    <div class="status-item"><span class="label">Session</span><span class="value" id="status-session">waiting</span></div>
-                    <div class="status-item"><span class="label">Progress</span><span class="value" id="status-progress">0 / 0</span></div>
-                    <div class="status-item"><span class="label" id="label-metric-3">Droplets / Missing</span><span class="value" id="status-missing">none</span></div>
-                    <div class="status-item"><span class="label" id="label-metric-4">Buffered / Retry</span><span class="value" id="status-retry">none</span></div>
-                    <div class="status-item"><span class="label" id="label-metric-5">Throughput</span><span class="value" id="status-next-retry">-</span></div>
-                    <div class="status-item"><span class="label" id="label-metric-6">Integrity / ACK</span><span class="value" id="status-last-ack">none</span></div>
-                </div>
-
-                <div class="perf-block">
-                    <div class="perf-head">
-                        <span>Link Performance &amp; Congestion Control</span>
-                        <span class="perf-legend">
-                            <span class="legend-item"><span class="legend-swatch"></span>Throughput (kbps)</span>
-                            <span class="legend-item"><span class="legend-swatch is-fps"></span>TX / Scan FPS</span>
-                        </span>
-                    </div>
-                    <div class="perf-metrics">
-                        <div class="perf-chip"><span class="k">Scanner</span><span class="v" id="perf-scanner">-</span></div>
-                        <div class="perf-chip"><span class="k">Scan Speed</span><span class="v" id="perf-scan-rate">-</span></div>
-                        <div class="perf-chip"><span class="k">Live Rate</span><span class="v" id="perf-live-kbps">0.0 kbps</span></div>
-                        <div class="perf-chip"><span class="k">AIMD Rate</span><span class="v" id="perf-aimd">-</span></div>
-                    </div>
-                    <canvas id="perf-chart" width="640" height="68" aria-label="スループットとFPS推移グラフ"></canvas>
-                </div>
-            </div>
-
-            <div class="panel" id="log-panel">
-                <div class="panel-header">
-                    <h2 class="panel-title">System Log</h2>
-                    <button type="button" class="icon-btn" onclick="clearLogs()">クリア</button>
-                </div>
-                <div class="log-box" id="log-output">待機中...</div>
             </div>
         </section>
+
+        <!-- Right Column: Independently Scrollable Controls / Telemetry & Debug Inspector -->
+        <aside class="inspector-column" id="inspector-column">
+            <div class="segmented inspector-tabs">
+                <button type="button" class="seg-btn active" id="tab-control" onclick="setInspectorTab('control')">
+                    <svg class="ico" viewBox="0 0 24 24">
+                        <line x1="4" y1="21" x2="4" y2="14"></line>
+                        <line x1="4" y1="10" x2="4" y2="3"></line>
+                        <line x1="12" y1="21" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12" y2="3"></line>
+                        <line x1="20" y1="21" x2="20" y2="16"></line>
+                        <line x1="20" y1="12" x2="20" y2="3"></line>
+                        <line x1="1" y1="14" x2="7" y2="14"></line>
+                        <line x1="9" y1="8" x2="15" y2="8"></line>
+                        <line x1="17" y1="16" x2="23" y2="16"></line>
+                    </svg>
+                    操作・設定
+                </button>
+                <button type="button" class="seg-btn" id="tab-debug" onclick="setInspectorTab('debug')">
+                    <svg class="ico" viewBox="0 0 24 24">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    計測・デバッグ
+                </button>
+            </div>
+
+            <div class="inspector-scroll" id="inspector-scroll">
+                <!-- Restored File / Media / Text Result (Visible in any tab upon completion) -->
+                <div class="panel" id="result-display">
+                    <div class="panel-header" style="margin-bottom: 8px;">
+                        <h2 class="panel-title">復元完了データ</h2>
+                        <div class="inline-actions">
+                            <button type="button" class="icon-btn" id="btn-copy-result" onclick="copyResultText()">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                                </svg>
+                                <span id="copy-label">コピー</span>
+                            </button>
+                            <a class="icon-btn icon-btn-primary" id="btn-download-result" href="#" download="restored.bin" style="display:none;">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="7 10 12 15 17 10"></polyline>
+                                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                                </svg>
+                                <span>ダウンロード</span>
+                            </a>
+                        </div>
+                    </div>
+                    <div class="result-meta-bar" id="result-meta-bar"></div>
+                    <div class="result-preview" id="result-preview"></div>
+                    <div id="result-text" style="display:none;"></div>
+                </div>
+
+                <!-- Tab 1: Controls & Exchange History -->
+                <div class="inspector-pane" id="pane-control">
+                    <section class="panel" id="main-card">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Configuration</h2>
+                        </div>
+
+                        <div class="field">
+                            <label>通信モード</label>
+                            <div class="segmented segmented-3">
+                                <button type="button" class="seg-btn active" id="btn-mode-send" onclick="setMode('send')">
+                                    <svg class="ico" viewBox="0 0 24 24">
+                                        <path d="M12 19V5"></path>
+                                        <path d="m5 12 7-7 7 7"></path>
+                                    </svg>
+                                    送信
+                                </button>
+                                <button type="button" class="seg-btn" id="btn-mode-receive" onclick="setMode('receive')">
+                                    <svg class="ico" viewBox="0 0 24 24">
+                                        <path d="M12 5v14"></path>
+                                        <path d="m19 12-7 7-7-7"></path>
+                                    </svg>
+                                    受信
+                                </button>
+                                <button type="button" class="seg-btn" id="btn-mode-duplex" onclick="setMode('duplex')">
+                                    <svg class="ico" viewBox="0 0 24 24">
+                                        <path d="M7 16V4m0 0-4 4m4-4 4 4"></path>
+                                        <path d="M17 8v12m0 0 4-4m-4 4-4-4"></path>
+                                    </svg>
+                                    双方向 (ARQ)
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="duplex-info-banner" style="display:none;" class="field">
+                            <div class="hint-text" style="margin-top:0; padding:9px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                                2台を向かい合わせて使います。相手が見えると「見えている応答QR」へ切り替わり、双方が認識できると <strong>MUTUAL LOCKED</strong> になります。送信時は欠損ブロックだけを選択再送し、CRC32 配送確認まで自動完了します。
+                            </div>
+                        </div>
+
+                        <div id="section-sender-options">
+                            <div class="field">
+                                <label>データ種別</label>
+                                <div class="segmented">
+                                    <button type="button" class="seg-btn active" id="btn-type-text" onclick="setDataType('text')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <path d="M4 7V4h16v3"></path>
+                                            <path d="M9 20h6"></path>
+                                            <path d="M12 4v16"></path>
+                                        </svg>
+                                        テキスト
+                                    </button>
+                                    <button type="button" class="seg-btn" id="btn-type-file" onclick="setDataType('file')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                            <polyline points="14 2 14 8 20 8"></polyline>
+                                        </svg>
+                                        ファイル (任意)
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="field" id="input-text-group">
+                                <label for="text-input">送信テキスト</label>
+                                <textarea id="text-input" rows="3" placeholder="送信するメッセージを入力...">Hello Optical Stream!</textarea>
+                            </div>
+
+                            <div class="field" id="input-file-group" style="display:none;">
+                                <label for="file-input">送信ファイル (画像 / 音声 / テキスト / バイナリ)</label>
+                                <div class="file-drop">
+                                    <input type="file" id="file-input" onchange="handleFileSelection()">
+                                    <div class="file-summary" id="file-summary">
+                                        <div class="file-summary-head">
+                                            <img class="file-thumb" id="file-thumb" alt="preview">
+                                            <div class="file-meta-lines">
+                                                <div class="file-meta-name" id="file-meta-name">-</div>
+                                                <div class="file-meta-stats" id="file-meta-stats">-</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="engine-select">転送方式</label>
+                                <select id="engine-select" onchange="handleEngineChange()">
+                                    <option value="fountain" selected>Fountain (噴水符号・バイナリ / Gzip圧縮)</option>
+                                    <option value="classic">Classic (従来テキスト方式 / 互換)</option>
+                                </select>
+                                <div class="hint-text" id="engine-hint">
+                                    どのフレームを取りこぼしても必要枚数だけ拾えば自動復元されます。画像・音声・任意ファイルに対応。
+                                </div>
+                            </div>
+
+                            <div id="fountain-options">
+                                <div class="field">
+                                    <label for="block-size-select">ブロック容量 (1 QR あたり)</label>
+                                    <select id="block-size-select" onchange="refreshFileEstimate()">
+                                        <option value="64">64 B (低画質カメラ / 遠距離向け)</option>
+                                        <option value="120" selected>120 B (標準・推奨)</option>
+                                        <option value="180">180 B (高速 / 高精細カメラ向け)</option>
+                                        <option value="240">240 B (最大密度 / 近距離向け)</option>
+                                    </select>
+                                </div>
+
+                                <label class="checkbox-row">
+                                    <input type="checkbox" id="compress-checkbox" checked onchange="refreshFileEstimate()">
+                                    <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
+                                </label>
+                            </div>
+
+                            <div class="field" id="classic-protocol-group" style="display:none;">
+                                <label for="protocol-select">変調方式 (Classic)</label>
+                                <select id="protocol-select">
+                                    <option value="qr" selected>QRコード (標準)</option>
+                                    <option value="apriltag">AprilTag (実験的)</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row">
+                                <div class="field">
+                                    <label for="grid-size">グリッド (N×N)</label>
+                                    <input type="number" id="grid-size" value="1" min="1" max="4" onchange="refreshFileEstimate()">
+                                </div>
+                                <div class="field">
+                                    <label for="fps-input">フレーム速度 (FPS)</label>
+                                    <input type="number" id="fps-input" value="5" min="1" max="30" onchange="refreshFileEstimate()">
+                                </div>
+                            </div>
+
+                            <div id="auto-fps-group" style="display:none;">
+                                <label class="checkbox-row">
+                                    <input type="checkbox" id="auto-fps-checkbox" checked>
+                                    <span>Auto-FPS 輻輳制御 (AIMD: 2〜18 FPS 自動調整)</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div id="section-receiver-options" style="display:none;">
+                            <div class="field">
+                                <label for="camera-select">入力カメラ</label>
+                                <select id="camera-select">
+                                    <option value="">カメラを読み込み中...</option>
+                                </select>
+                            </div>
+
+                            <div class="field">
+                                <label for="scanner-engine-select">スキャナエンジン</label>
+                                <select id="scanner-engine-select" onchange="updateScannerHint()">
+                                    <option value="auto" selected>自動 (Native BarcodeDetector 優先)</option>
+                                    <option value="jsqr">jsQR (ソフトウェア固定)</option>
+                                </select>
+                                <div class="hint-text" id="scanner-engine-hint">スキャナ対応状況を確認中...</div>
+                            </div>
+
+                            <div class="field">
+                                <label for="recv-protocol-select">受信プロトコル</label>
+                                <select id="recv-protocol-select">
+                                    <option value="auto" selected>自動検出 (Fountain / Classic 両対応)</option>
+                                    <option value="fountain">Fountain (FT1) のみ</option>
+                                    <option value="qr">Classic QR のみ</option>
+                                </select>
+                            </div>
+
+                            <div class="field">
+                                <label>キャリブレーション (ROI)</label>
+                                <button class="btn btn-toggle" id="btn-calibrate" type="button" onclick="toggleCalibration()">
+                                    <svg class="ico" viewBox="0 0 24 24">
+                                        <path d="M4 9V5a1 1 0 0 1 1-1h4"></path>
+                                        <path d="M20 9V5a1 1 0 0 0-1-1h-4"></path>
+                                        <path d="M4 15v4a1 1 0 0 0 1 1h4"></path>
+                                        <path d="M20 15v4a1 1 0 0 1-1 1h-4"></path>
+                                    </svg>
+                                    <span id="calibrate-label">解析枠を固定する</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="action-stack">
+                            <button type="button" class="btn btn-primary" id="btn-start" onclick="startTransmission()">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                                </svg>
+                                <span id="btn-start-label">通信開始</span>
+                            </button>
+                            <button type="button" class="btn btn-primary" id="btn-duplex-send" onclick="sendDuplexPayload()" style="display:none;">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <line x1="22" y1="2" x2="11" y2="13"></line>
+                                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                                </svg>
+                                ARQ 確実送信
+                            </button>
+                            <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
+                                送信キャンセル (リンク維持)
+                            </button>
+                            <button type="button" class="btn btn-danger" id="btn-stop" onclick="stopTransmission()">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <rect x="6" y="6" width="12" height="12" rx="1"></rect>
+                                </svg>
+                                <span id="btn-stop-label">通信停止</span>
+                            </button>
+                            <button type="button" class="btn" id="btn-demo-start" onclick="startDemoExchange()">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <polyline points="17 1 21 5 17 9"></polyline>
+                                    <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                                    <polyline points="7 23 3 19 7 15"></polyline>
+                                    <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
+                                </svg>
+                                <span id="btn-demo-label">ループバック通信デモ</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Duplex Exchange History -->
+                    <div class="panel duplex-history-panel" id="duplex-history-panel">
+                        <div class="panel-header" style="margin-bottom: 10px;">
+                            <h2 class="panel-title">双方向送受信履歴 (Exchange Log)</h2>
+                            <button type="button" class="icon-btn" onclick="clearDuplexHistory()">履歴クリア</button>
+                        </div>
+                        <div class="duplex-history-list" id="duplex-history-list"></div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Telemetry, Performance Chart, Demo & System Log -->
+                <div class="inspector-pane" id="pane-debug" style="display:none;">
+                    <div class="panel demo-panel" id="demo-panel">
+                        <div class="panel-header">
+                            <h2 class="panel-title" id="demo-title">ループバック通信デモ</h2>
+                            <button type="button" class="icon-btn" onclick="closeDemoPanel()">閉じる</button>
+                        </div>
+                        <div class="demo-grid">
+                            <div class="demo-card">
+                                <h4>Sender</h4>
+                                <div class="demo-metric"><span>Session</span><strong id="demo-sender-session">-</strong></div>
+                                <div class="demo-metric"><span>Packets / K</span><strong id="demo-sender-packets">0</strong></div>
+                                <div class="demo-metric"><span>Detail</span><strong id="demo-sender-retry">-</strong></div>
+                            </div>
+                            <div class="demo-card">
+                                <h4>Receiver</h4>
+                                <div class="demo-metric"><span>Solved</span><strong id="demo-receiver-progress">0 / 0</strong></div>
+                                <div class="demo-metric"><span>Pending / Missing</span><strong id="demo-receiver-missing">none</strong></div>
+                                <div class="demo-metric"><span>Status / ACK</span><strong id="demo-receiver-ack">none</strong></div>
+                            </div>
+                        </div>
+                        <div class="log-box demo-log" id="demo-log">待機中...</div>
+                    </div>
+
+                    <div class="panel" id="telemetry-panel">
+                        <div class="panel-header">
+                            <h2 class="panel-title">Transport Telemetry</h2>
+                            <span class="panel-subtitle" id="telemetry-proto">-</span>
+                        </div>
+                        <div class="status-grid">
+                            <div class="status-item"><span class="label">Session</span><span class="value" id="status-session">waiting</span></div>
+                            <div class="status-item"><span class="label">Progress</span><span class="value" id="status-progress">0 / 0</span></div>
+                            <div class="status-item"><span class="label" id="label-metric-3">Droplets / Missing</span><span class="value" id="status-missing">none</span></div>
+                            <div class="status-item"><span class="label" id="label-metric-4">Buffered / Retry</span><span class="value" id="status-retry">none</span></div>
+                            <div class="status-item"><span class="label" id="label-metric-5">Throughput</span><span class="value" id="status-next-retry">-</span></div>
+                            <div class="status-item"><span class="label" id="label-metric-6">Integrity / ACK</span><span class="value" id="status-last-ack">none</span></div>
+                        </div>
+
+                        <div class="perf-block">
+                            <div class="perf-head">
+                                <span>Link Performance &amp; Congestion Control</span>
+                                <span class="perf-legend">
+                                    <span class="legend-item"><span class="legend-swatch"></span>Throughput (kbps)</span>
+                                    <span class="legend-item"><span class="legend-swatch is-fps"></span>TX / Scan FPS</span>
+                                </span>
+                            </div>
+                            <div class="perf-metrics">
+                                <div class="perf-chip"><span class="k">Scanner</span><span class="v" id="perf-scanner">-</span></div>
+                                <div class="perf-chip"><span class="k">Scan Speed</span><span class="v" id="perf-scan-rate">-</span></div>
+                                <div class="perf-chip"><span class="k">Live Rate</span><span class="v" id="perf-live-kbps">0.0 kbps</span></div>
+                                <div class="perf-chip"><span class="k">AIMD Rate</span><span class="v" id="perf-aimd">-</span></div>
+                            </div>
+                            <canvas id="perf-chart" width="640" height="68" aria-label="スループットとFPS推移グラフ"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="panel" id="log-panel">
+                        <div class="panel-header">
+                            <h2 class="panel-title">System Log</h2>
+                            <button type="button" class="icon-btn" onclick="clearLogs()">クリア</button>
+                        </div>
+                        <div class="log-box" id="log-output">待機中...</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
     </main>
 
     <script>
@@ -1658,6 +1846,7 @@
             phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done'
             peerId: null,
             lastPeerSeenAt: 0,
+            peerSeesMeAt: 0,
             arqSender: null,             // FountainTransport.DuplexArqSender
             rateController: null,        // FountainTransport.OpticalRateController
             autoFpsEnabled: true,
@@ -1919,6 +2108,17 @@
         function toggleTheme() {
             const current = document.documentElement.getAttribute('data-theme');
             applyTheme(current === 'dark' ? 'light' : 'dark');
+        }
+
+        function setInspectorTab(tab) {
+            const isDebug = tab === 'debug';
+            document.getElementById('tab-control').classList.toggle('active', !isDebug);
+            document.getElementById('tab-debug').classList.toggle('active', isDebug);
+            document.getElementById('pane-control').style.display = isDebug ? 'none' : 'flex';
+            document.getElementById('pane-debug').style.display = isDebug ? 'flex' : 'none';
+            if (isDebug && typeof drawPerfChart === 'function') {
+                requestAnimationFrame(drawPerfChart);
+            }
         }
 
         function setHeaderState(state, text) {
@@ -2294,7 +2494,7 @@
             document.getElementById('progress-percent').innerText = `${pct}%`;
         }
 
-        function renderChunkMap(totalChunks, solvedSet, retryQueue) {
+        function renderChunkMap(totalChunks, solvedSet, retryQueue, options = {}) {
             const mapEl = document.getElementById('chunk-map');
             if (!mapEl) return;
 
@@ -2303,20 +2503,39 @@
                 return;
             }
 
-            const renderCount = Math.min(totalChunks, 128);
+            const maxCells = 128;
+            const renderCount = Math.min(totalChunks, maxCells);
             const retrySet = new Set(retryQueue || []);
+            const activeSet = options.activeSet || null;
+            const sentSet = options.sentSet || null;
             const frag = document.createDocumentFragment();
 
             for (let i = 1; i <= renderCount; i++) {
                 const cell = document.createElement('span');
                 cell.className = 'chunk-cell';
-                cell.title = `Block #${i}`;
+                let stateLabel = '未処理';
                 if (solvedSet && solvedSet.has(i)) {
                     cell.classList.add('is-received');
+                    stateLabel = '受信・復元済';
                 } else if (retrySet.has(i)) {
                     cell.classList.add('is-retry');
+                    stateLabel = '欠損・再送待ち';
+                } else if (activeSet && activeSet.has(i)) {
+                    cell.classList.add('is-active');
+                    stateLabel = '送信中';
+                } else if (sentSet && sentSet.has(i)) {
+                    cell.classList.add('is-sent');
+                    stateLabel = '送信済';
                 }
+                cell.title = `Block #${i} (${stateLabel})`;
                 frag.appendChild(cell);
+            }
+
+            if (totalChunks > maxCells) {
+                const overflow = document.createElement('span');
+                overflow.className = 'chunk-overflow';
+                overflow.innerText = `+${totalChunks - maxCells}`;
+                frag.appendChild(overflow);
             }
 
             mapEl.innerHTML = '';
@@ -2416,7 +2635,12 @@
                     fill.style.width = `${cycleProgress}%`;
                     fill.classList.remove('is-complete');
                     document.getElementById('progress-percent').innerText = `${cycleProgress}%`;
-                    renderChunkMap(enc.K, new Set(), []);
+
+                    const sentSet = new Set();
+                    const sentCap = Math.min(enc.K, fountainSender.sentDroplets);
+                    for (let i = 1; i <= sentCap; i++) sentSet.add(i);
+                    const activeSet = new Set(fountainSender.lastActiveIndices || []);
+                    renderChunkMap(enc.K, new Set(), [], { activeSet, sentSet });
                     return;
                 }
             }
@@ -2536,6 +2760,7 @@
                 stopTransmission();
             }
             resetResultPanel();
+            setInspectorTab('debug');
 
             if (currentMode === 'duplex') {
                 await startDuplexDemo();
@@ -2617,7 +2842,7 @@
             });
 
             setHeaderState('active', 'ARQ DEMO');
-            writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId)} <-> PEER LOCKED`);
+            writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId, 'peerB')} <-> MUTUAL LOCKED`);
             writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
 
             // 後半にバースト欠損を発生させて AIMD のスロースタート上昇 -> バックオフ減速 -> 選択再送回復を再現
@@ -3235,6 +3460,7 @@
             duplexState.phase = 'idle';
             duplexState.peerId = null;
             duplexState.lastPeerSeenAt = 0;
+            duplexState.peerSeesMeAt = 0;
             duplexState.arqSender = null;
             duplexState.rateController = null;
             duplexState.txPacked = null;
@@ -3490,13 +3716,18 @@
                 if (!isRunning || myToken !== transmissionToken || !fountainSender) return;
                 try {
                     const batchTexts = [];
+                    const activeIndices = [];
                     let lastDroplet = null;
                     for (let i = 0; i < cellsPerFrame; i++) {
                         const d = encoder.nextDroplet();
                         batchTexts.push(d.packet);
                         lastDroplet = d;
                         fountainSender.sentDroplets += 1;
+                        if (Array.isArray(d.indices)) {
+                            for (const idx of d.indices) activeIndices.push(idx + 1);
+                        }
                     }
+                    fountainSender.lastActiveIndices = activeIndices;
                     renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
 
                     const phaseLabel = lastDroplet && lastDroplet.isSystematic ? 'systematic' : `LT deg=${lastDroplet ? lastDroplet.degree : '-'}`;
@@ -3938,16 +4169,65 @@
             }
         }
 
+        function getDuplexLinkState() {
+            const now = Date.now();
+            const iSeePeer = Boolean(duplexState.peerId) && duplexState.lastPeerSeenAt > 0 && (now - duplexState.lastPeerSeenAt) < 3500;
+            const peerSeesMe = iSeePeer && duplexState.peerSeesMeAt > 0 && (now - duplexState.peerSeesMeAt) < 3500;
+            if (peerSeesMe) return 'mutual';
+            if (iSeePeer) return 'oneway';
+            return 'none';
+        }
+
+        function refreshDuplexBeaconQr() {
+            if (!duplexState.active || duplexState.phase !== 'ready') return;
+            const state = getDuplexLinkState();
+            const seenTarget = state !== 'none' ? duplexState.peerId : null;
+            const pingPkt = FountainTransport.buildPingPacket(localPeerId, seenTarget);
+
+            if (state === 'mutual') {
+                renderDuplexControlQr(
+                    pingPkt,
+                    `MUTUAL LOCKED: 相互認識OK (${localPeerId} <-> ${duplexState.peerId})`,
+                    'mutual'
+                );
+            } else if (state === 'oneway') {
+                renderDuplexControlQr(
+                    pingPkt,
+                    `ONE-WAY: 相手(${duplexState.peerId})を認識中 — 確認応答QR表示中`,
+                    'oneway'
+                );
+            } else {
+                renderDuplexControlQr(
+                    pingPkt,
+                    `BEACON: ${localPeerId} (対向QRを探索中)`,
+                    'ping'
+                );
+            }
+        }
+
         function updatePeerLinkUi() {
             const bar = document.getElementById('peer-link-bar');
             const textEl = document.getElementById('peer-link-text');
             const idEl = document.getElementById('peer-link-id');
             if (!bar || !duplexState.active) return;
 
-            const isLinked = duplexState.lastPeerSeenAt > 0 && (Date.now() - duplexState.lastPeerSeenAt) < 3500;
-            bar.setAttribute('data-linked', isLinked ? 'true' : 'false');
-            textEl.innerText = isLinked ? 'PEER LOCKED' : 'SEARCHING PEER';
-            idEl.innerText = isLinked ? (duplexState.peerId || 'active') : `me:${localPeerId}`;
+            const state = getDuplexLinkState();
+            bar.setAttribute('data-link-state', state);
+
+            if (state === 'mutual') {
+                textEl.innerText = 'MUTUAL LOCKED';
+                idEl.innerText = duplexState.peerId || 'ok';
+            } else if (state === 'oneway') {
+                textEl.innerText = 'ONE-WAY (相手確認待ち)';
+                idEl.innerText = duplexState.peerId || '-';
+            } else {
+                textEl.innerText = 'SEARCHING';
+                idEl.innerText = `me:${localPeerId}`;
+            }
+
+            if (duplexState.phase === 'ready') {
+                refreshDuplexBeaconQr();
+            }
         }
 
         function enterDuplexReady(statusNote = null) {
@@ -3974,15 +4254,19 @@
             duplexState.rxDoneSessionId = null;
             duplexState.rxDoneAckPacket = null;
 
-            const pingPkt = FountainTransport.buildPingPacket(localPeerId);
-            renderDuplexControlQr(pingPkt, `BEACON: ${localPeerId} (待機中)`, 'ping');
+            refreshDuplexBeaconQr();
 
             document.getElementById('btn-duplex-send').style.display = 'inline-flex';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             setDuplexPayloadDisabled(false);
 
-            setHeaderState('active', 'DUPLEX');
-            document.getElementById('status-label').innerText = statusNote || '双方向リンク待機中 — 送信または相手のフレームを待機';
+            const linkState = getDuplexLinkState();
+            setHeaderState('active', linkState === 'mutual' ? 'MUTUAL' : 'DUPLEX');
+            document.getElementById('status-label').innerText = statusNote || (
+                linkState === 'mutual'
+                    ? `相互認識OK (${duplexState.peerId}) — ARQ 確実送信できます`
+                    : '双方向リンク待機中 — 2台を向かい合わせて相互認識してください'
+            );
             updateTransportStatus();
         }
 
@@ -4002,6 +4286,7 @@
             duplexState.phase = 'ready';
             duplexState.peerId = null;
             duplexState.lastPeerSeenAt = 0;
+            duplexState.peerSeesMeAt = 0;
             duplexState.arqSender = null;
             duplexState.lastQrText = null;
             duplexState.completedRxSessions.clear();
@@ -4257,17 +4542,33 @@
             const cleanText = String(rawText || '').replace(/\r?\n/g, '').trim();
             if (!cleanText || !duplexState.active) return;
 
-            // 1. FT1PING (対向機のリンク確認ビーコン)
+            // 1. FT1PING (対向機のリンク確認・相互認識ビーコン)
             const ping = FountainTransport.parsePingPacket(cleanText);
             if (ping) {
                 if (ping.peerId === localPeerId) return; // 自分の画面の反射を無視
-                const wasUnlinked = !duplexState.peerId || (Date.now() - duplexState.lastPeerSeenAt) >= 3500;
+                const prevState = getDuplexLinkState();
                 duplexState.peerId = ping.peerId;
                 duplexState.lastPeerSeenAt = Date.now();
-                updatePeerLinkUi();
-                if (wasUnlinked) {
-                    log(`[DUPLEX] 対向端末を検出しました (peer=${ping.peerId}) — 双方向リンク確立`);
+                if (ping.seenPeerId === localPeerId) {
+                    duplexState.peerSeesMeAt = Date.now();
                 }
+
+                const nextState = getDuplexLinkState();
+                updatePeerLinkUi();
+
+                if (prevState === 'none' && nextState === 'oneway') {
+                    log(`[DUPLEX] 対向端末を認識しました (peer=${ping.peerId}) — 「見えている」応答QRへ切替`);
+                    if (duplexState.phase === 'ready') {
+                        document.getElementById('status-label').innerText = `片方向認識 (${ping.peerId}) — 相手側カメラの角度を合わせてください`;
+                    }
+                } else if (prevState !== 'mutual' && nextState === 'mutual') {
+                    log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED: ${localPeerId} <-> ${ping.peerId}) — 双方のQRが見えています`);
+                    if (duplexState.phase === 'ready') {
+                        setHeaderState('active', 'MUTUAL');
+                        document.getElementById('status-label').innerText = `相互認識OK (${ping.peerId}) — ARQ 確実送信できます`;
+                    }
+                }
+
                 if (duplexState.phase === 'rx_done' && (Date.now() - duplexState.rxDoneAt) > 1500) {
                     enterDuplexReady('双方向リンク待機中 — 受信完了済');
                 }
@@ -4278,6 +4579,7 @@
             const fin = FountainTransport.parseFinPacket(cleanText);
             if (fin) {
                 duplexState.lastPeerSeenAt = Date.now();
+                duplexState.peerSeesMeAt = Date.now();
                 updatePeerLinkUi();
                 if (duplexState.phase === 'rx_done' && duplexState.rxDoneSessionId === fin.sessionId) {
                     log(`[DUPLEX] FIN受信 (session=${fin.sessionId}) — 相手側の配送確認完了を受領`);
@@ -4290,6 +4592,7 @@
             const ack = FountainTransport.parseAckPacket(cleanText);
             if (ack) {
                 duplexState.lastPeerSeenAt = Date.now();
+                duplexState.peerSeesMeAt = Date.now();
                 updatePeerLinkUi();
 
                 if (duplexState.phase !== 'tx' || !duplexState.arqSender) return;
