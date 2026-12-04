@@ -1075,9 +1075,29 @@
             border-color: var(--border-strong);
         }
 
+        #camera-overlay-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        .progress-eta {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-secondary);
+            margin-right: 8px;
+        }
+
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
+        }
+
+        .chunk-cell.is-active.is-retry {
+            box-shadow: 0 0 0 1.5px var(--status-warn);
         }
 
         .chunk-cell.is-received {
@@ -1507,6 +1527,7 @@
                         </div>
                         <div class="video-container" id="video-box">
                             <video id="receive-video" autoplay playsinline></video>
+                            <canvas id="camera-overlay-canvas"></canvas>
                             <div id="roi-overlay"></div>
                         </div>
                     </div>
@@ -1519,7 +1540,10 @@
                             <span id="progress-label">Transfer Progress</span>
                             <span class="chunk-range" id="chunk-range"></span>
                         </span>
-                        <span id="progress-percent">0%</span>
+                        <span>
+                            <span class="progress-eta" id="progress-eta"></span>
+                            <span id="progress-percent">0%</span>
+                        </span>
                     </div>
                     <div class="progress-track">
                         <div class="progress-fill" id="progress-fill"></div>
@@ -1772,16 +1796,13 @@
                             </div>
 
                             <div class="field">
-                                <label>キャリブレーション (ROI)</label>
-                                <button class="btn btn-toggle" id="btn-calibrate" type="button" onclick="toggleCalibration()">
-                                    <svg class="ico" viewBox="0 0 24 24">
-                                        <path d="M4 9V5a1 1 0 0 1 1-1h4"></path>
-                                        <path d="M20 9V5a1 1 0 0 0-1-1h-4"></path>
-                                        <path d="M4 15v4a1 1 0 0 0 1 1h4"></path>
-                                        <path d="M20 15v4a1 1 0 0 1-1 1h-4"></path>
-                                    </svg>
-                                    <span id="calibrate-label">解析枠を固定する</span>
-                                </button>
+                                <label>解析枠キャリブレーション (ROI)</label>
+                                <div class="segmented segmented-3" id="roi-mode-group">
+                                    <button type="button" class="seg-btn" id="btn-roi-full" onclick="setRoiMode('full')">全画面</button>
+                                    <button type="button" class="seg-btn active" id="btn-roi-auto" onclick="setRoiMode('auto')">自動追従固定</button>
+                                    <button type="button" class="seg-btn" id="btn-roi-center" onclick="setRoiMode('center')">中央固定</button>
+                                </div>
+                                <div class="hint-text" id="roi-mode-hint">QRを認識すると緑枠で追従し、解析領域を自動固定します（見失うと自動で全画面探索へ復帰）。</div>
                             </div>
                         </div>
 
@@ -1801,6 +1822,14 @@
                             </button>
                             <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
                                 送信キャンセル (リンク維持)
+                            </button>
+                            <button type="button" class="btn" id="btn-duplex-bye" onclick="requestGracefulDisconnect()" style="display:none;">
+                                <svg class="ico" viewBox="0 0 24 24">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                                    <polyline points="16 17 21 12 16 7"></polyline>
+                                    <line x1="21" y1="12" x2="9" y2="12"></line>
+                                </svg>
+                                同期切断 (相手と終了)
                             </button>
                             <button type="button" class="btn btn-danger" id="btn-stop" onclick="stopTransmission()">
                                 <svg class="ico" viewBox="0 0 24 24">
@@ -1905,14 +1934,25 @@
         let scanTimer = null;
         let demoTimer = null;
         let videoStream = null;
-        let isCalibrated = false;
+        let roiMode = 'auto';            // 'full' | 'auto' | 'center'
         let isRunning = false;
         let transmissionToken = 0;
 
+        // Auto-ROI & live green QR bounding overlay state
+        let autoRoiState = {
+            lockedBox: null,             // { x, y, w, h } in full video pixel coords
+            stableHits: 0,
+            lastDetectedAt: 0,
+            lastPolygons: []             // Array<Array<{x, y}>> in full video pixel coords
+        };
+
         // Active transport runtime state
         let activeTransportKind = 'fountain'; // 'fountain' | 'classic'
-        let fountainSender = null;            // { encoder, packed, sentDroplets, startedAt, gridSize, fps }
+        let fountainSender = null;            // { encoder, packed, sentDroplets, startedAt, gridSize, fps, lastActiveIndices }
         let fountainDecoder = new FountainTransport.FountainDecoder();
+        let classicTxActiveIndices = [];
+        let classicTxSentSet = new Set();
+        let classicTxStartedAt = 0;
         let activeResultObjectUrl = null;
         let selectedFileThumbUrl = null;
         let preparedFilePayload = null;       // Cached optimized file payload ({ bytes, name, mime, originalSize, optimized, note })
@@ -1920,27 +1960,40 @@
         let lastFountainIntegrity = 'none';
         let swOfflineReady = false;
 
+        // Historical average transfer speed (bytes/sec) for ETA prediction across sessions
+        let historicalAvgBps = 0;
+        try {
+            const savedBps = Number(localStorage.getItem('optical-link-avg-bps'));
+            if (Number.isFinite(savedBps) && savedBps > 0) historicalAvgBps = savedBps;
+        } catch (_) {
+            // ignore storage errors
+        }
+
         // Duplex ARQ runtime state
         const localPeerId = 'p' + Math.random().toString(36).slice(2, 7);
         let duplexRole = 'sender';       // 'sender' (auto-send on MUTUAL LOCKED) | 'receiver' (hands-free ACK & receive)
         let duplexState = {
             active: false,
-            phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done'
+            phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done' | 'closing' | 'bye_ack'
             peerId: null,
             lastPeerSeenAt: 0,
             peerSeesMeAt: 0,
             autoSendArmed: false,
             autoSendTimer: null,
-            preloadedPayload: null,      // Pre-read payload prepared before starting duplex link
+            preloadedPayload: null,
             arqSender: null,             // FountainTransport.DuplexArqSender
             rateController: null,        // FountainTransport.OpticalRateController
             autoFpsEnabled: true,
             txPacked: null,
+            txStartedAt: 0,
             txHistoryEntryId: null,
             txGridSize: 1,
             txFps: 5,
-            txTimer: null,               // timeout ID for dynamic AIMD scheduling
+            lastActiveIndices: [],
+            sentSet: new Set(),
+            txTimer: null,
             finTimer: null,
+            byeTimer: null,
             rxDoneTimer: null,
             rxDoneAt: 0,
             rxDoneSessionId: null,
@@ -2187,6 +2240,64 @@
             return `${formatBytes(bytesPerSec)}/s (${kbps} kbps)`;
         }
 
+        function formatDurationSec(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) return '-';
+            if (seconds < 60) return `${seconds.toFixed(1)}s`;
+            const m = Math.floor(seconds / 60);
+            const s = Math.round(seconds % 60);
+            return `${m}m${String(s).padStart(2, '0')}s`;
+        }
+
+        function setProgressEta(text) {
+            const el = document.getElementById('progress-eta');
+            if (el) el.innerText = text || '';
+        }
+
+        function updateLiveEta({ totalBytes, completedBytes, elapsedMs, fallbackBps }) {
+            if (!totalBytes || totalBytes <= 0) {
+                setProgressEta('');
+                return;
+            }
+            const remaining = Math.max(0, totalBytes - (completedBytes || 0));
+            if (remaining === 0) return;
+
+            let speedBps = 0;
+            if (elapsedMs >= 400 && completedBytes > 0) {
+                const liveBps = (completedBytes * 1000) / elapsedMs;
+                speedBps = historicalAvgBps > 0 && elapsedMs < 1500
+                    ? (liveBps * 0.65 + historicalAvgBps * 0.35)
+                    : liveBps;
+            } else if (historicalAvgBps > 0) {
+                speedBps = historicalAvgBps;
+            } else if (fallbackBps > 0) {
+                speedBps = fallbackBps;
+            }
+
+            if (speedBps > 0) {
+                const etaSec = remaining / speedBps;
+                setProgressEta(`残り約 ${formatDurationSec(etaSec)}`);
+            } else {
+                setProgressEta('');
+            }
+        }
+
+        function recordCompletedTransferTiming(totalBytes, elapsedMs) {
+            if (!elapsedMs || elapsedMs <= 0 || !totalBytes || totalBytes <= 0) return;
+            const avgBps = Math.round((totalBytes * 1000) / elapsedMs);
+            if (avgBps > 0) {
+                historicalAvgBps = historicalAvgBps > 0
+                    ? Math.round(historicalAvgBps * 0.5 + avgBps * 0.5)
+                    : avgBps;
+                try {
+                    localStorage.setItem('optical-link-avg-bps', String(historicalAvgBps));
+                } catch (_) {
+                    // ignore
+                }
+            }
+            setProgressEta(`完了 ${formatDurationSec(elapsedMs / 1000)} · 平均 ${formatBytes(avgBps)}/s`);
+            refreshFileEstimate();
+        }
+
         function applyTheme(theme) {
             const normalized = theme === 'dark' ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', normalized);
@@ -2328,7 +2439,7 @@
                 document.getElementById('btn-start-label').innerText = '通信開始';
             }
 
-            document.getElementById('btn-stop-label').innerText = isDuplex ? 'リンク切断' : '通信停止';
+            document.getElementById('btn-stop-label').innerText = isDuplex ? '強制切断' : '通信停止';
             document.getElementById('btn-demo-label').innerText = isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ';
 
             if (isRecv || isDuplex) loadCameras(true);
@@ -2608,13 +2719,19 @@
                     compress: allowCompress
                 });
                 const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
-                const estSec = Math.max(1, Math.ceil(K / (fps * gridSize * gridSize)));
+                const theoreticalBps = blockSize * fps * gridSize * gridSize;
+                const estSec = historicalAvgBps > 0
+                    ? Math.max(1, Math.ceil(packed.wireSize / historicalAvgBps))
+                    : Math.max(1, Math.ceil(packed.wireSize / Math.max(1, theoreticalBps)));
+                const estLabel = historicalAvgBps > 0
+                    ? `予想約 ${formatDurationSec(estSec)} (平均 ${formatBytes(historicalAvgBps)}/s)`
+                    : `約 ${formatDurationSec(estSec)}`;
                 const compText = packed.compressed
                     ? `gzip -${Math.round(packed.savedRatio * 100)}%`
                     : (prepared.note || 'raw');
 
                 nameEl.innerText = prepared.optimized ? `${file.name} -> ${prepared.name}` : prepared.name;
-                statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (~${estSec}s)`;
+                statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (${estLabel})`;
             } catch (_) {
                 nameEl.innerText = file.name;
                 statsEl.innerText = `${formatBytes(file.size)} | ${file.type || 'binary'}`;
@@ -2627,27 +2744,56 @@
             if (label) label.innerText = enabled ? '通常表示へ戻す' : 'フォーカス表示';
         }
 
-        function toggleCalibration() {
-            isCalibrated = !isCalibrated;
+        function resetAutoRoiState() {
+            autoRoiState.lockedBox = null;
+            autoRoiState.stableHits = 0;
+            autoRoiState.lastDetectedAt = 0;
+            autoRoiState.lastPolygons = [];
+            const overlayCanvas = document.getElementById('camera-overlay-canvas');
+            if (overlayCanvas) {
+                const octx = overlayCanvas.getContext('2d');
+                octx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+            }
+        }
+
+        function setRoiMode(mode) {
+            roiMode = (mode === 'full' || mode === 'center') ? mode : 'auto';
+            const btnFull = document.getElementById('btn-roi-full');
+            const btnAuto = document.getElementById('btn-roi-auto');
+            const btnCenter = document.getElementById('btn-roi-center');
+            if (btnFull) btnFull.classList.toggle('active', roiMode === 'full');
+            if (btnAuto) btnAuto.classList.toggle('active', roiMode === 'auto');
+            if (btnCenter) btnCenter.classList.toggle('active', roiMode === 'center');
+
             const overlay = document.getElementById('roi-overlay');
-            const btn = document.getElementById('btn-calibrate');
-            const label = document.getElementById('calibrate-label');
-            overlay.classList.toggle('locked', isCalibrated);
-            btn.classList.toggle('is-locked', isCalibrated);
-            if (isCalibrated) {
-                label.innerText = "解析枠の固定を解除";
-                log("[ROI] 解析領域を中央の枠に限定固定しました");
-            } else {
-                label.innerText = "解析枠を固定する";
-                log("[ROI] 全画面解析モードに切り替えました");
+            if (overlay) {
+                overlay.classList.toggle('locked', roiMode === 'center');
+                overlay.style.display = (isRunning && roiMode === 'center') ? 'block' : 'none';
+            }
+
+            const hint = document.getElementById('roi-mode-hint');
+            if (hint) {
+                if (roiMode === 'auto') {
+                    hint.innerText = 'QRを認識すると緑枠で追従し、解析領域を自動固定します（見失うと自動で全画面探索へ復帰）。';
+                } else if (roiMode === 'center') {
+                    hint.innerText = '画面中央の 70% 領域に解析枠を手動固定します。';
+                } else {
+                    hint.innerText = 'カメラ全画面を常に解析します（検出QRには緑枠を表示）。';
+                }
+            }
+
+            resetAutoRoiState();
+            if (isRunning) {
+                log(`[ROI] 解析モード変更: ${roiMode === 'auto' ? '自動追従固定' : (roiMode === 'center' ? '中央固定' : '全画面')}`);
             }
         }
 
         function setFormDisabled(disabled) {
+            const roiIds = new Set(['btn-roi-full', 'btn-roi-auto', 'btn-roi-center']);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
-                if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx') return;
-                if (el.id === 'btn-calibrate' && (currentMode === 'receive' || currentMode === 'duplex')) {
+                if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx' || el.id === 'btn-duplex-bye') return;
+                if (roiIds.has(el.id) && (currentMode === 'receive' || currentMode === 'duplex')) {
                     el.disabled = false;
                     return;
                 }
@@ -2672,8 +2818,10 @@
                 el.disabled = disabled;
             });
 
-            const calBtn = document.getElementById('btn-calibrate');
-            if (calBtn) calBtn.disabled = false;
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.disabled = false;
+            });
             updateDuplexSendButtonState();
         }
 
@@ -2967,17 +3115,28 @@
             for (let i = windowStart; i <= windowEnd; i++) {
                 const cell = document.createElement('span');
                 cell.className = 'chunk-cell';
+                const isActive = Boolean(activeSet && activeSet.has(i));
+                const isSolved = Boolean(solvedSet && solvedSet.has(i));
+                const isRetry = retrySet.has(i);
+                const isSent = Boolean(sentSet && sentSet.has(i));
+
                 let stateLabel = '未処理';
-                if (solvedSet && solvedSet.has(i)) {
+                // 送信中ブロックは常に背景と真逆の高コントラスト色 (.is-active) を最優先で可視化する
+                if (isActive) {
+                    cell.classList.add('is-active');
+                    if (isRetry) {
+                        cell.classList.add('is-retry');
+                        stateLabel = '選択再送中';
+                    } else {
+                        stateLabel = '送信中';
+                    }
+                } else if (isSolved) {
                     cell.classList.add('is-received');
                     stateLabel = '受信・復元済';
-                } else if (retrySet.has(i)) {
+                } else if (isRetry) {
                     cell.classList.add('is-retry');
                     stateLabel = '欠損・再送待ち';
-                } else if (activeSet && activeSet.has(i)) {
-                    cell.classList.add('is-active');
-                    stateLabel = '送信中';
-                } else if (sentSet && sentSet.has(i)) {
+                } else if (isSent) {
                     cell.classList.add('is-sent');
                     stateLabel = '送信済';
                 }
@@ -3045,7 +3204,20 @@
                         }
                     }
                 }
-                renderChunkMap(stats.K, solvedSet, missingOneBased);
+                const activeSet = stats.delivered ? new Set() : new Set(duplexState.lastActiveIndices || []);
+                renderChunkMap(stats.K, solvedSet, missingOneBased, {
+                    activeSet: activeSet,
+                    sentSet: duplexState.sentSet
+                });
+                if (!stats.delivered && packed) {
+                    const activeFps = duplexState.rateController ? duplexState.rateController.currentFps : duplexState.txFps;
+                    updateLiveEta({
+                        totalBytes: packed.wireSize,
+                        completedBytes: Math.min(packed.wireSize, stats.peerSolvedCount * duplexState.arqSender.encoder.blockSize),
+                        elapsedMs: duplexState.txStartedAt ? (Date.now() - duplexState.txStartedAt) : 0,
+                        fallbackBps: duplexState.arqSender.encoder.blockSize * activeFps * duplexState.txGridSize * duplexState.txGridSize
+                    });
+                }
                 return;
             }
 
@@ -3075,6 +3247,14 @@
                         solvedOneBased.add(idx + 1);
                     }
                     renderChunkMap(stats.K, solvedOneBased, []);
+                    if (!stats.isComplete) {
+                        updateLiveEta({
+                            totalBytes: stats.totalBytes,
+                            completedBytes: Math.min(stats.totalBytes, stats.solvedCount * stats.blockSize),
+                            elapsedMs: stats.elapsedMs,
+                            fallbackBps: stats.bytesPerSec
+                        });
+                    }
                     return;
                 }
 
@@ -3107,6 +3287,17 @@
                     for (let i = 1; i <= sentCap; i++) sentSet.add(i);
                     const activeSet = new Set(fountainSender.lastActiveIndices || []);
                     renderChunkMap(enc.K, new Set(), [], { activeSet, sentSet });
+
+                    if (fountainSender.sentDroplets < enc.K) {
+                        updateLiveEta({
+                            totalBytes: packed.wireSize,
+                            completedBytes: Math.min(packed.wireSize, fountainSender.sentDroplets * enc.blockSize),
+                            elapsedMs: Date.now() - fountainSender.startedAt,
+                            fallbackBps: estBps
+                        });
+                    } else {
+                        setProgressEta('LT 連続送信中');
+                    }
                     return;
                 }
             }
@@ -3145,7 +3336,22 @@
             document.getElementById('progress-percent').innerText = `${pct}%`;
 
             const solvedSet = new Set(Object.keys(Calculation.receiverState.chunks).map(Number));
-            renderChunkMap(total, solvedSet, retryQueue);
+            const classicActive = new Set(classicTxActiveIndices || []);
+            renderChunkMap(total, solvedSet, retryQueue, {
+                activeSet: classicActive,
+                sentSet: classicTxSentSet
+            });
+            if (currentMode === 'send' && total > 0 && classicTxStartedAt > 0) {
+                if (classicTxSentSet.size < total) {
+                    const fps = clampInt(document.getElementById('fps-input').value, 1, 30, 5);
+                    const gridSize = clampInt(document.getElementById('grid-size').value, 1, 4, 1);
+                    const chunksPerSec = Math.max(1, fps * gridSize * gridSize);
+                    const remainingSec = (total - classicTxSentSet.size) / chunksPerSec;
+                    setProgressEta(`残り約 ${formatDurationSec(remainingSec)}`);
+                } else {
+                    setProgressEta('巡回送信中');
+                }
+            }
         }
 
         function log(msg) {
@@ -3248,6 +3454,7 @@
             fountainDecoder.reset();
             lastFountainIntegrity = 'decoding';
             resetPerfTelemetry();
+            setProgressEta('');
             setProgressInstant(0, false);
 
             let inputPayload;
@@ -3386,6 +3593,8 @@
                             lastFountainIntegrity = 'CRC32 Confirmed';
                             setHeaderState('done', 'DELIVERED');
                             pushPerfSample(simKbps, rateController.currentFps, `${rateController.currentFps} FPS (DONE)`);
+                            const demoStats = fountainDecoder.getStats();
+                            recordCompletedTransferTiming(demoStats.totalBytes, demoStats.elapsedMs);
                             markDuplexHistoryDelivered(outEntryId, restored.meta.crc32, arqSender.sentCount, arqSender.selectiveRetryCount);
                             appendDuplexHistory({
                                 direction: 'IN',
@@ -3434,6 +3643,7 @@
             fountainSender = null;
             fountainDecoder.reset();
             lastFountainIntegrity = 'decoding';
+            setProgressEta('');
             setProgressInstant(0, false);
 
             let inputPayload;
@@ -3525,6 +3735,7 @@
                             const restored = await FountainTransport.unpackEnvelope(res.envelope);
                             lastFountainIntegrity = 'CRC32 OK';
                             setHeaderState('done', 'DONE');
+                            recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                             writeDemoLog(`[DONE] ACKなしで100%復元完了 (${dropped}枚ドロップ / ${res.stats.receivedDroplets}枚受信 / CRC32 verified)`);
                             renderRestoredResult({
                                 dataBytes: restored.data,
@@ -3704,8 +3915,12 @@
                 fountainSender = null;
                 fountainDecoder.reset();
                 lastFountainIntegrity = 'ready';
+                duplexState.lastActiveIndices = [];
+                duplexState.sentSet = new Set();
+                duplexState.txStartedAt = 0;
                 resetResultPanel();
                 resetChunkWindow();
+                setProgressEta('');
                 setProgressInstant(0, false);
 
                 duplexState.autoSendArmed = (duplexRole === 'sender');
@@ -3718,6 +3933,11 @@
                 // 受信専用役割のときは送信ボタンを隠してシンプルに保つ
                 document.getElementById('btn-duplex-send').style.display = (duplexRole === 'sender') ? 'inline-flex' : 'none';
                 document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+                const byeBtn = document.getElementById('btn-duplex-bye');
+                if (byeBtn) {
+                    byeBtn.style.display = 'inline-flex';
+                    byeBtn.disabled = false;
+                }
 
                 setDuplexPayloadDisabled(duplexRole === 'sender');
                 setHeaderState('active', duplexRole === 'sender' ? 'ARMED' : 'LINK');
@@ -3751,9 +3971,13 @@
             Calculation.resetSession();
             fountainSender = null;
             fountainDecoder.reset();
+            classicTxActiveIndices = [];
+            classicTxSentSet = new Set();
+            classicTxStartedAt = 0;
             lastFountainIntegrity = 'decoding';
             resetResultPanel();
             resetChunkWindow();
+            setProgressEta('');
             setProgressInstant(0, false);
 
             document.getElementById('viewport-stage').classList.remove('is-duplex');
@@ -3763,6 +3987,8 @@
             document.getElementById('btn-start').style.display = 'none';
             document.getElementById('btn-duplex-send').style.display = 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+            const byeBtnOther = document.getElementById('btn-duplex-bye');
+            if (byeBtnOther) byeBtnOther.style.display = 'none';
             document.getElementById('btn-stop').style.display = 'inline-flex';
             document.getElementById('btn-stage-stop').style.display = 'inline-flex';
 
@@ -3809,6 +4035,10 @@
                 clearTimeout(duplexState.finTimer);
                 duplexState.finTimer = null;
             }
+            if (duplexState.byeTimer !== null) {
+                clearTimeout(duplexState.byeTimer);
+                duplexState.byeTimer = null;
+            }
             if (duplexState.rxDoneTimer !== null) {
                 clearTimeout(duplexState.rxDoneTimer);
                 duplexState.rxDoneTimer = null;
@@ -3829,12 +4059,169 @@
                 clearInterval(scanTimer);
                 scanTimer = null;
             }
+            resetAutoRoiState();
+        }
+
+        function getActiveCropRect(videoWidth, videoHeight) {
+            if (roiMode === 'center') {
+                return {
+                    x: Math.floor(videoWidth * 0.15),
+                    y: Math.floor(videoHeight * 0.15),
+                    w: Math.max(1, Math.floor(videoWidth * 0.7)),
+                    h: Math.max(1, Math.floor(videoHeight * 0.7)),
+                    cropped: true
+                };
+            }
+            if (roiMode === 'auto' && autoRoiState.lockedBox) {
+                const b = autoRoiState.lockedBox;
+                const x = Math.max(0, Math.min(videoWidth - 1, Math.floor(b.x)));
+                const y = Math.max(0, Math.min(videoHeight - 1, Math.floor(b.y)));
+                const w = Math.max(1, Math.min(videoWidth - x, Math.floor(b.w)));
+                const h = Math.max(1, Math.min(videoHeight - y, Math.floor(b.h)));
+                return { x, y, w, h, cropped: true };
+            }
+            return { x: 0, y: 0, w: videoWidth, h: videoHeight, cropped: false };
+        }
+
+        function updateAutoRoiFromPolygons(polygons, videoWidth, videoHeight, now) {
+            if (polygons.length > 0) {
+                autoRoiState.lastDetectedAt = now;
+                autoRoiState.lastPolygons = polygons;
+                autoRoiState.stableHits += 1;
+
+                if (roiMode === 'auto' && autoRoiState.stableHits >= 2) {
+                    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                    for (const poly of polygons) {
+                        for (const p of poly) {
+                            if (p.x < minX) minX = p.x;
+                            if (p.y < minY) minY = p.y;
+                            if (p.x > maxX) maxX = p.x;
+                            if (p.y > maxY) maxY = p.y;
+                        }
+                    }
+                    if (Number.isFinite(minX) && maxX > minX && maxY > minY) {
+                        const rawW = maxX - minX;
+                        const rawH = maxY - minY;
+                        const padX = Math.max(48, rawW * 0.28);
+                        const padY = Math.max(48, rawH * 0.28);
+                        let bx = Math.max(0, minX - padX);
+                        let by = Math.max(0, minY - padY);
+                        let bw = Math.min(videoWidth - bx, rawW + padX * 2);
+                        let bh = Math.min(videoHeight - by, rawH + padY * 2);
+
+                        // 極端に狭くならないよう最小サイズを確保
+                        const minBox = Math.min(220, Math.min(videoWidth, videoHeight));
+                        if (bw < minBox) {
+                            const cx = bx + bw / 2;
+                            bw = minBox;
+                            bx = Math.max(0, Math.min(videoWidth - bw, cx - bw / 2));
+                        }
+                        if (bh < minBox) {
+                            const cy = by + bh / 2;
+                            bh = minBox;
+                            by = Math.max(0, Math.min(videoHeight - bh, cy - bh / 2));
+                        }
+
+                        if (!autoRoiState.lockedBox) {
+                            autoRoiState.lockedBox = { x: bx, y: by, w: bw, h: bh };
+                        } else {
+                            // スムージングで手ブレによるガタつきを抑えつつ追従
+                            const prev = autoRoiState.lockedBox;
+                            autoRoiState.lockedBox = {
+                                x: prev.x * 0.65 + bx * 0.35,
+                                y: prev.y * 0.65 + by * 0.35,
+                                w: prev.w * 0.65 + bw * 0.35,
+                                h: prev.h * 0.65 + bh * 0.35
+                            };
+                        }
+                    }
+                }
+            } else {
+                if (now - autoRoiState.lastDetectedAt > 350) {
+                    autoRoiState.lastPolygons = [];
+                }
+                if (roiMode === 'auto' && autoRoiState.lockedBox && (now - autoRoiState.lastDetectedAt) > 1100) {
+                    // 1.1秒以上QRを見失ったら自動で全画面探索へ解除
+                    autoRoiState.lockedBox = null;
+                    autoRoiState.stableHits = 0;
+                }
+            }
+        }
+
+        function drawCameraTrackingOverlay(video) {
+            const overlayCanvas = document.getElementById('camera-overlay-canvas');
+            if (!overlayCanvas || !video || !video.videoWidth || !video.videoHeight) return;
+
+            if (overlayCanvas.width !== video.videoWidth || overlayCanvas.height !== video.videoHeight) {
+                overlayCanvas.width = video.videoWidth;
+                overlayCanvas.height = video.videoHeight;
+            }
+
+            const ctx = overlayCanvas.getContext('2d');
+            ctx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            // Auto-ROI ロック枠を描画
+            if (roiMode === 'auto' && autoRoiState.lockedBox) {
+                const b = autoRoiState.lockedBox;
+                ctx.save();
+                ctx.strokeStyle = 'rgba(16, 185, 129, 0.85)';
+                ctx.lineWidth = Math.max(2, Math.round(video.videoWidth / 280));
+                ctx.setLineDash([8, 6]);
+                ctx.strokeRect(b.x, b.y, b.w, b.h);
+                ctx.setLineDash([]);
+
+                // ラベルピル
+                const fontSize = Math.max(12, Math.round(video.videoWidth / 42));
+                ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+                const tag = 'AUTO-ROI';
+                const tw = ctx.measureText(tag).width + 12;
+                const th = fontSize + 8;
+                const ty = Math.max(0, b.y - th - 4);
+                ctx.fillStyle = 'rgba(5, 150, 105, 0.9)';
+                ctx.fillRect(b.x, ty, tw, th);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(tag, b.x + 6, ty + fontSize + 1);
+                ctx.restore();
+            }
+
+            // 検出されたQRコードの四隅に鮮やかな緑枠を描画
+            if (autoRoiState.lastPolygons.length > 0) {
+                ctx.save();
+                const lw = Math.max(2.5, Math.round(video.videoWidth / 220));
+                ctx.strokeStyle = '#10b981';
+                ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+                ctx.lineWidth = lw;
+                ctx.lineJoin = 'round';
+
+                for (const poly of autoRoiState.lastPolygons) {
+                    if (!poly || poly.length < 4) continue;
+                    ctx.beginPath();
+                    ctx.moveTo(poly[0].x, poly[0].y);
+                    for (let i = 1; i < poly.length; i++) {
+                        ctx.lineTo(poly[i].x, poly[i].y);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    // 四隅にドットマーカー
+                    ctx.fillStyle = '#34d399';
+                    for (let i = 0; i < poly.length; i++) {
+                        ctx.beginPath();
+                        ctx.arc(poly[i].x, poly[i].y, lw * 1.35, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
+                }
+                ctx.restore();
+            }
         }
 
         /**
          * High-speed non-overlapping optical QR scanner loop:
          * - Prefers OS-native BarcodeDetector (direct video/canvas hardware acceleration, multi-QR in 1 pass)
          * - Optimized jsQR fallback (skips identical video frames, caps decode dimension at 720px)
+         * - Live green QR bounding polygon + Auto-ROI tracking lock
          */
         function startOpticalScanLoop({ video, scanCanvas, scanCtx, myToken, getMaxCodes, onDecoded, isStillActive }) {
             stopOpticalScanLoop();
@@ -3853,30 +4240,42 @@
                         scanInFlight = true;
                         const t0 = performance.now();
                         const useNative = getActiveScannerMode() === 'native' && nativeBarcodeDetector !== null;
+                        const crop = getActiveCropRect(video.videoWidth, video.videoHeight);
 
                         if (useNative) {
                             let targetSource = video;
-                            if (isCalibrated) {
-                                const srcX = Math.floor(video.videoWidth * 0.15);
-                                const srcY = Math.floor(video.videoHeight * 0.15);
-                                const srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
-                                const srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
-                                if (scanCanvas.width !== srcW || scanCanvas.height !== srcH) {
-                                    scanCanvas.width = srcW;
-                                    scanCanvas.height = srcH;
+                            if (crop.cropped) {
+                                if (scanCanvas.width !== crop.w || scanCanvas.height !== crop.h) {
+                                    scanCanvas.width = crop.w;
+                                    scanCanvas.height = crop.h;
                                 }
-                                scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, srcW, srcH);
+                                scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
                                 targetSource = scanCanvas;
                             }
 
                             nativeBarcodeDetector.detect(targetSource).then(barcodes => {
                                 recordScanPerf(performance.now() - t0);
                                 if (isStillActive() && myToken === transmissionToken && Array.isArray(barcodes)) {
+                                    const polygons = [];
                                     for (let i = 0; i < barcodes.length; i++) {
-                                        const val = barcodes[i] && barcodes[i].rawValue;
-                                        if (val) onDecoded(val);
+                                        const bc = barcodes[i];
+                                        if (!bc) continue;
+                                        if (Array.isArray(bc.cornerPoints) && bc.cornerPoints.length >= 4) {
+                                            polygons.push(bc.cornerPoints.map(p => ({ x: p.x + crop.x, y: p.y + crop.y })));
+                                        } else if (bc.boundingBox) {
+                                            const bb = bc.boundingBox;
+                                            polygons.push([
+                                                { x: bb.x + crop.x, y: bb.y + crop.y },
+                                                { x: bb.x + bb.width + crop.x, y: bb.y + crop.y },
+                                                { x: bb.x + bb.width + crop.x, y: bb.y + bb.height + crop.y },
+                                                { x: bb.x + crop.x, y: bb.y + bb.height + crop.y }
+                                            ]);
+                                        }
+                                        if (bc.rawValue) onDecoded(bc.rawValue);
                                         if (!isStillActive()) break;
                                     }
+                                    updateAutoRoiFromPolygons(polygons, video.videoWidth, video.videoHeight, Date.now());
+                                    drawCameraTrackingOverlay(video);
                                 }
                             }).catch(() => {
                                 // Ignore transient frame decode errors
@@ -3885,31 +4284,19 @@
                             });
                         } else {
                             try {
-                                let srcX = 0;
-                                let srcY = 0;
-                                let srcW = video.videoWidth;
-                                let srcH = video.videoHeight;
-
-                                if (isCalibrated) {
-                                    srcX = Math.floor(video.videoWidth * 0.15);
-                                    srcY = Math.floor(video.videoHeight * 0.15);
-                                    srcW = Math.max(1, Math.floor(video.videoWidth * 0.7));
-                                    srcH = Math.max(1, Math.floor(video.videoHeight * 0.7));
-                                }
-
-                                // 1080p/4K カメラ時は最大 720px に縮小して jsQR 解析を高速化
-                                const longest = Math.max(srcW, srcH);
+                                const longest = Math.max(crop.w, crop.h);
                                 const scale = longest > MAX_JSQR_DIM ? (MAX_JSQR_DIM / longest) : 1;
-                                const dstW = Math.max(1, Math.round(srcW * scale));
-                                const dstH = Math.max(1, Math.round(srcH * scale));
+                                const dstW = Math.max(1, Math.round(crop.w * scale));
+                                const dstH = Math.max(1, Math.round(crop.h * scale));
 
                                 if (scanCanvas.width !== dstW || scanCanvas.height !== dstH) {
                                     scanCanvas.width = dstW;
                                     scanCanvas.height = dstH;
                                 }
 
-                                scanCtx.drawImage(video, srcX, srcY, srcW, srcH, 0, 0, dstW, dstH);
+                                scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, dstW, dstH);
 
+                                const polygons = [];
                                 const maxCodes = Math.max(1, getMaxCodes());
                                 for (let attempt = 0; attempt < maxCodes; attempt++) {
                                     if (!isStillActive() || myToken !== transmissionToken) break;
@@ -3920,10 +4307,24 @@
                                     });
                                     if (!code || !code.data) break;
 
+                                    if (code.location) {
+                                        const loc = code.location;
+                                        const inv = 1 / scale;
+                                        polygons.push([
+                                            { x: loc.topLeftCorner.x * inv + crop.x, y: loc.topLeftCorner.y * inv + crop.y },
+                                            { x: loc.topRightCorner.x * inv + crop.x, y: loc.topRightCorner.y * inv + crop.y },
+                                            { x: loc.bottomRightCorner.x * inv + crop.x, y: loc.bottomRightCorner.y * inv + crop.y },
+                                            { x: loc.bottomLeftCorner.x * inv + crop.x, y: loc.bottomLeftCorner.y * inv + crop.y }
+                                        ]);
+                                    }
+
                                     onDecoded(code.data);
                                     if (maxCodes <= 1 || !isStillActive()) break;
                                     maskDetectedQr(scanCtx, code.location);
                                 }
+
+                                updateAutoRoiFromPolygons(polygons, video.videoWidth, video.videoHeight, Date.now());
+                                drawCameraTrackingOverlay(video);
                             } finally {
                                 recordScanPerf(performance.now() - t0);
                                 scanInFlight = false;
@@ -3966,10 +4367,16 @@
             duplexState.arqSender = null;
             duplexState.rateController = null;
             duplexState.txPacked = null;
+            duplexState.txStartedAt = 0;
+            duplexState.lastActiveIndices = [];
+            duplexState.sentSet = new Set();
             duplexState.txHistoryEntryId = null;
             duplexState.rxDoneSessionId = null;
             duplexState.rxDoneAckPacket = null;
             duplexState.lastQrText = null;
+            classicTxActiveIndices = [];
+            classicTxSentSet = new Set();
+            classicTxStartedAt = 0;
 
             if (videoStream) {
                 videoStream.getTracks().forEach(track => track.stop());
@@ -4000,6 +4407,11 @@
             document.getElementById('btn-start').style.display = 'inline-flex';
             document.getElementById('btn-duplex-send').style.display = 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+            const byeBtnStop = document.getElementById('btn-duplex-bye');
+            if (byeBtnStop) {
+                byeBtnStop.style.display = 'none';
+                byeBtnStop.disabled = false;
+            }
             document.getElementById('btn-stop').style.display = 'none';
             document.getElementById('btn-stage-stop').style.display = 'none';
 
@@ -4015,6 +4427,7 @@
                 setHeaderState('idle', 'IDLE');
                 document.getElementById('status-label').innerText = "待機中";
                 resetChunkWindow();
+                setProgressEta('');
                 setProgressInstant(0, false);
                 updateTransportStatus();
                 log("システムを停止しました。");
@@ -4287,6 +4700,9 @@
                 packets: packets,
                 retryQueue: []
             };
+            classicTxActiveIndices = [];
+            classicTxSentSet = new Set();
+            classicTxStartedAt = Date.now();
 
             const cellsPerFrame = gridSize * gridSize;
             let packetIdx = 0;
@@ -4347,6 +4763,8 @@
                             }
                         }
                         if (retryBatch.length > 0) {
+                            classicTxActiveIndices = retryBatch.map(p => p.chunkIdx);
+                            retryBatch.forEach(p => classicTxSentSet.add(p.chunkIdx));
                             renderFrame(retryBatch, retryBatch[0].chunkIdx - 1);
                             log(`[RETRY] 再送実行: session=${sessionId} | chunks=${retryBatch.map(p => p.chunkIdx).join(', ')}`);
                             updateTransportStatus();
@@ -4355,8 +4773,10 @@
                     }
 
                     if (needsHelloBroadcast) {
+                        classicTxActiveIndices = [];
                         renderFrame([{ headerText: helloPacket }], 0);
                         needsHelloBroadcast = false;
+                        updateTransportStatus();
                         return;
                     }
 
@@ -4366,7 +4786,10 @@
                     for (let i = 0; i < batchCount; i++) {
                         batch.push(packets[(packetIdx + i) % packets.length]);
                     }
+                    classicTxActiveIndices = batch.map(p => p.chunkIdx);
+                    batch.forEach(p => classicTxSentSet.add(p.chunkIdx));
                     renderFrame(batch, startIdx);
+                    updateTransportStatus();
 
                     const nextIdx = packetIdx + batchCount;
                     if (nextIdx >= packets.length) {
@@ -4438,7 +4861,7 @@
             const overlay = document.getElementById('roi-overlay');
 
             videoBox.style.display = 'block';
-            overlay.style.display = 'block';
+            overlay.style.display = (roiMode === 'center') ? 'block' : 'none';
             document.getElementById('send-canvas').style.display = 'none';
             document.getElementById('status-label').innerText = "カメラ起動中...";
 
@@ -4521,6 +4944,7 @@
                     document.getElementById('status-label').innerText =
                         `受信完了 (Fountain) — ${restored.meta.name} (${formatBytes(restored.data.length)})`;
                     log(`[DONE] 全件復元・CRC32検証完了: ${restored.meta.name} (${formatBytes(restored.data.length)} / ${res.stats.receivedDroplets} droplets)`);
+                    recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
 
                     renderRestoredResult({
                         dataBytes: restored.data,
@@ -4677,7 +5101,11 @@
             const now = Date.now();
             const iSeePeer = Boolean(duplexState.peerId) && duplexState.lastPeerSeenAt > 0 && (now - duplexState.lastPeerSeenAt) < 3500;
             const peerSeesMe = iSeePeer && duplexState.peerSeesMeAt > 0 && (now - duplexState.peerSeesMeAt) < 3500;
-            if (peerSeesMe) return 'mutual';
+            // 受信進行中・完了ACK表示中に相手からデータ(FT1)が届いている間は相互リンク維持扱いとする
+            const activeRxLink = (duplexState.phase === 'rx' || duplexState.phase === 'rx_done')
+                && duplexState.lastPeerSeenAt > 0
+                && (now - duplexState.lastPeerSeenAt) < 4000;
+            if (peerSeesMe || activeRxLink) return 'mutual';
             if (iSeePeer) return 'oneway';
             return 'none';
         }
@@ -4715,12 +5143,20 @@
             const idEl = document.getElementById('peer-link-id');
             if (!bar || !duplexState.active) return;
 
+            if (duplexState.phase === 'closing' || duplexState.phase === 'bye_ack') {
+                bar.setAttribute('data-link-state', 'oneway');
+                textEl.innerText = 'CLOSING (同期切断中)';
+                idEl.innerText = duplexState.peerId || `me:${localPeerId}`;
+                updateDuplexSendButtonState();
+                return;
+            }
+
             const state = getDuplexLinkState();
             bar.setAttribute('data-link-state', state);
 
             if (state === 'mutual') {
-                textEl.innerText = 'MUTUAL LOCKED';
-                idEl.innerText = duplexState.peerId || 'ok';
+                textEl.innerText = duplexState.phase === 'rx' ? 'MUTUAL (受信中)' : 'MUTUAL LOCKED';
+                idEl.innerText = duplexState.peerId || 'active';
             } else if (state === 'oneway') {
                 textEl.innerText = 'ONE-WAY (相手確認待ち)';
                 idEl.innerText = duplexState.peerId || '-';
@@ -4779,6 +5215,9 @@
             duplexState.arqSender = null;
             duplexState.rateController = null;
             duplexState.txPacked = null;
+            duplexState.txStartedAt = 0;
+            duplexState.lastActiveIndices = [];
+            duplexState.sentSet = new Set();
             duplexState.txHistoryEntryId = null;
             duplexState.rxDoneSessionId = null;
             duplexState.rxDoneAckPacket = null;
@@ -4787,6 +5226,11 @@
 
             document.getElementById('btn-duplex-send').style.display = (duplexRole === 'sender') ? 'inline-flex' : 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+            const byeBtnReady = document.getElementById('btn-duplex-bye');
+            if (byeBtnReady) {
+                byeBtnReady.style.display = 'inline-flex';
+                byeBtnReady.disabled = false;
+            }
             setDuplexPayloadDisabled(duplexState.autoSendArmed);
 
             const linkState = getDuplexLinkState();
@@ -4829,7 +5273,7 @@
             document.getElementById('cam-col').classList.add('is-visible');
             document.getElementById('peer-link-bar').style.display = 'flex';
             document.getElementById('video-box').style.display = 'block';
-            document.getElementById('roi-overlay').style.display = 'block';
+            document.getElementById('roi-overlay').style.display = (roiMode === 'center') ? 'block' : 'none';
 
             enterDuplexReady('双方向リンク — カメラ起動中...');
             updatePeerLinkUi();
@@ -4967,11 +5411,15 @@
             duplexState.rateController = rateController;
             duplexState.autoFpsEnabled = autoFpsEnabled;
             duplexState.txPacked = packed;
+            duplexState.txStartedAt = txStartedAt;
             duplexState.txGridSize = gridSize;
             duplexState.txFps = fps;
+            duplexState.lastActiveIndices = [];
+            duplexState.sentSet = new Set();
             duplexState.lastQrText = null;
             fountainDecoder.reset();
             resetPerfTelemetry();
+            setProgressEta('');
             setProgressInstant(0, false);
 
             duplexState.txHistoryEntryId = appendDuplexHistory({
@@ -5024,17 +5472,26 @@
                     }
 
                     const batchTexts = [];
+                    const activeIndices = [];
                     let lastDroplet = null;
                     for (let i = 0; i < cellsPerFrame; i++) {
                         const d = duplexState.arqSender.nextDroplet();
                         if (!d) break;
                         batchTexts.push(d.packet);
                         lastDroplet = d;
+                        if (Array.isArray(d.indices)) {
+                            for (const idx of d.indices) {
+                                const oneBased = idx + 1;
+                                activeIndices.push(oneBased);
+                                duplexState.sentSet.add(oneBased);
+                            }
+                        }
                         if (duplexState.rateController) {
                             duplexState.rateController.onFrameSent();
                         }
                     }
                     if (batchTexts.length === 0) return;
+                    duplexState.lastActiveIndices = activeIndices;
 
                     renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
 
@@ -5082,9 +5539,131 @@
             enterDuplexReady('双方向リンク待機中 — 送信キャンセル済');
         }
 
+        function requestGracefulDisconnect() {
+            if (!duplexState.active) {
+                stopTransmission();
+                return;
+            }
+            if (duplexState.phase === 'closing' || duplexState.phase === 'bye_ack') return;
+
+            if (duplexState.autoSendTimer !== null) {
+                clearTimeout(duplexState.autoSendTimer);
+                duplexState.autoSendTimer = null;
+            }
+            if (duplexState.txTimer !== null) {
+                clearTimeout(duplexState.txTimer);
+                duplexState.txTimer = null;
+            }
+            if (duplexState.finTimer !== null) {
+                clearTimeout(duplexState.finTimer);
+                duplexState.finTimer = null;
+            }
+            if (duplexState.rxDoneTimer !== null) {
+                clearTimeout(duplexState.rxDoneTimer);
+                duplexState.rxDoneTimer = null;
+            }
+            if (duplexState.byeTimer !== null) {
+                clearTimeout(duplexState.byeTimer);
+                duplexState.byeTimer = null;
+            }
+
+            duplexState.phase = 'closing';
+            duplexState.autoSendArmed = false;
+            duplexState.arqSender = null;
+            duplexState.lastQrText = null;
+
+            const sendBtn = document.getElementById('btn-duplex-send');
+            if (sendBtn) sendBtn.disabled = true;
+            document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+            const byeBtn = document.getElementById('btn-duplex-bye');
+            if (byeBtn) byeBtn.disabled = true;
+
+            const byePkt = FountainTransport.buildByePacket(localPeerId);
+            renderDuplexControlQr(byePkt, 'BYE: 相手と同期切断中...', 'oneway');
+            setHeaderState('active', 'CLOSING');
+            document.getElementById('status-label').innerText = '同期切断中 — 相手端末の BYE-ACK 応答を待っています...';
+            log(`[DUPLEX] 同期切断要求 (FT1BYE) を送信しました — 相手の応答待ち (最大5秒)`);
+            updatePeerLinkUi();
+
+            duplexState.byeTimer = setTimeout(() => {
+                if (duplexState.active && duplexState.phase === 'closing') {
+                    log('[DUPLEX] 相手からの同期切断応答がタイムアウトしたため終了しました');
+                    stopTransmission();
+                }
+            }, 5000);
+        }
+
         async function handleDuplexScannedPacket(rawText) {
             const cleanText = String(rawText || '').replace(/\r?\n/g, '').trim();
             if (!cleanText || !duplexState.active) return;
+
+            // 0a. FT1BYEACK (相手が同期切断要求に合意した応答)
+            const byeAck = FountainTransport.parseByeAckPacket(cleanText);
+            if (byeAck) {
+                if (byeAck.peerId === localPeerId) return;
+                if (duplexState.phase === 'closing' && (byeAck.targetPeerId === localPeerId || byeAck.targetPeerId === '-')) {
+                    log(`[DUPLEX] 同期切断完了 (peer=${byeAck.peerId} と合意してリンクを終了しました)`);
+                    stopTransmission();
+                }
+                return;
+            }
+
+            // 0b. FT1BYE (相手からの同期切断要求 -> BYE-ACK を返してから自動終了)
+            const bye = FountainTransport.parseByePacket(cleanText);
+            if (bye) {
+                if (bye.peerId === localPeerId) return;
+                if (duplexState.phase === 'bye_ack') return;
+
+                if (duplexState.autoSendTimer !== null) {
+                    clearTimeout(duplexState.autoSendTimer);
+                    duplexState.autoSendTimer = null;
+                }
+                if (duplexState.txTimer !== null) {
+                    clearTimeout(duplexState.txTimer);
+                    duplexState.txTimer = null;
+                }
+                if (duplexState.finTimer !== null) {
+                    clearTimeout(duplexState.finTimer);
+                    duplexState.finTimer = null;
+                }
+                if (duplexState.rxDoneTimer !== null) {
+                    clearTimeout(duplexState.rxDoneTimer);
+                    duplexState.rxDoneTimer = null;
+                }
+                if (duplexState.byeTimer !== null) {
+                    clearTimeout(duplexState.byeTimer);
+                    duplexState.byeTimer = null;
+                }
+
+                duplexState.peerId = bye.peerId;
+                duplexState.phase = 'bye_ack';
+                duplexState.autoSendArmed = false;
+                duplexState.arqSender = null;
+                duplexState.lastQrText = null;
+
+                const sendBtn = document.getElementById('btn-duplex-send');
+                if (sendBtn) sendBtn.disabled = true;
+                document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
+                const byeBtn = document.getElementById('btn-duplex-bye');
+                if (byeBtn) byeBtn.disabled = true;
+
+                const byeAckPkt = FountainTransport.buildByeAckPacket(localPeerId, bye.peerId);
+                renderDuplexControlQr(byeAckPkt, `BYE-ACK: 相手(${bye.peerId})と同期切断中...`, 'done');
+                setHeaderState('active', 'CLOSING');
+                document.getElementById('status-label').innerText = `相手(${bye.peerId})から同期切断要求を受信 — 応答後に自動終了します`;
+                log(`[DUPLEX] 相手(${bye.peerId})から同期切断要求 (FT1BYE) を受信 -> BYE-ACK応答中...`);
+                updatePeerLinkUi();
+
+                duplexState.byeTimer = setTimeout(() => {
+                    if (duplexState.active && duplexState.phase === 'bye_ack') {
+                        log(`[DUPLEX] 相手(${bye.peerId})との同期切断を完了しました`);
+                        stopTransmission();
+                    }
+                }, 1400);
+                return;
+            }
+
+            if (duplexState.phase === 'closing' || duplexState.phase === 'bye_ack') return;
 
             // 1. FT1PING (対向機のリンク確認・相互認識ビーコン)
             const ping = FountainTransport.parsePingPacket(cleanText);
@@ -5181,6 +5760,9 @@
                     );
 
                     setHeaderState('done', 'DELIVERED');
+                    const txElapsedMs = duplexState.txStartedAt ? (Date.now() - duplexState.txStartedAt) : 0;
+                    const txBytes = duplexState.txPacked ? duplexState.txPacked.wireSize : (stats.K * duplexState.arqSender.encoder.blockSize);
+                    recordCompletedTransferTiming(txBytes, txElapsedMs);
                     document.getElementById('status-label').innerText =
                         `配送確認完了 — CRC32一致 (${stats.sentCount} frames / 選択再送 ${stats.selectiveRetryCount}回)`;
                     log(`[DUPLEX DONE] 相手端末での完全受信・CRC32検証を確認しました (session=${stats.sessionId}, sent=${stats.sentCount}, retry=${stats.selectiveRetryCount})`);
@@ -5206,7 +5788,9 @@
                     return;
                 }
 
-                duplexState.lastPeerSeenAt = Date.now();
+                const nowTs = Date.now();
+                duplexState.lastPeerSeenAt = nowTs;
+                duplexState.peerSeesMeAt = nowTs;
                 updatePeerLinkUi();
 
                 // すでに受信完了済みのセッションがまだ流れている場合、DONE ACK を再表示して相手を確実に停止させる
@@ -5292,6 +5876,7 @@
                         });
 
                         setHeaderState('done', 'RX DONE');
+                        recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                         document.getElementById('status-label').innerText =
                             `受信完了 (ARQ) — ${restored.meta.name} / 相手へDONE ACK送信中`;
                         log(`[DUPLEX RX DONE] 復元完了＆DONE ACK表示: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
@@ -5446,6 +6031,7 @@
                 applyTheme('light');
             }
             handleEngineChange();
+            setRoiMode('auto');
             initScannerCapabilities();
             initPwaOffline();
             drawPerfChart();

@@ -16,6 +16,8 @@
     const PING_PREFIX = 'FT1PING';
     const ACK_PREFIX = 'FT1ACK';
     const FIN_PREFIX = 'FT1FIN';
+    const BYE_PREFIX = 'FT1BYE';
+    const BYEACK_PREFIX = 'FT1BYEACK';
 
     // Precompute standard IEEE 802.3 CRC32 table
     const CRC32_TABLE = new Uint32Array(256);
@@ -927,6 +929,50 @@
     }
 
     /**
+     * Graceful Duplex link teardown packets:
+     * - FT1BYE|<peerId>|<crc32>
+     * - FT1BYEACK|<peerId>|<targetPeerId>|<crc32>
+     */
+    function buildByePacket(peerId) {
+        const safePeer = sanitizeToken(peerId, createSessionId());
+        const body = `${BYE_PREFIX}|${safePeer}`;
+        return `${body}|${crc32StringHex(body)}`;
+    }
+
+    function parseByePacket(rawText) {
+        if (typeof rawText !== 'string') return null;
+        const clean = rawText.trim();
+        if (!clean.startsWith(`${BYE_PREFIX}|`)) return null;
+        const parts = clean.split('|');
+        if (parts.length !== 3 || parts[0] !== BYE_PREFIX) return null;
+        const [prefix, peerId, checksum] = parts;
+        if (!peerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+        const body = `${prefix}|${peerId}`;
+        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+        return { type: 'BYE', peerId: peerId };
+    }
+
+    function buildByeAckPacket(peerId, targetPeerId) {
+        const safePeer = sanitizeToken(peerId, createSessionId());
+        const safeTarget = sanitizeToken(targetPeerId, '-');
+        const body = `${BYEACK_PREFIX}|${safePeer}|${safeTarget}`;
+        return `${body}|${crc32StringHex(body)}`;
+    }
+
+    function parseByeAckPacket(rawText) {
+        if (typeof rawText !== 'string') return null;
+        const clean = rawText.trim();
+        if (!clean.startsWith(`${BYEACK_PREFIX}|`)) return null;
+        const parts = clean.split('|');
+        if (parts.length !== 4 || parts[0] !== BYEACK_PREFIX) return null;
+        const [prefix, peerId, targetPeerId, checksum] = parts;
+        if (!peerId || !targetPeerId || !/^[0-9a-fA-F]{8}$/.test(checksum)) return null;
+        const body = `${prefix}|${peerId}|${targetPeerId}`;
+        if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+        return { type: 'BYEACK', peerId: peerId, targetPeerId: targetPeerId };
+    }
+
+    /**
      * DuplexArqSender:
      * Combines Systematic Fountain streaming with Selective Repeat ARQ driven by FT1ACK feedback.
      * - Prioritizes exact missing blocks reported by the peer (round-robin to tolerate ACK lag).
@@ -1190,6 +1236,8 @@
         PING_PREFIX: PING_PREFIX,
         ACK_PREFIX: ACK_PREFIX,
         FIN_PREFIX: FIN_PREFIX,
+        BYE_PREFIX: BYE_PREFIX,
+        BYEACK_PREFIX: BYEACK_PREFIX,
         crc32Bytes: crc32Bytes,
         crc32Hex: crc32Hex,
         utf8Encode: utf8Encode,
@@ -1206,6 +1254,10 @@
         parseAckPacket: parseAckPacket,
         buildFinPacket: buildFinPacket,
         parseFinPacket: parseFinPacket,
+        buildByePacket: buildByePacket,
+        parseByePacket: parseByePacket,
+        buildByeAckPacket: buildByeAckPacket,
+        parseByeAckPacket: parseByeAckPacket,
         FountainEncoder: FountainEncoder,
         FountainDecoder: FountainDecoder,
         DuplexArqSender: DuplexArqSender,

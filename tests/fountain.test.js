@@ -213,6 +213,16 @@ test('Duplex control packets (FT1PING / FT1ACK / FT1FIN) round-trip cleanly and 
   const fin = Fountain.buildFinPacket('sid99');
   assert.deepEqual(Fountain.parseFinPacket(fin), { type: 'FIN', sessionId: 'sid99' });
   assert.equal(Fountain.parseFinPacket(fin.replace('sid99', 'other')), null);
+
+  const bye = Fountain.buildByePacket('peer01');
+  assert.ok(bye.length <= 32);
+  assert.deepEqual(Fountain.parseByePacket(bye), { type: 'BYE', peerId: 'peer01' });
+  assert.equal(Fountain.parseByePacket(bye.replace('peer01', 'peer99')), null);
+
+  const byeAck = Fountain.buildByeAckPacket('peer02', 'peer01');
+  assert.ok(byeAck.length <= 40);
+  assert.deepEqual(Fountain.parseByeAckPacket(byeAck), { type: 'BYEACK', peerId: 'peer02', targetPeerId: 'peer01' });
+  assert.equal(Fountain.parseByeAckPacket(byeAck.slice(0, -1) + (byeAck.endsWith('0') ? '1' : '0')), null);
 });
 
 test('DuplexArqSender performs selective repeat under packet loss & stale ACKs and confirms CRC32 delivery', async () => {
