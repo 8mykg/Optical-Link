@@ -980,9 +980,10 @@
      * - Stops automatically with CRC32-verified delivery confirmation on FT1ACK(D).
      */
     class DuplexArqSender {
-        constructor(encoder, expectedDataCrc32 = null) {
+        constructor(encoder, expectedDataCrc32 = null, options = {}) {
             this.encoder = encoder;
             this.expectedDataCrc32 = expectedDataCrc32 ? String(expectedDataCrc32).toLowerCase() : null;
+            this.retryCooldownFrames = Math.max(1, Math.floor(Number(options.retryCooldownFrames) || 4));
             this.peerSolvedCount = 0;
             this.peerMissing = [];
             this.retryCursor = 0;
@@ -994,6 +995,7 @@
             this.deliveredAt = null;
             this.deliveredCrc32 = null;
             this._injectCodedNext = false;
+            this._lastRetrySentAt = new Map(); // blockIndex -> sentCount when last selectively retransmitted
         }
 
         handleAck(rawOrParsed) {
@@ -1041,10 +1043,14 @@
             const enc = this.encoder;
             const pastSystematic = enc.seq >= enc.K;
 
-            // Eligible confirmed-missing blocks (already transmitted at least once)
+            // Eligible confirmed-missing blocks (already transmitted at least once, respecting RTT cooldown during systematic pass)
             const eligibleMissing = pastSystematic
                 ? this.peerMissing
-                : this.peerMissing.filter(idx => idx < enc.seq);
+                : this.peerMissing.filter(idx => {
+                    if (idx >= enc.seq) return false;
+                    const lastSent = this._lastRetrySentAt.get(idx);
+                    return lastSent === undefined || (this.sentCount - lastSent) >= this.retryCooldownFrames;
+                });
 
             if (eligibleMissing.length > 0 && !this._injectCodedNext) {
                 const pickPos = this.retryCursor % eligibleMissing.length;
@@ -1058,6 +1064,7 @@
 
                 const droplet = enc.encodeDroplet(targetIdx);
                 droplet.isSelectiveRetry = true;
+                this._lastRetrySentAt.set(targetIdx, this.sentCount);
                 this.sentCount += 1;
                 this.selectiveRetryCount += 1;
                 return droplet;
@@ -1102,6 +1109,7 @@
             this.currentFps = Math.max(this.minFps, Math.min(this.maxFps, init));
             this.ssthresh = Math.max(this.minFps + 1, Math.min(this.maxFps, Math.floor(Number(options.ssthresh) || 10)));
             this.stallTimeoutMs = Math.max(500, Math.floor(Number(options.stallTimeoutMs) || 1800));
+            this.duplicateAckGraceMs = Math.max(300, Math.floor(Number(options.duplicateAckGraceMs) || 1100));
             this.minWindowFrames = Math.max(2, Math.floor(Number(options.minWindowFrames) || 3));
 
             this.phase = 'slow_start';
@@ -1110,6 +1118,7 @@
             this.framesSinceEval = 0;
             this.lastSolvedCount = 0;
             this.lastAckAt = null;
+            this.lastProgressAt = null;
             this.lastStallBackoffAt = 0;
             this.adjustments = 0;
         }
@@ -1119,12 +1128,34 @@
             if (this.lastAckAt === null) {
                 this.lastAckAt = now;
             }
+            if (this.lastProgressAt === null) {
+                this.lastProgressAt = now;
+            }
         }
 
         onAck(peerSolvedCount, now = Date.now()) {
-            this.lastAckAt = now;
             const solved = Math.max(this.lastSolvedCount, Math.floor(Number(peerSolvedCount) || 0));
             const deltaSolved = solved - this.lastSolvedCount;
+            if (this.lastProgressAt === null) {
+                this.lastProgressAt = now;
+            }
+
+            // Ignore repeated camera scans of an unchanged FT1ACK QR during normal optical RTT
+            if (deltaSolved === 0 && (now - this.lastProgressAt) < this.duplicateAckGraceMs) {
+                return {
+                    changed: false,
+                    prevFps: this.currentFps,
+                    currentFps: this.currentFps,
+                    captureRatio: this.captureRatio,
+                    phase: this.phase,
+                    duplicateAck: true
+                };
+            }
+
+            this.lastAckAt = now;
+            if (deltaSolved > 0) {
+                this.lastProgressAt = now;
+            }
 
             if (this.framesSinceEval < this.minWindowFrames && deltaSolved < this.minWindowFrames) {
                 return {

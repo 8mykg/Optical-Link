@@ -347,3 +347,69 @@ test('OpticalRateController ramps up in slow start, backs off on drop, and handl
   assert.equal(res.phase, 'stall_backoff');
   assert.ok(rc.getIntervalMs() >= 200 && rc.getIntervalMs() <= 300);
 });
+
+test('OpticalRateController ignores repeated scans of unchanged ACK QR during optical RTT', () => {
+  const rc = new Fountain.OpticalRateController({
+    initialFps: 8,
+    minFps: 2,
+    maxFps: 18,
+    ssthresh: 12,
+    minWindowFrames: 3,
+    duplicateAckGraceMs: 1100
+  });
+
+  // Advance normally to 10 FPS
+  let t = 1000;
+  for (let i = 0; i < 3; i++) rc.onFrameSent(t);
+  let res = rc.onAck(3, t + 300);
+  assert.equal(res.currentFps, 10);
+
+  // Send 4 new frames while camera repeatedly reads the SAME unchanged ACK (solved=3) within RTT (< 1100ms)
+  for (let i = 0; i < 4; i++) rc.onFrameSent(t + 400 + i * 80);
+  for (let scan = 0; scan < 6; scan++) {
+    res = rc.onAck(3, t + 450 + scan * 70);
+    assert.equal(res.changed, false);
+    assert.equal(res.duplicateAck, true);
+    assert.equal(res.currentFps, 10, 'Duplicate ACK scans during RTT must not cause false backoff');
+  }
+
+  // Once fresh ACK arrives (solved=7, delta=4 for 4 frames = 100%), FPS ramps up to 12
+  res = rc.onAck(7, t + 950);
+  assert.equal(res.changed, true);
+  assert.equal(res.currentFps, 12);
+});
+
+test('DuplexArqSender respects RTT retry cooldown so stale ACKs do not halt systematic streaming', async () => {
+  const binary = new Uint8Array(crypto.randomBytes(2400));
+  const packed = await Fountain.packEnvelope(binary, { name: 'pipe.bin', mime: 'application/octet-stream' });
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 120, sessionId: 'pipe1' });
+  const arqSender = new Fountain.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 4 });
+
+  // Stream first 6 systematic blocks (0..5)
+  for (let i = 0; i < 6; i++) {
+    const d = arqSender.nextDroplet();
+    assert.equal(d.isSelectiveRetry, false);
+  }
+
+  // Peer reports block #2 missing, and keeps displaying that stale ACK for several ticks
+  const staleAck = Fountain.buildAckPacket('pipe1', 'P', 5, encoder.K, { missing: [2] });
+  arqSender.handleAck(staleAck);
+
+  // First tick retransmits block #2
+  const retry1 = arqSender.nextDroplet();
+  assert.equal(retry1.isSelectiveRetry, true);
+  assert.equal(retry1.seq, 2);
+
+  // Next 3 ticks while stale ACK persists must continue streaming fresh systematic blocks (6, 7, 8), NOT spam block #2
+  for (let expectedSeq = 6; expectedSeq <= 8; expectedSeq++) {
+    arqSender.handleAck(staleAck);
+    const d = arqSender.nextDroplet();
+    assert.equal(d.isSelectiveRetry, false);
+    assert.equal(d.seq, expectedSeq);
+  }
+
+  // After cooldown (4 frames elapsed), if still missing, block #2 becomes eligible again
+  const retry2 = arqSender.nextDroplet();
+  assert.equal(retry2.isSelectiveRetry, true);
+  assert.equal(retry2.seq, 2);
+});
