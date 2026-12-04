@@ -1091,6 +1091,59 @@
             margin-right: 8px;
         }
 
+        .peer-safety-code {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid rgba(5, 150, 105, 0.35);
+            background: rgba(5, 150, 105, 0.1);
+            color: var(--status-ok);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+        }
+
+        .passphrase-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            margin-top: 6px;
+        }
+
+        .passphrase-row input {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .unlock-box {
+            margin-top: 10px;
+            padding: 12px;
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-sm);
+            background: var(--surface);
+            display: none;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .unlock-box-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .unlock-error {
+            font-size: 11px;
+            color: var(--status-danger);
+            display: none;
+        }
+
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
@@ -1520,7 +1573,7 @@
                             <path d="M14 14h3v3h-3z"></path>
                             <path d="M19 19h2v2h-2z"></path>
                         </svg>
-                        <p>右側の「操作・設定」パネルから送信・受信・双方向リンクを開始すると、ここに光学フレームが固定表示されます。</p>
+                        <p>「操作・設定」パネルから送信・受信・双方向リンクを開始すると、ここに光学フレームが表示されます。</p>
                     </div>
 
                     <div id="qrcode-temp-container" style="display:none;"></div>
@@ -1536,7 +1589,10 @@
                                 <span class="peer-dot"></span>
                                 <span id="peer-link-text">SEARCHING</span>
                             </span>
-                            <span id="peer-link-id">-</span>
+                            <span style="display:inline-flex; align-items:center; gap:6px;">
+                                <span class="peer-safety-code" id="peer-safety-code" style="display:none;"></span>
+                                <span id="peer-link-id">-</span>
+                            </span>
                         </div>
                         <div class="video-container" id="video-box">
                             <video id="receive-video" autoplay playsinline></video>
@@ -1622,6 +1678,21 @@
                         </div>
                     </div>
                     <div class="result-meta-bar" id="result-meta-bar"></div>
+                    <div class="unlock-box" id="result-unlock-box">
+                        <div class="unlock-box-title">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                            </svg>
+                            <span>暗号化データを受信しました (AES-256-GCM)</span>
+                        </div>
+                        <div class="hint-text" id="unlock-hint-text" style="margin-top:0;">送信側で設定したパスフレーズを入力すると即座に復号・プレビューできます（再転送不要）。</div>
+                        <div class="passphrase-row">
+                            <input type="password" id="unlock-passphrase-input" placeholder="復号パスフレーズを入力..." autocomplete="off" onkeydown="if(event.key==='Enter') unlockPendingEncryptedEnvelope()">
+                            <button type="button" class="btn btn-primary" style="width:auto; height:36px; padding:0 14px;" onclick="unlockPendingEncryptedEnvelope()">復号</button>
+                        </div>
+                        <div class="unlock-error" id="unlock-error-text"></div>
+                    </div>
                     <div class="result-preview" id="result-preview"></div>
                     <div id="result-text" style="display:none;"></div>
                 </div>
@@ -1673,6 +1744,11 @@
                             <div class="hint-text" id="duplex-role-hint" style="margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
                                 送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。
                             </div>
+                            <label class="checkbox-row" style="margin-top:8px;">
+                                <input type="checkbox" id="duplex-e2ee-checkbox" checked>
+                                <span>E2EE 光鍵交換を有効にする (ECDH P-256 + AES-256-GCM)</span>
+                            </label>
+                            <div class="hint-text" id="duplex-e2ee-hint">相互認識ビーコン上で一時公開鍵を自動交換し、ファイル名・中身とも完全暗号化します（セッション終了時に鍵破棄）。</div>
                         </div>
 
                         <div id="section-sender-options">
@@ -1755,6 +1831,20 @@
                                     <input type="checkbox" id="compress-checkbox" checked onchange="refreshFileEstimate()">
                                     <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
                                 </label>
+
+                                <div id="oneway-e2ee-group" style="margin-top:8px;">
+                                    <label class="checkbox-row">
+                                        <input type="checkbox" id="oneway-e2ee-checkbox" onchange="handleOneWayE2eeToggle()">
+                                        <span>パスフレーズ暗号化 (PBKDF2 + AES-256-GCM)</span>
+                                    </label>
+                                    <div id="oneway-passphrase-group" style="display:none; margin-top:6px;">
+                                        <div class="passphrase-row">
+                                            <input type="password" id="send-passphrase-input" placeholder="暗号化パスフレーズを入力..." autocomplete="off">
+                                            <button type="button" class="icon-btn" style="height:36px;" onclick="togglePassphraseVisibility('send-passphrase-input', this)">表示</button>
+                                        </div>
+                                        <div class="hint-text">ファイル名・MIME・中身すべてを暗号化します。受信側で同じパスフレーズを入力して復号してください。</div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="field" id="classic-protocol-group" style="display:none;">
@@ -1808,6 +1898,14 @@
                                     <option value="fountain">Fountain (FT1) のみ</option>
                                     <option value="qr">Classic QR のみ</option>
                                 </select>
+                            </div>
+
+                            <div class="field" id="recv-passphrase-group">
+                                <label for="recv-passphrase-input">復号パスフレーズ (暗号化受信時・任意)</label>
+                                <div class="passphrase-row" style="margin-top:0;">
+                                    <input type="password" id="recv-passphrase-input" placeholder="空欄でも受信後に復号入力できます" autocomplete="off">
+                                    <button type="button" class="icon-btn" style="height:36px;" onclick="togglePassphraseVisibility('recv-passphrase-input', this)">表示</button>
+                                </div>
                             </div>
 
                             <div class="field">
@@ -1973,6 +2071,7 @@
         let preparedFilePayload = null;       // Cached optimized file payload ({ bytes, name, mime, originalSize, optimized, note })
         let preparedFileKey = null;
         let lastFountainIntegrity = 'none';
+        let pendingEncryptedEnvelope = null;  // { envelope: Uint8Array, elapsedMs: number, totalBytes: number }
         let swOfflineReady = false;
 
         // Historical average transfer speed (bytes/sec) for ETA prediction across sessions
@@ -2015,7 +2114,14 @@
             rxDoneAckPacket: null,
             linkCheckTimer: null,
             completedRxSessions: new Map(), // sessionId -> { ackPacket }
-            lastQrText: null
+            lastQrText: null,
+            // Ephemeral ECDH P-256 + AES-256-GCM E2EE state (wiped on disconnect for forward secrecy)
+            e2eeEnabled: true,
+            localKeyPair: null,
+            peerPublicKeyB64u: null,
+            sessionAesKey: null,
+            safetyCode: null,
+            derivingKeyFor: null
         };
         let duplexHistoryObjectUrls = [];
         let duplexHistorySeq = 0;
@@ -2549,6 +2655,11 @@
             document.getElementById('btn-stop-label').innerText = isDuplex ? '強制切断' : '通信停止';
             document.getElementById('btn-demo-label').innerText = isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ';
 
+            const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
+            const recvPassGroup = document.getElementById('recv-passphrase-group');
+            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = isDuplex ? 'none' : 'block';
+            if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
+
             if (isRecv || isDuplex) loadCameras(true);
         }
 
@@ -2913,7 +3024,7 @@
             const lockedIds = [
                 'btn-mode-send', 'btn-mode-receive', 'btn-mode-duplex',
                 'btn-duplex-role-sender', 'btn-duplex-role-receiver',
-                'camera-select', 'btn-demo-start'
+                'duplex-e2ee-checkbox', 'camera-select', 'btn-demo-start'
             ];
             lockedIds.forEach(id => {
                 const el = document.getElementById(id);
@@ -2977,14 +3088,145 @@
             document.getElementById('demo-panel').style.display = 'none';
         }
 
+        function initE2eeCapabilities() {
+            const supported = FountainTransport.isCryptoSupported();
+            const duplexCb = document.getElementById('duplex-e2ee-checkbox');
+            const duplexHint = document.getElementById('duplex-e2ee-hint');
+            const oneWayCb = document.getElementById('oneway-e2ee-checkbox');
+
+            if (!supported) {
+                if (duplexCb) {
+                    duplexCb.checked = false;
+                    duplexCb.disabled = true;
+                }
+                if (duplexHint) {
+                    duplexHint.innerText = 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます（現在は平文モード）。';
+                }
+                if (oneWayCb) {
+                    oneWayCb.checked = false;
+                    oneWayCb.disabled = true;
+                }
+            }
+            handleOneWayE2eeToggle();
+        }
+
+        function handleOneWayE2eeToggle() {
+            const cb = document.getElementById('oneway-e2ee-checkbox');
+            const group = document.getElementById('oneway-passphrase-group');
+            if (group) {
+                group.style.display = (cb && cb.checked) ? 'block' : 'none';
+            }
+        }
+
+        function togglePassphraseVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const isHidden = input.type === 'password';
+            input.type = isHidden ? 'text' : 'password';
+            if (btn) btn.innerText = isHidden ? '隠す' : '表示';
+        }
+
+        function showEncryptedUnlockPrompt({ envelope, elapsedMs, totalBytes, errorMessage }) {
+            resetResultPanel();
+            pendingEncryptedEnvelope = { envelope, elapsedMs, totalBytes };
+
+            const resultBox = document.getElementById('result-display');
+            const metaBar = document.getElementById('result-meta-bar');
+            const unlockBox = document.getElementById('result-unlock-box');
+            const unlockInput = document.getElementById('unlock-passphrase-input');
+            const unlockErr = document.getElementById('unlock-error-text');
+
+            const chips = [
+                { text: 'E2EE · AES-256-GCM', verified: true },
+                { text: formatBytes(totalBytes || envelope.length), verified: false },
+                { text: 'パスフレーズ待ち', verified: false }
+            ];
+            chips.forEach(c => {
+                const span = document.createElement('span');
+                span.className = 'meta-chip' + (c.verified ? ' is-verified' : '');
+                span.innerText = c.text;
+                metaBar.appendChild(span);
+            });
+
+            if (unlockBox) unlockBox.style.display = 'flex';
+            if (unlockInput) {
+                const prefilled = document.getElementById('recv-passphrase-input');
+                unlockInput.value = prefilled ? prefilled.value : '';
+            }
+            if (unlockErr) {
+                if (errorMessage) {
+                    unlockErr.innerText = errorMessage;
+                    unlockErr.style.display = 'block';
+                } else {
+                    unlockErr.innerText = '';
+                    unlockErr.style.display = 'none';
+                }
+            }
+            resultBox.style.display = 'block';
+        }
+
+        async function unlockPendingEncryptedEnvelope() {
+            if (!pendingEncryptedEnvelope) return;
+            const input = document.getElementById('unlock-passphrase-input');
+            const errEl = document.getElementById('unlock-error-text');
+            const passphrase = input ? input.value : '';
+            if (!passphrase) {
+                if (errEl) {
+                    errEl.innerText = 'パスフレーズを入力してください。';
+                    errEl.style.display = 'block';
+                }
+                return;
+            }
+
+            try {
+                const saved = pendingEncryptedEnvelope;
+                const restored = await FountainTransport.unpackEnvelope(saved.envelope, { passphrase: passphrase });
+                pendingEncryptedEnvelope = null;
+                lastFountainIntegrity = 'E2EE + CRC32 OK';
+                playOpticalTone('done');
+                document.getElementById('status-label').innerText =
+                    `復号・復元完了 (E2EE) — ${restored.meta.name} (${formatBytes(restored.data.length)})`;
+                log(`[E2EE] パスフレーズ復号成功: ${restored.meta.name} (${formatBytes(restored.data.length)} / AES-256-GCM)`);
+                const savedRatio = restored.meta.compressed && restored.meta.size > 0
+                    ? Math.max(0, 1 - ((saved.totalBytes || saved.envelope.length) / restored.meta.size))
+                    : 0;
+                renderRestoredResult({
+                    dataBytes: restored.data,
+                    name: restored.meta.name,
+                    mime: restored.meta.mime,
+                    compressed: restored.meta.compressed,
+                    savedRatio: savedRatio,
+                    verified: restored.verified,
+                    encrypted: true,
+                    encryptionMode: restored.encryptionMode,
+                    safetyCode: restored.safetyCode,
+                    elapsedMs: saved.elapsedMs
+                });
+                updateTransportStatus();
+            } catch (err) {
+                if (errEl) {
+                    errEl.innerText = err.message || '復号に失敗しました。パスフレーズを確認してください。';
+                    errEl.style.display = 'block';
+                }
+            }
+        }
+
         function resetResultPanel() {
             if (activeResultObjectUrl) {
                 URL.revokeObjectURL(activeResultObjectUrl);
                 activeResultObjectUrl = null;
             }
+            pendingEncryptedEnvelope = null;
             document.getElementById('result-display').style.display = 'none';
             document.getElementById('result-meta-bar').innerHTML = '';
             document.getElementById('result-preview').innerHTML = '';
+            const unlockBox = document.getElementById('result-unlock-box');
+            if (unlockBox) unlockBox.style.display = 'none';
+            const unlockErr = document.getElementById('unlock-error-text');
+            if (unlockErr) {
+                unlockErr.innerText = '';
+                unlockErr.style.display = 'none';
+            }
             const textEl = document.getElementById('result-text');
             textEl.innerText = '';
             textEl.style.display = 'none';
@@ -2992,7 +3234,7 @@
             document.getElementById('btn-copy-result').style.display = 'none';
         }
 
-        function renderRestoredResult({ dataBytes, text, name, mime, compressed, savedRatio, verified, elapsedMs }) {
+        function renderRestoredResult({ dataBytes, text, name, mime, compressed, savedRatio, verified, encrypted, encryptionMode, safetyCode, elapsedMs }) {
             resetResultPanel();
 
             const resultBox = document.getElementById('result-display');
@@ -3020,6 +3262,12 @@
             if (elapsedMs && elapsedMs > 0) {
                 const bps = Math.round((bytes.length * 1000) / elapsedMs);
                 chips.push({ text: `${(elapsedMs / 1000).toFixed(1)}s (${formatBytes(bps)}/s)`, verified: false });
+            }
+            if (encrypted) {
+                const encLabel = encryptionMode === 'ecdh' && safetyCode
+                    ? `E2EE · ECDH (${safetyCode})`
+                    : 'E2EE · AES-256-GCM';
+                chips.push({ text: encLabel, verified: true });
             }
             if (verified) {
                 chips.push({ text: 'CRC32 Verified', verified: true });
@@ -3167,6 +3415,18 @@
             const retrySet = new Set(retryQueue || []);
             const activeSet = options.activeSet || null;
             const sentSet = options.sentSet || null;
+            const sentUpTo = typeof options.sentUpTo === 'number' ? options.sentUpTo : 0;
+            const solvedZeroBasedMap = options.solvedZeroBasedMap || null;
+            const allSolved = Boolean(options.allSolved);
+            const approxSolvedLimit = typeof options.approxSolvedLimit === 'number' ? options.approxSolvedLimit : 0;
+
+            const isBlockSolved = (oneBasedIdx) => {
+                if (allSolved) return true;
+                if (solvedZeroBasedMap) return solvedZeroBasedMap.has(oneBasedIdx - 1);
+                if (solvedSet) return solvedSet.has(oneBasedIdx);
+                if (approxSolvedLimit > 0) return oneBasedIdx <= approxSolvedLimit && !retrySet.has(oneBasedIdx);
+                return false;
+            };
 
             let windowStart = 1;
             let windowEnd = totalChunks;
@@ -3180,17 +3440,30 @@
                 if (activeSet && activeSet.size > 0) {
                     focusIdx = Math.max(...activeSet);
                 } else {
-                    let highestSolved = 0;
-                    if (solvedSet && solvedSet.size > 0) {
-                        for (const idx of solvedSet) {
-                            if (idx > highestSolved) highestSolved = idx;
+                    let highestSolved = typeof options.highestSolved === 'number' ? options.highestSolved : 0;
+                    if (!highestSolved) {
+                        if (allSolved) {
+                            highestSolved = totalChunks;
+                        } else if (approxSolvedLimit > 0) {
+                            highestSolved = approxSolvedLimit;
+                        } else if (solvedSet && solvedSet.size > 0) {
+                            for (const idx of solvedSet) {
+                                if (idx > highestSolved) highestSolved = idx;
+                            }
                         }
                     }
-                    let firstUnsolved = null;
-                    for (let i = 1; i <= totalChunks; i++) {
-                        if (!solvedSet || !solvedSet.has(i)) {
-                            firstUnsolved = i;
-                            break;
+
+                    let firstUnsolved = options.firstUnsolved !== undefined ? options.firstUnsolved : null;
+                    if (options.firstUnsolved === undefined && !allSolved) {
+                        if (approxSolvedLimit > 0) {
+                            firstUnsolved = retrySet.size > 0 ? Math.min(...retrySet) : (approxSolvedLimit < totalChunks ? approxSolvedLimit + 1 : null);
+                        } else if (solvedSet) {
+                            for (let i = 1; i <= totalChunks; i++) {
+                                if (!solvedSet.has(i)) {
+                                    firstUnsolved = i;
+                                    break;
+                                }
+                            }
                         }
                     }
 
@@ -3226,9 +3499,9 @@
                 const i = windowStart + offset;
                 const cell = reuseCells ? mapEl.children[offset] : document.createElement('span');
                 const isActive = Boolean(activeSet && activeSet.has(i));
-                const isSolved = Boolean(solvedSet && solvedSet.has(i));
+                const isSolved = isBlockSolved(i);
                 const isRetry = retrySet.has(i);
-                const isSent = Boolean(sentSet && sentSet.has(i));
+                const isSent = Boolean((sentUpTo > 0 && i <= sentUpTo) || (sentSet && sentSet.has(i)));
 
                 let nextClass = 'chunk-cell';
                 let stateLabel = '未処理';
@@ -3313,21 +3586,15 @@
                 document.getElementById('progress-percent').innerText = `${pct}%`;
 
                 const missingOneBased = stats.peerMissing.map(i => i + 1);
-                const solvedSet = new Set();
-                if (stats.delivered) {
-                    for (let i = 1; i <= stats.K; i++) solvedSet.add(i);
-                } else if (stats.ackCount > 0) {
-                    const missSet = new Set(missingOneBased);
-                    for (let i = 1; i <= stats.K; i++) {
-                        if (!missSet.has(i) && solvedSet.size < stats.peerSolvedCount) {
-                            solvedSet.add(i);
-                        }
-                    }
-                }
+                const approxSolvedLimit = stats.ackCount > 0
+                    ? Math.min(stats.K, stats.peerSolvedCount + missingOneBased.length)
+                    : 0;
                 const activeSet = stats.delivered ? new Set() : new Set(duplexState.lastActiveIndices || []);
-                renderChunkMap(stats.K, solvedSet, missingOneBased, {
+                renderChunkMap(stats.K, null, missingOneBased, {
                     activeSet: activeSet,
-                    sentSet: duplexState.sentSet
+                    sentSet: duplexState.sentSet,
+                    allSolved: stats.delivered,
+                    approxSolvedLimit: approxSolvedLimit
                 });
                 if (!stats.delivered && packed) {
                     const activeFps = duplexState.rateController ? duplexState.rateController.currentFps : duplexState.txFps;
@@ -3362,11 +3629,11 @@
                     fill.classList.toggle('is-complete', stats.isComplete);
                     document.getElementById('progress-percent').innerText = `${pct}%`;
 
-                    const solvedOneBased = new Set();
-                    for (const idx of fountainDecoder.solved.keys()) {
-                        solvedOneBased.add(idx + 1);
-                    }
-                    renderChunkMap(stats.K, solvedOneBased, []);
+                    renderChunkMap(stats.K, null, [], {
+                        solvedZeroBasedMap: fountainDecoder.solved,
+                        highestSolved: stats.highestSolved,
+                        firstUnsolved: stats.firstUnsolved
+                    });
                     if (!stats.isComplete) {
                         updateLiveEta({
                             totalBytes: stats.totalBytes,
@@ -3402,11 +3669,9 @@
                     fill.classList.remove('is-complete');
                     document.getElementById('progress-percent').innerText = `${cycleProgress}%`;
 
-                    const sentSet = new Set();
                     const sentCap = Math.min(enc.K, fountainSender.sentDroplets);
-                    for (let i = 1; i <= sentCap; i++) sentSet.add(i);
                     const activeSet = new Set(fountainSender.lastActiveIndices || []);
-                    renderChunkMap(enc.K, new Set(), [], { activeSet, sentSet });
+                    renderChunkMap(enc.K, null, [], { activeSet, sentUpTo: sentCap });
 
                     if (fountainSender.sentDroplets < enc.K) {
                         updateLiveEta({
@@ -3602,10 +3867,22 @@
 
             const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
             const allowCompress = document.getElementById('compress-checkbox').checked;
+            const wantE2ee = Boolean(document.getElementById('duplex-e2ee-checkbox') && document.getElementById('duplex-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
+
+            let demoEcdh = null;
+            if (wantE2ee) {
+                const keyA = await FountainTransport.generateEcdhKeyPair();
+                const keyB = await FountainTransport.generateEcdhKeyPair();
+                const sessA = await FountainTransport.deriveEcdhSessionKey(keyA, keyB.publicKeyB64u);
+                const sessB = await FountainTransport.deriveEcdhSessionKey(keyB, keyA.publicKeyB64u);
+                demoEcdh = { keyA, keyB, sessA, sessB };
+            }
+
             const packed = await FountainTransport.packEnvelope(inputPayload.bytes, {
                 name: inputPayload.name,
                 mime: inputPayload.mime,
-                compress: allowCompress
+                compress: allowCompress,
+                encryption: demoEcdh ? { mode: 'ecdh', aesKey: demoEcdh.sessA.aesKey, safetyCode: demoEcdh.sessA.safetyCode } : null
             });
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
@@ -3623,7 +3900,9 @@
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
-            document.getElementById('demo-title').innerText = '双方向 ARQ デモ (選択再送 + AIMD 輻輳制御 + CRC32 配送確認)';
+            document.getElementById('demo-title').innerText = demoEcdh
+                ? `双方向 ARQ デモ (E2EE ECDH ${demoEcdh.sessA.safetyCode} + 選択再送 + AIMD)`
+                : '双方向 ARQ デモ (選択再送 + AIMD 輻輳制御 + CRC32 配送確認)';
             demoLogBuffer = [];
             document.getElementById('demo-log').textContent = '';
 
@@ -3632,12 +3911,15 @@
                 name: inputPayload.name,
                 mime: inputPayload.mime,
                 size: packed.originalSize,
-                status: '配送中 (ARQ Demo)'
+                status: demoEcdh ? `E2EE 配送中 (${demoEcdh.sessA.safetyCode})` : '配送中 (ARQ Demo)'
             });
 
             setHeaderState('active', 'ARQ DEMO');
-            writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId, 'peerB')} <-> MUTUAL LOCKED`);
-            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
+            writeDemoLog(`[LINK] ${FountainTransport.buildPingPacket(localPeerId, 'peerB', demoEcdh ? demoEcdh.keyA.publicKeyB64u : null).slice(0, 44)}... <-> MUTUAL LOCKED`);
+            if (demoEcdh) {
+                writeDemoLog(`[E2EE] ECDH P-256 光鍵交換完了 -> AES-256-GCM / 照合コード: ${demoEcdh.sessA.safetyCode}`);
+            }
+            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}${packed.encrypted ? ' + AES-256-GCM' : ''}) / K=${encoder.K}`);
 
             // 後半にバースト欠損を発生させて AIMD のスロースタート上昇 -> バックオフ減速 -> 選択再送回復を再現
             const dropOnce = new Set();
@@ -3699,9 +3981,12 @@
 
                 if (fountainDecoder.isComplete()) {
                     try {
-                        const restored = await FountainTransport.unpackEnvelope(fountainDecoder.assembledEnvelope);
+                        const restored = await FountainTransport.unpackEnvelope(
+                            fountainDecoder.assembledEnvelope,
+                            demoEcdh ? { aesKey: demoEcdh.sessB.aesKey } : {}
+                        );
                         const doneAck = FountainTransport.buildAckPacket(encoder.sessionId, 'D', encoder.K, encoder.K, {
-                            dataCrc32: restored.meta.crc32
+                            dataCrc32: restored.outerCrc32 || restored.meta.crc32
                         });
                         writeDemoLog(`[ACK-D] Receiver -> ${doneAck}`);
                         const evt = arqSender.handleAck(doneAck);
@@ -3709,21 +3994,21 @@
                             clearDemoTimer();
                             const finPkt = FountainTransport.buildFinPacket(encoder.sessionId);
                             writeDemoLog(`[FIN] Sender -> ${finPkt}`);
-                            writeDemoLog(`[DONE] CRC32配送確認完了 (${arqSender.sentCount} frames / 選択再送 ${arqSender.selectiveRetryCount}回 / AIMD調整 ${rateController.adjustments}回)`);
-                            lastFountainIntegrity = 'CRC32 Confirmed';
+                            writeDemoLog(`[DONE] ${restored.encrypted ? 'E2EE復号＋' : ''}CRC32配送確認完了 (${arqSender.sentCount} frames / 選択再送 ${arqSender.selectiveRetryCount}回 / AIMD調整 ${rateController.adjustments}回)`);
+                            lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 Confirmed';
                             setHeaderState('done', 'DELIVERED');
                             playOpticalTone('done');
                             pushPerfSample(simKbps, rateController.currentFps, `${rateController.currentFps} FPS (DONE)`);
                             const demoStats = fountainDecoder.getStats();
                             recordCompletedTransferTiming(demoStats.totalBytes, demoStats.elapsedMs);
-                            markDuplexHistoryDelivered(outEntryId, restored.meta.crc32, arqSender.sentCount, arqSender.selectiveRetryCount);
+                            markDuplexHistoryDelivered(outEntryId, restored.outerCrc32 || restored.meta.crc32, arqSender.sentCount, arqSender.selectiveRetryCount);
                             appendDuplexHistory({
                                 direction: 'IN',
                                 name: restored.meta.name,
                                 mime: restored.meta.mime,
                                 size: restored.data.length,
                                 dataBytes: restored.data,
-                                status: 'CRC32 Verified'
+                                status: restored.encrypted ? `E2EE + CRC32 (${restored.safetyCode || 'GCM'})` : 'CRC32 Verified'
                             });
                             renderRestoredResult({
                                 dataBytes: restored.data,
@@ -3732,6 +4017,9 @@
                                 compressed: restored.meta.compressed,
                                 savedRatio: packed.savedRatio,
                                 verified: restored.verified,
+                                encrypted: restored.encrypted,
+                                encryptionMode: restored.encryptionMode,
+                                safetyCode: restored.safetyCode,
                                 elapsedMs: fountainDecoder.getStats().elapsedMs
                             });
                         }
@@ -3789,10 +4077,17 @@
 
             const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
             const allowCompress = document.getElementById('compress-checkbox').checked;
+            const usePassphraseE2ee = Boolean(document.getElementById('oneway-e2ee-checkbox') && document.getElementById('oneway-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
+            const sendPassphrase = usePassphraseE2ee ? (document.getElementById('send-passphrase-input').value || '') : '';
+            if (usePassphraseE2ee && !sendPassphrase) {
+                alert('パスフレーズ暗号化がオンになっています。暗号化パスフレーズを入力してください。');
+                return;
+            }
             const packed = await FountainTransport.packEnvelope(inputPayload.bytes, {
                 name: inputPayload.name,
                 mime: inputPayload.mime,
-                compress: allowCompress
+                compress: allowCompress,
+                encryption: usePassphraseE2ee ? { mode: 'passphrase', passphrase: sendPassphrase } : null
             });
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
@@ -3853,12 +4148,18 @@
                     if (res.isComplete) {
                         clearDemoTimer();
                         try {
-                            const restored = await FountainTransport.unpackEnvelope(res.envelope);
-                            lastFountainIntegrity = 'CRC32 OK';
+                            const demoPass = usePassphraseE2ee
+                                ? (document.getElementById('recv-passphrase-input').value || '')
+                                : '';
+                            const restored = await FountainTransport.unpackEnvelope(
+                                res.envelope,
+                                usePassphraseE2ee ? { passphrase: demoPass } : {}
+                            );
+                            lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
                             setHeaderState('done', 'DONE');
                             playOpticalTone('done');
                             recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
-                            writeDemoLog(`[DONE] ACKなしで100%復元完了 (${dropped}枚ドロップ / ${res.stats.receivedDroplets}枚受信 / CRC32 verified)`);
+                            writeDemoLog(`[DONE] ACKなしで100%復元完了 (${dropped}枚ドロップ / ${res.stats.receivedDroplets}枚受信 / ${restored.encrypted ? 'AES-256-GCM + ' : ''}CRC32 verified)`);
                             renderRestoredResult({
                                 dataBytes: restored.data,
                                 name: restored.meta.name,
@@ -3866,11 +4167,27 @@
                                 compressed: restored.meta.compressed,
                                 savedRatio: packed.savedRatio,
                                 verified: restored.verified,
+                                encrypted: restored.encrypted,
+                                encryptionMode: restored.encryptionMode,
+                                safetyCode: restored.safetyCode,
                                 elapsedMs: res.stats.elapsedMs
                             });
                         } catch (err) {
-                            lastFountainIntegrity = 'ERROR';
-                            writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
+                            if (err && (err.code === 'PASSPHRASE_REQUIRED' || err.code === 'DECRYPT_FAILED')) {
+                                lastFountainIntegrity = 'E2EE LOCKED';
+                                setHeaderState('done', 'LOCKED');
+                                recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                                writeDemoLog(`[E2EE] 暗号化データを受信完了 — 復元パネルにパスフレーズを入力して復号してください`);
+                                showEncryptedUnlockPrompt({
+                                    envelope: res.envelope,
+                                    elapsedMs: res.stats.elapsedMs,
+                                    totalBytes: res.stats.totalBytes,
+                                    errorMessage: err.code === 'DECRYPT_FAILED' ? err.message : ''
+                                });
+                            } else {
+                                lastFountainIntegrity = 'ERROR';
+                                writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
+                            }
                         }
                     }
                 }
@@ -4497,6 +4814,17 @@
             duplexState.rxDoneSessionId = null;
             duplexState.rxDoneAckPacket = null;
             duplexState.lastQrText = null;
+            // Forward secrecy: wipe ephemeral ECDH private key and session AES key on disconnect
+            duplexState.localKeyPair = null;
+            duplexState.peerPublicKeyB64u = null;
+            duplexState.sessionAesKey = null;
+            duplexState.safetyCode = null;
+            duplexState.derivingKeyFor = null;
+            const safetyElStop = document.getElementById('peer-safety-code');
+            if (safetyElStop) {
+                safetyElStop.style.display = 'none';
+                safetyElStop.innerText = '';
+            }
             classicTxActiveIndices = [];
             classicTxSentSet = new Set();
             classicTxStartedAt = 0;
@@ -4755,20 +5083,30 @@
             const gridSize = clampInt(gridInput.value, 1, 4, 1);
             const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
             const allowCompress = document.getElementById('compress-checkbox').checked;
+            const usePassphraseE2ee = Boolean(document.getElementById('oneway-e2ee-checkbox') && document.getElementById('oneway-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
+            const sendPassphrase = usePassphraseE2ee ? (document.getElementById('send-passphrase-input').value || '') : '';
+            if (usePassphraseE2ee && !sendPassphrase) {
+                alert('パスフレーズ暗号化がオンになっています。暗号化パスフレーズを入力してください。');
+                stopTransmission();
+                return;
+            }
             fpsInput.value = String(fps);
             gridInput.value = String(gridSize);
 
-            document.getElementById('status-label').innerText = 'パッキング・圧縮処理中...';
+            document.getElementById('status-label').innerText = usePassphraseE2ee
+                ? 'パッキング・AES-256-GCM 暗号化中...'
+                : 'パッキング・圧縮処理中...';
 
             let packed;
             try {
                 packed = await FountainTransport.packEnvelope(payload.bytes, {
                     name: payload.name,
                     mime: payload.mime,
-                    compress: allowCompress
+                    compress: allowCompress,
+                    encryption: usePassphraseE2ee ? { mode: 'passphrase', passphrase: sendPassphrase } : null
                 });
             } catch (err) {
-                alert('データ圧縮・パッキングに失敗しました: ' + err.message);
+                alert('データ圧縮・暗号化パッキングに失敗しました: ' + err.message);
                 stopTransmission();
                 return;
             }
@@ -5135,15 +5473,17 @@
 
             if (res.isComplete) {
                 try {
-                    const restored = await FountainTransport.unpackEnvelope(res.envelope);
-                    lastFountainIntegrity = 'CRC32 OK';
+                    const recvPassEl = document.getElementById('recv-passphrase-input');
+                    const recvPass = recvPassEl ? recvPassEl.value : '';
+                    const restored = await FountainTransport.unpackEnvelope(res.envelope, { passphrase: recvPass });
+                    lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
                     const savedRatio = restored.meta.compressed && restored.meta.size > 0
                         ? Math.max(0, 1 - (res.stats.totalBytes / restored.meta.size))
                         : 0;
 
                     document.getElementById('status-label').innerText =
-                        `受信完了 (Fountain) — ${restored.meta.name} (${formatBytes(restored.data.length)})`;
-                    log(`[DONE] 全件復元・CRC32検証完了: ${restored.meta.name} (${formatBytes(restored.data.length)} / ${res.stats.receivedDroplets} droplets)`);
+                        `受信完了 (${restored.encrypted ? 'E2EE' : 'Fountain'}) — ${restored.meta.name} (${formatBytes(restored.data.length)})`;
+                    log(`[DONE] 全件復元・${restored.encrypted ? 'AES-256-GCM復号＋' : ''}CRC32検証完了: ${restored.meta.name} (${formatBytes(restored.data.length)} / ${res.stats.receivedDroplets} droplets)`);
                     recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                     playOpticalTone('done');
 
@@ -5154,14 +5494,33 @@
                         compressed: restored.meta.compressed,
                         savedRatio: savedRatio,
                         verified: restored.verified,
+                        encrypted: restored.encrypted,
+                        encryptionMode: restored.encryptionMode,
+                        safetyCode: restored.safetyCode,
                         elapsedMs: res.stats.elapsedMs
                     });
 
                     stopTransmission({ preserveCompletion: true });
                 } catch (err) {
-                    lastFountainIntegrity = 'CRC ERROR';
-                    log(`[ERROR] 復号または整合性検証に失敗しました: ${err.message}`);
-                    updateTransportStatus();
+                    if (err && (err.code === 'PASSPHRASE_REQUIRED' || err.code === 'DECRYPT_FAILED')) {
+                        lastFountainIntegrity = 'E2EE LOCKED';
+                        recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                        playOpticalTone('done');
+                        document.getElementById('status-label').innerText =
+                            '暗号化データ受信完了 — 復号パスフレーズを入力してください';
+                        log(`[E2EE] 暗号化データを受信しました。復元パネルにパスフレーズを入力すると復号できます。`);
+                        showEncryptedUnlockPrompt({
+                            envelope: res.envelope,
+                            elapsedMs: res.stats.elapsedMs,
+                            totalBytes: res.stats.totalBytes,
+                            errorMessage: err.code === 'DECRYPT_FAILED' ? err.message : ''
+                        });
+                        stopTransmission({ preserveCompletion: true });
+                    } else {
+                        lastFountainIntegrity = 'CRC ERROR';
+                        log(`[ERROR] 復号または整合性検証に失敗しました: ${err.message}`);
+                        updateTransportStatus();
+                    }
                 }
             }
         }
@@ -5315,24 +5674,28 @@
             if (!duplexState.active || duplexState.phase !== 'ready') return;
             const state = getDuplexLinkState();
             const seenTarget = state !== 'none' ? duplexState.peerId : null;
-            const pingPkt = FountainTransport.buildPingPacket(localPeerId, seenTarget);
+            const localPub = (duplexState.e2eeEnabled && duplexState.localKeyPair)
+                ? duplexState.localKeyPair.publicKeyB64u
+                : null;
+            const pingPkt = FountainTransport.buildPingPacket(localPeerId, seenTarget, localPub);
 
             if (state === 'mutual') {
+                const e2eeTag = duplexState.safetyCode ? ` · E2EE ${duplexState.safetyCode}` : '';
                 renderDuplexControlQr(
                     pingPkt,
-                    `MUTUAL LOCKED: 相互認識OK (${localPeerId} <-> ${duplexState.peerId})`,
+                    `MUTUAL LOCKED: 相互認識OK (${localPeerId} <-> ${duplexState.peerId}${e2eeTag})`,
                     'mutual'
                 );
             } else if (state === 'oneway') {
                 renderDuplexControlQr(
                     pingPkt,
-                    `ONE-WAY: 相手(${duplexState.peerId})を認識中 — 確認応答QR表示中`,
+                    `ONE-WAY: 相手(${duplexState.peerId})を認識中 — ${localPub ? '公開鍵＋' : ''}確認応答QR表示中`,
                     'oneway'
                 );
             } else {
                 renderDuplexControlQr(
                     pingPkt,
-                    `BEACON: ${localPeerId} (対向QRを探索中)`,
+                    `BEACON: ${localPeerId}${localPub ? ' (ECDH公開鍵待機中)' : ' (対向QRを探索中)'}`,
                     'ping'
                 );
             }
@@ -5366,14 +5729,27 @@
                 idEl.innerText = `me:${localPeerId}`;
             }
 
+            const safetyEl = document.getElementById('peer-safety-code');
+            if (safetyEl) {
+                if (duplexState.safetyCode && duplexState.sessionAesKey) {
+                    safetyEl.style.display = 'inline-flex';
+                    safetyEl.innerText = `E2EE ${duplexState.safetyCode}`;
+                } else {
+                    safetyEl.style.display = 'none';
+                    safetyEl.innerText = '';
+                }
+            }
+
             if (duplexState.phase === 'ready') {
                 refreshDuplexBeaconQr();
 
-                // 送信側ロールで自動送信が予約されている場合、MUTUAL LOCKED 成立でハンズフリー自動送信を起動
+                // 送信側ロールで自動送信が予約されている場合、MUTUAL LOCKED 成立（＋ECDH鍵導出完了）でハンズフリー自動送信を起動
+                const e2eeStillDeriving = Boolean(duplexState.derivingKeyFor && !duplexState.sessionAesKey);
                 if (duplexState.autoSendArmed) {
-                    if (state === 'mutual' && duplexState.autoSendTimer === null) {
-                        document.getElementById('status-label').innerText = `相互認識OK (${duplexState.peerId}) — 自動送信を開始します...`;
-                        log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED) -> 予約済みデータを自動送信します`);
+                    if (state === 'mutual' && !e2eeStillDeriving && duplexState.autoSendTimer === null) {
+                        const secNote = duplexState.safetyCode ? ` / E2EE ${duplexState.safetyCode}` : '';
+                        document.getElementById('status-label').innerText = `相互認識OK (${duplexState.peerId}${secNote}) — 自動送信を開始します...`;
+                        log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED${secNote}) -> 予約済みデータを自動送信します`);
                         duplexState.autoSendTimer = setTimeout(() => {
                             duplexState.autoSendTimer = null;
                             if (duplexState.active && duplexState.phase === 'ready' && duplexState.autoSendArmed && getDuplexLinkState() === 'mutual') {
@@ -5383,7 +5759,7 @@
                                 sendDuplexPayload(queued);
                             }
                         }, 350);
-                    } else if (state !== 'mutual' && duplexState.autoSendTimer !== null) {
+                    } else if ((state !== 'mutual' || e2eeStillDeriving) && duplexState.autoSendTimer !== null) {
                         clearTimeout(duplexState.autoSendTimer);
                         duplexState.autoSendTimer = null;
                     }
@@ -5468,6 +5844,23 @@
             duplexState.arqSender = null;
             duplexState.lastQrText = null;
             duplexState.completedRxSessions.clear();
+            duplexState.e2eeEnabled = Boolean(document.getElementById('duplex-e2ee-checkbox') && document.getElementById('duplex-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
+            duplexState.localKeyPair = null;
+            duplexState.peerPublicKeyB64u = null;
+            duplexState.sessionAesKey = null;
+            duplexState.safetyCode = null;
+            duplexState.derivingKeyFor = null;
+
+            if (duplexState.e2eeEnabled) {
+                try {
+                    duplexState.localKeyPair = await FountainTransport.generateEcdhKeyPair();
+                    log('[E2EE] エフェメラル ECDH P-256 鍵ペアを生成しました（相互認識時に光鍵交換を実行）');
+                } catch (err) {
+                    duplexState.e2eeEnabled = false;
+                    log(`[WARN] E2EE 鍵生成をスキップしました: ${err.message}`);
+                }
+            }
+            if (myToken !== transmissionToken || !isRunning || !duplexState.active) return;
 
             document.getElementById('viewport-stage').classList.add('is-duplex');
             document.getElementById('qr-col').classList.add('is-visible');
@@ -5569,14 +5962,20 @@
                 duplexState.finTimer = null;
             }
 
-            document.getElementById('status-label').innerText = 'ARQ パッキング・圧縮処理中...';
+            const useEcdhEncryption = Boolean(duplexState.e2eeEnabled && duplexState.sessionAesKey);
+            document.getElementById('status-label').innerText = useEcdhEncryption
+                ? 'ARQ パッキング・AES-256-GCM 暗号化中...'
+                : 'ARQ パッキング・圧縮処理中...';
 
             let packed;
             try {
                 packed = await FountainTransport.packEnvelope(payload.bytes, {
                     name: payload.name,
                     mime: payload.mime,
-                    compress: allowCompress
+                    compress: allowCompress,
+                    encryption: useEcdhEncryption
+                        ? { mode: 'ecdh', aesKey: duplexState.sessionAesKey, safetyCode: duplexState.safetyCode }
+                        : null
                 });
             } catch (err) {
                 alert('データ圧縮・パッキングに失敗しました: ' + err.message);
@@ -5638,7 +6037,7 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
+            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K}${packed.encrypted ? ` / E2EE ${duplexState.safetyCode}` : ''} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
 
             const caption = document.getElementById('duplex-qr-caption');
 
@@ -5872,6 +6271,26 @@
                     duplexState.peerSeesMeAt = Date.now();
                 }
 
+                // Optical ECDH P-256 key exchange carried inside FT1PING
+                if (duplexState.e2eeEnabled && duplexState.localKeyPair && ping.publicKey) {
+                    if (ping.publicKey !== duplexState.peerPublicKeyB64u && duplexState.derivingKeyFor !== ping.publicKey) {
+                        duplexState.derivingKeyFor = ping.publicKey;
+                        try {
+                            const derived = await FountainTransport.deriveEcdhSessionKey(duplexState.localKeyPair, ping.publicKey);
+                            if (duplexState.active && duplexState.derivingKeyFor === ping.publicKey) {
+                                duplexState.peerPublicKeyB64u = derived.peerPublicKeyB64u;
+                                duplexState.sessionAesKey = derived.aesKey;
+                                duplexState.safetyCode = derived.safetyCode;
+                                duplexState.derivingKeyFor = null;
+                                log(`[E2EE] 光鍵交換完了 (ECDH P-256 + AES-256-GCM / 照合コード: ${derived.safetyCode})`);
+                            }
+                        } catch (err) {
+                            duplexState.derivingKeyFor = null;
+                            log(`[WARN] ECDH セッション鍵導出エラー: ${err.message}`);
+                        }
+                    }
+                }
+
                 const nextState = getDuplexLinkState();
                 updatePeerLinkUi();
 
@@ -6033,14 +6452,18 @@
 
                 if (res.isComplete) {
                     try {
-                        const restored = await FountainTransport.unpackEnvelope(res.envelope);
-                        lastFountainIntegrity = 'CRC32 OK';
+                        const restored = await FountainTransport.unpackEnvelope(
+                            res.envelope,
+                            duplexState.sessionAesKey ? { aesKey: duplexState.sessionAesKey } : {}
+                        );
+                        lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
+                        const ackCrc = restored.outerCrc32 || restored.meta.crc32;
                         const doneAck = FountainTransport.buildAckPacket(
                             res.stats.sessionId,
                             'D',
                             res.stats.K,
                             res.stats.K,
-                            { dataCrc32: restored.meta.crc32 }
+                            { dataCrc32: ackCrc }
                         );
                         duplexState.completedRxSessions.set(res.stats.sessionId, { ackPacket: doneAck });
                         duplexState.phase = 'rx_done';
@@ -6048,7 +6471,7 @@
                         duplexState.rxDoneAckPacket = doneAck;
                         duplexState.rxDoneAt = Date.now();
 
-                        renderDuplexControlQr(doneAck, `RX DONE: CRC32 OK (${restored.meta.crc32})`, 'done');
+                        renderDuplexControlQr(doneAck, `RX DONE: ${restored.encrypted ? 'E2EE+' : ''}CRC32 OK (${ackCrc})`, 'done');
 
                         const savedRatio = restored.meta.compressed && restored.meta.size > 0
                             ? Math.max(0, 1 - (res.stats.totalBytes / restored.meta.size))
@@ -6061,6 +6484,9 @@
                             compressed: restored.meta.compressed,
                             savedRatio: savedRatio,
                             verified: restored.verified,
+                            encrypted: restored.encrypted,
+                            encryptionMode: restored.encryptionMode,
+                            safetyCode: restored.safetyCode,
                             elapsedMs: res.stats.elapsedMs
                         });
 
@@ -6070,15 +6496,15 @@
                             mime: restored.meta.mime,
                             size: restored.data.length,
                             dataBytes: restored.data,
-                            status: `CRC32 OK (${restored.meta.crc32})`
+                            status: restored.encrypted ? `E2EE + CRC32 (${restored.safetyCode || 'GCM'})` : `CRC32 OK (${restored.meta.crc32})`
                         });
 
                         setHeaderState('done', 'RX DONE');
                         playOpticalTone('done');
                         recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                         document.getElementById('status-label').innerText =
-                            `受信完了 (ARQ) — ${restored.meta.name} / 相手へDONE ACK送信中`;
-                        log(`[DUPLEX RX DONE] 復元完了＆DONE ACK表示: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
+                            `受信完了 (${restored.encrypted ? 'ARQ E2EE' : 'ARQ'}) — ${restored.meta.name} / 相手へDONE ACK送信中`;
+                        log(`[DUPLEX RX DONE] ${restored.encrypted ? 'AES-256-GCM復号＋' : ''}復元完了＆DONE ACK表示: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
                         updateTransportStatus();
 
                         duplexState.rxDoneTimer = setTimeout(() => {
@@ -6232,6 +6658,7 @@
             handleEngineChange();
             setRoiMode('auto');
             updateSoundToggleUi();
+            initE2eeCapabilities();
             initScannerCapabilities();
             initPwaOffline();
             drawPerfChart();

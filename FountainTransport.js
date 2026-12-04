@@ -18,6 +18,7 @@
     const FIN_PREFIX = 'FT1FIN';
     const BYE_PREFIX = 'FT1BYE';
     const BYEACK_PREFIX = 'FT1BYEACK';
+    const MAX_BLOCKS = 250000; // Up to ~16 MB at 64B blocks or ~110 MB at 440B blocks
 
     // Precompute standard IEEE 802.3 CRC32 table
     const CRC32_TABLE = new Uint32Array(256);
@@ -168,7 +169,7 @@
         }
         cdf[K - 1] = 1.0;
 
-        if (solitonCache.size > 64) {
+        if (solitonCache.size > 16) {
             solitonCache.clear();
         }
         solitonCache.set(K, cdf);
@@ -290,8 +291,178 @@
         throw new Error('Gzip decompression is not supported in this runtime.');
     }
 
+    // --- Web Crypto E2EE (ECDH P-256 + HKDF-SHA256 / PBKDF2-SHA256 + AES-256-GCM) ---
+    function getCrypto() {
+        const c = globalScope.crypto;
+        if (c && c.subtle && typeof c.getRandomValues === 'function') {
+            return c;
+        }
+        return null;
+    }
+
+    function isCryptoSupported() {
+        return getCrypto() !== null;
+    }
+
+    function createCryptoError(code, message) {
+        const err = new Error(message);
+        err.code = code;
+        return err;
+    }
+
+    async function generateEcdhKeyPair() {
+        const c = getCrypto();
+        if (!c) {
+            throw createCryptoError('CRYPTO_UNAVAILABLE', 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます。');
+        }
+        const keyPair = await c.subtle.generateKey(
+            { name: 'ECDH', namedCurve: 'P-256' },
+            false,
+            ['deriveBits']
+        );
+        const rawPub = new Uint8Array(await c.subtle.exportKey('raw', keyPair.publicKey));
+        return {
+            publicKey: keyPair.publicKey,
+            privateKey: keyPair.privateKey,
+            publicKeyBytes: rawPub,
+            publicKeyB64u: bytesToBase64Url(rawPub)
+        };
+    }
+
+    async function deriveEcdhSessionKey(localKeyPair, peerPublicKeyB64u) {
+        const c = getCrypto();
+        if (!c) {
+            throw createCryptoError('CRYPTO_UNAVAILABLE', 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます。');
+        }
+        if (!localKeyPair || !localKeyPair.privateKey || !localKeyPair.publicKeyB64u) {
+            throw createCryptoError('ECDH_KEY_REQUIRED', 'ローカルの ECDH 鍵ペアが生成されていません。');
+        }
+        const peerPubBytes = base64UrlToBytes(peerPublicKeyB64u);
+        if (!peerPubBytes || peerPubBytes.length !== 65 || peerPubBytes[0] !== 0x04) {
+            throw createCryptoError('ECDH_INVALID_KEY', '相手の ECDH P-256 公開鍵形式が不正です。');
+        }
+
+        const peerPublicKey = await c.subtle.importKey(
+            'raw',
+            peerPubBytes,
+            { name: 'ECDH', namedCurve: 'P-256' },
+            false,
+            []
+        );
+
+        const sharedBits = await c.subtle.deriveBits(
+            { name: 'ECDH', public: peerPublicKey },
+            localKeyPair.privateKey,
+            256
+        );
+
+        // Order-independent canonical transcript of both public keys for safety code & HKDF salt
+        const sortedPubs = [localKeyPair.publicKeyB64u, peerPublicKeyB64u].sort();
+        const transcriptBytes = utf8Encode(`${sortedPubs[0]}|${sortedPubs[1]}`);
+        const transcriptHash = new Uint8Array(await c.subtle.digest('SHA-256', transcriptBytes));
+
+        const hex4 = Array.from(transcriptHash.subarray(0, 4))
+            .map(b => b.toString(16).padStart(2, '0'))
+            .join('')
+            .toUpperCase();
+        const safetyCode = `${hex4.slice(0, 4)}-${hex4.slice(4, 8)}`;
+
+        const hkdfBase = await c.subtle.importKey(
+            'raw',
+            sharedBits,
+            { name: 'HKDF' },
+            false,
+            ['deriveKey']
+        );
+
+        const aesKey = await c.subtle.deriveKey(
+            {
+                name: 'HKDF',
+                hash: 'SHA-256',
+                salt: transcriptHash,
+                info: utf8Encode('OpticalLink-E2EE-v2')
+            },
+            hkdfBase,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt']
+        );
+
+        return {
+            aesKey: aesKey,
+            safetyCode: safetyCode,
+            peerPublicKeyB64u: peerPublicKeyB64u
+        };
+    }
+
+    async function derivePassphraseKey(passphrase, saltBytes, iterations = 120000) {
+        const c = getCrypto();
+        if (!c) {
+            throw createCryptoError('CRYPTO_UNAVAILABLE', 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます。');
+        }
+        const safeIter = Math.max(10000, Math.min(600000, Math.floor(Number(iterations) || 120000)));
+        const baseKey = await c.subtle.importKey(
+            'raw',
+            utf8Encode(String(passphrase)),
+            { name: 'PBKDF2' },
+            false,
+            ['deriveKey']
+        );
+        return await c.subtle.deriveKey(
+            {
+                name: 'PBKDF2',
+                hash: 'SHA-256',
+                salt: saltBytes,
+                iterations: safeIter
+            },
+            baseKey,
+            { name: 'AES-GCM', length: 256 },
+            false,
+            ['encrypt', 'decrypt']
+        );
+    }
+
+    function buildOptlFrame(metaObj, payloadBytes) {
+        const metaBytes = utf8Encode(JSON.stringify(metaObj));
+        const envelope = new Uint8Array(8 + metaBytes.length + payloadBytes.length);
+        envelope[0] = MAGIC[0];
+        envelope[1] = MAGIC[1];
+        envelope[2] = MAGIC[2];
+        envelope[3] = MAGIC[3];
+        envelope[4] = (metaBytes.length >>> 24) & 0xff;
+        envelope[5] = (metaBytes.length >>> 16) & 0xff;
+        envelope[6] = (metaBytes.length >>> 8) & 0xff;
+        envelope[7] = metaBytes.length & 0xff;
+        envelope.set(metaBytes, 8);
+        envelope.set(payloadBytes, 8 + metaBytes.length);
+        return envelope;
+    }
+
+    function inspectEnvelopeHeader(envelopeBytes) {
+        const bytes = envelopeBytes instanceof Uint8Array ? envelopeBytes : new Uint8Array(envelopeBytes);
+        if (bytes.length < 8) {
+            throw new Error('Envelope is too short.');
+        }
+        for (let i = 0; i < 4; i++) {
+            if (bytes[i] !== MAGIC[i]) {
+                throw new Error('Invalid envelope magic header.');
+            }
+        }
+        const metaLen = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
+        if (8 + metaLen > bytes.length) {
+            throw new Error('Corrupted envelope metadata length.');
+        }
+        const meta = JSON.parse(utf8Decode(bytes.subarray(8, 8 + metaLen)));
+        return {
+            meta: meta,
+            payload: bytes.subarray(8 + metaLen),
+            encrypted: Boolean(meta && meta.v === 2 && meta.enc === 'aes-256-gcm')
+        };
+    }
+
     /**
-     * Pack raw data + metadata into an OPTL envelope, applying gzip only when it shrinks size.
+     * Pack raw data + metadata into an OPTL envelope, applying gzip only when it shrinks size,
+     * and optionally wrapping the entire inner envelope (including filename & MIME) in AES-256-GCM.
      */
     async function packEnvelope(rawBytes, options = {}) {
         const input = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes);
@@ -314,7 +485,7 @@
             }
         }
 
-        const meta = {
+        const innerMeta = {
             v: 1,
             name: name,
             mime: mime,
@@ -322,52 +493,188 @@
             compressed: compressed,
             crc32: crc32Hex(input)
         };
-        const metaBytes = utf8Encode(JSON.stringify(meta));
-        const envelope = new Uint8Array(8 + metaBytes.length + payload.length);
+        const innerEnvelope = buildOptlFrame(innerMeta, payload);
+        const savedRatio = input.length > 0 ? Math.max(0, 1 - (payload.length / input.length)) : 0;
 
-        envelope[0] = MAGIC[0];
-        envelope[1] = MAGIC[1];
-        envelope[2] = MAGIC[2];
-        envelope[3] = MAGIC[3];
-        envelope[4] = (metaBytes.length >>> 24) & 0xff;
-        envelope[5] = (metaBytes.length >>> 16) & 0xff;
-        envelope[6] = (metaBytes.length >>> 8) & 0xff;
-        envelope[7] = metaBytes.length & 0xff;
-        envelope.set(metaBytes, 8);
-        envelope.set(payload, 8 + metaBytes.length);
+        // Determine optional E2EE settings
+        let encOpt = options.encryption || null;
+        if (!encOpt && options.aesKey) {
+            encOpt = { mode: 'ecdh', aesKey: options.aesKey, safetyCode: options.safetyCode || '' };
+        } else if (!encOpt && typeof options.passphrase === 'string' && options.passphrase.length > 0) {
+            encOpt = { mode: 'passphrase', passphrase: options.passphrase };
+        }
+
+        if (encOpt && (encOpt.mode === 'ecdh' || encOpt.mode === 'passphrase')) {
+            const c = getCrypto();
+            if (!c) {
+                throw createCryptoError('CRYPTO_UNAVAILABLE', 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます。');
+            }
+            const iv = new Uint8Array(12);
+            c.getRandomValues(iv);
+
+            let aesKey;
+            let outerMeta;
+            let aadStr;
+
+            if (encOpt.mode === 'passphrase') {
+                if (!encOpt.passphrase || String(encOpt.passphrase).length === 0) {
+                    throw createCryptoError('PASSPHRASE_REQUIRED', '暗号化パスフレーズを入力してください。');
+                }
+                const salt = new Uint8Array(16);
+                c.getRandomValues(salt);
+                const iter = Math.max(10000, Math.min(600000, Math.floor(Number(encOpt.iterations) || 120000)));
+                aesKey = await derivePassphraseKey(encOpt.passphrase, salt, iter);
+                aadStr = 'OPTL-E2EE-v2|pbkdf2-sha256';
+                const cipherBuf = await c.subtle.encrypt(
+                    { name: 'AES-GCM', iv: iv, additionalData: utf8Encode(aadStr) },
+                    aesKey,
+                    innerEnvelope
+                );
+                const ciphertext = new Uint8Array(cipherBuf);
+                outerMeta = {
+                    v: 2,
+                    enc: 'aes-256-gcm',
+                    kdf: 'pbkdf2-sha256',
+                    iter: iter,
+                    salt: bytesToBase64Url(salt),
+                    iv: bytesToBase64Url(iv),
+                    crc32: crc32Hex(ciphertext)
+                };
+                const outerEnvelope = buildOptlFrame(outerMeta, ciphertext);
+                return {
+                    envelope: outerEnvelope,
+                    meta: outerMeta,
+                    innerMeta: innerMeta,
+                    originalSize: input.length,
+                    wireSize: outerEnvelope.length,
+                    compressed: compressed,
+                    savedRatio: savedRatio,
+                    encrypted: true,
+                    encryptionMode: 'passphrase',
+                    safetyCode: null
+                };
+            } else {
+                if (!encOpt.aesKey) {
+                    throw createCryptoError('ECDH_KEY_REQUIRED', '双方向 ECDH セッション鍵が確立されていません。');
+                }
+                aesKey = encOpt.aesKey;
+                aadStr = 'OPTL-E2EE-v2|ecdh-p256-hkdf';
+                const cipherBuf = await c.subtle.encrypt(
+                    { name: 'AES-GCM', iv: iv, additionalData: utf8Encode(aadStr) },
+                    aesKey,
+                    innerEnvelope
+                );
+                const ciphertext = new Uint8Array(cipherBuf);
+                outerMeta = {
+                    v: 2,
+                    enc: 'aes-256-gcm',
+                    kdf: 'ecdh-p256-hkdf',
+                    iv: bytesToBase64Url(iv),
+                    fp: String(encOpt.safetyCode || ''),
+                    crc32: crc32Hex(ciphertext)
+                };
+                const outerEnvelope = buildOptlFrame(outerMeta, ciphertext);
+                return {
+                    envelope: outerEnvelope,
+                    meta: outerMeta,
+                    innerMeta: innerMeta,
+                    originalSize: input.length,
+                    wireSize: outerEnvelope.length,
+                    compressed: compressed,
+                    savedRatio: savedRatio,
+                    encrypted: true,
+                    encryptionMode: 'ecdh',
+                    safetyCode: encOpt.safetyCode || null
+                };
+            }
+        }
 
         return {
-            envelope: envelope,
-            meta: meta,
+            envelope: innerEnvelope,
+            meta: innerMeta,
             originalSize: input.length,
-            wireSize: envelope.length,
+            wireSize: innerEnvelope.length,
             compressed: compressed,
-            savedRatio: input.length > 0 ? Math.max(0, 1 - (payload.length / input.length)) : 0
+            savedRatio: savedRatio,
+            encrypted: false,
+            encryptionMode: null,
+            safetyCode: null
         };
     }
 
     /**
-     * Unpack OPTL envelope, decompress if needed, and verify end-to-end CRC32.
+     * Unpack OPTL envelope, decrypt AES-256-GCM if v2 encrypted, decompress if needed, and verify CRC32.
      */
-    async function unpackEnvelope(envelopeBytes) {
-        const bytes = envelopeBytes instanceof Uint8Array ? envelopeBytes : new Uint8Array(envelopeBytes);
-        if (bytes.length < 8) {
-            throw new Error('Envelope is too short.');
-        }
-        for (let i = 0; i < 4; i++) {
-            if (bytes[i] !== MAGIC[i]) {
-                throw new Error('Invalid envelope magic header.');
+    async function unpackEnvelope(envelopeBytes, options = {}) {
+        const inspected = inspectEnvelopeHeader(envelopeBytes);
+        const meta = inspected.meta;
+        const rawPayload = inspected.payload;
+
+        if (meta && meta.v === 2 && meta.enc === 'aes-256-gcm') {
+            const c = getCrypto();
+            if (!c) {
+                throw createCryptoError('CRYPTO_UNAVAILABLE', 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます。');
             }
-        }
+            if (meta.crc32 && crc32Hex(rawPayload) !== String(meta.crc32).toLowerCase()) {
+                throw createCryptoError('DECRYPT_FAILED', '暗号文の CRC32 チェックサムが一致しません。');
+            }
 
-        const metaLen = ((bytes[4] << 24) | (bytes[5] << 16) | (bytes[6] << 8) | bytes[7]) >>> 0;
-        if (8 + metaLen > bytes.length) {
-            throw new Error('Corrupted envelope metadata length.');
-        }
+            const iv = base64UrlToBytes(meta.iv);
+            if (!iv || iv.length !== 12) {
+                throw createCryptoError('DECRYPT_FAILED', '暗号化ヘッダの IV が不正です。');
+            }
 
-        const metaJson = utf8Decode(bytes.subarray(8, 8 + metaLen));
-        const meta = JSON.parse(metaJson);
-        const rawPayload = bytes.subarray(8 + metaLen);
+            let aesKey = null;
+            let aadStr = '';
+            let encryptionMode = null;
+
+            if (meta.kdf === 'pbkdf2-sha256') {
+                encryptionMode = 'passphrase';
+                const passphrase = options.passphrase !== undefined
+                    ? options.passphrase
+                    : (options.encryption ? options.encryption.passphrase : '');
+                if (!passphrase || String(passphrase).length === 0) {
+                    throw createCryptoError('PASSPHRASE_REQUIRED', 'このデータはパスフレーズで暗号化されています。復号キーを入力してください。');
+                }
+                const salt = base64UrlToBytes(meta.salt);
+                if (!salt || salt.length < 8) {
+                    throw createCryptoError('DECRYPT_FAILED', '暗号化ヘッダの salt が不正です。');
+                }
+                aesKey = await derivePassphraseKey(passphrase, salt, meta.iter);
+                aadStr = 'OPTL-E2EE-v2|pbkdf2-sha256';
+            } else if (meta.kdf === 'ecdh-p256-hkdf') {
+                encryptionMode = 'ecdh';
+                aesKey = options.aesKey || (options.encryption ? options.encryption.aesKey : null);
+                if (!aesKey) {
+                    throw createCryptoError('ECDH_KEY_REQUIRED', 'このデータは双方向 ECDH セッション鍵で暗号化されています。');
+                }
+                aadStr = 'OPTL-E2EE-v2|ecdh-p256-hkdf';
+            } else {
+                throw createCryptoError('DECRYPT_FAILED', `未対応の鍵導出方式です: ${meta.kdf}`);
+            }
+
+            let plainBuf;
+            try {
+                plainBuf = await c.subtle.decrypt(
+                    { name: 'AES-GCM', iv: iv, additionalData: utf8Encode(aadStr) },
+                    aesKey,
+                    rawPayload
+                );
+            } catch (_) {
+                throw createCryptoError('DECRYPT_FAILED', '復号に失敗しました。パスフレーズまたはセッション鍵が一致しません。');
+            }
+
+            const inner = await unpackEnvelope(new Uint8Array(plainBuf));
+            return {
+                data: inner.data,
+                meta: inner.meta,
+                verified: true,
+                encrypted: true,
+                encryptionMode: encryptionMode,
+                safetyCode: meta.fp || null,
+                outerCrc32: meta.crc32 || null
+            };
+        }
 
         let data;
         if (meta.compressed) {
@@ -388,7 +695,11 @@
         return {
             data: data,
             meta: meta,
-            verified: true
+            verified: true,
+            encrypted: false,
+            encryptionMode: null,
+            safetyCode: null,
+            outerCrc32: meta.crc32 || null
         };
     }
 
@@ -404,6 +715,9 @@
             this.blockSize = Math.max(16, Math.min(512, Math.floor(Number(options.blockSize) || 120)));
             this.sessionId = String(options.sessionId || createSessionId()).replace(/[^A-Za-z0-9_-]/g, '') || 'ft';
             this.K = Math.max(1, Math.ceil(this.totalBytes / this.blockSize));
+            if (this.K > MAX_BLOCKS) {
+                throw new Error(`Block count K=${this.K} exceeds maximum supported limit (${MAX_BLOCKS}). Increase blockSize or reduce file size.`);
+            }
             this.seq = 0;
 
             // Pre-slice padded source blocks for O(1) droplet construction
@@ -475,7 +789,7 @@
 
         if (
             !Number.isInteger(seq) || seq < 0 ||
-            !Number.isInteger(K) || K < 1 || K > 10000 ||
+            !Number.isInteger(K) || K < 1 || K > MAX_BLOCKS ||
             !Number.isInteger(totalBytes) || totalBytes < 1 ||
             !Number.isInteger(blockSize) || blockSize < 16 || blockSize > 512
         ) {
@@ -518,6 +832,8 @@
             this.startedAt = null;
             this.completedAt = null;
             this.assembledEnvelope = null;
+            this._firstUnsolved = 0;
+            this._highestSolved = -1;
         }
 
         isComplete() {
@@ -528,11 +844,19 @@
             return Array.from(this.solved.keys());
         }
 
+        _advanceFirstUnsolved() {
+            while (this._firstUnsolved < this.K && this.solved.has(this._firstUnsolved)) {
+                this._firstUnsolved += 1;
+            }
+            return this._firstUnsolved;
+        }
+
         getMissingIndices(limit = 10) {
             if (this.K <= 0) return [];
             const missing = [];
             const maxItems = Math.max(1, Math.floor(Number(limit) || 10));
-            for (let i = 0; i < this.K && missing.length < maxItems; i++) {
+            const start = this._advanceFirstUnsolved();
+            for (let i = start; i < this.K && missing.length < maxItems; i++) {
                 if (!this.solved.has(i)) {
                     missing.push(i);
                 }
@@ -560,6 +884,8 @@
                 totalBytes: this.totalBytes,
                 blockSize: this.blockSize,
                 solvedCount: this.solved.size,
+                highestSolved: this._highestSolved >= 0 ? this._highestSolved + 1 : 0,
+                firstUnsolved: this._advanceFirstUnsolved() < this.K ? this._firstUnsolved + 1 : null,
                 pendingCount: this.pending.length,
                 receivedDroplets: this.receivedDroplets,
                 usefulDroplets: this.usefulDroplets,
@@ -650,6 +976,7 @@
                 if (this.solved.has(idx)) continue;
 
                 this.solved.set(idx, blockData);
+                if (idx > this._highestSolved) this._highestSolved = idx;
                 newlySolved.push(idx);
 
                 // Peel this solved block out of all pending equations
@@ -754,6 +1081,7 @@
             for (let col = 0; col < numVars; col++) {
                 const blockIdx = unsolved[col];
                 this.solved.set(blockIdx, rows[col].data);
+                if (blockIdx > this._highestSolved) this._highestSolved = blockIdx;
                 newlySolved.push(blockIdx);
             }
             this.pending = [];
@@ -780,14 +1108,19 @@
     }
 
     /**
-     * Build compact Duplex readiness / mutual-visibility beacon:
-     *   FT1PING|<peerId>|<seenPeerIdOrDash>|<crc32>
+     * Build compact Duplex readiness / mutual-visibility beacon (optionally carrying ECDH P-256 public key):
+     *   Plaintext: FT1PING|<peerId>|<seenPeerIdOrDash>|<crc32>
+     *   E2EE:      FT1PING|<peerId>|<seenPeerIdOrDash>|<pubKeyB64u>|<crc32>
      * When Device B sees Device A, Device B sets seenPeerId = A so Device A knows
-     * BOTH cameras can see BOTH screens (MUTUAL LOCKED).
+     * BOTH cameras can see BOTH screens (MUTUAL LOCKED) and both derive the same AES-256-GCM key.
      */
-    function buildPingPacket(peerId, seenPeerId = null) {
+    function buildPingPacket(peerId, seenPeerId = null, publicKeyB64u = null) {
         const safePeer = sanitizeToken(peerId, createSessionId());
         const safeSeen = seenPeerId ? sanitizeToken(seenPeerId, '-') : '-';
+        if (publicKeyB64u && /^[A-Za-z0-9\-_]{80,100}$/.test(String(publicKeyB64u))) {
+            const body = `${PING_PREFIX}|${safePeer}|${safeSeen}|${publicKeyB64u}`;
+            return `${body}|${crc32StringHex(body)}`;
+        }
         const body = `${PING_PREFIX}|${safePeer}|${safeSeen}`;
         return `${body}|${crc32StringHex(body)}`;
     }
@@ -797,6 +1130,22 @@
         const clean = rawText.trim();
         if (!clean.startsWith(`${PING_PREFIX}|`)) return null;
         const parts = clean.split('|');
+
+        // 5-part E2EE format: FT1PING|<peerId>|<seenPeerId>|<pubKeyB64u>|<crc32>
+        if (parts.length === 5 && parts[0] === PING_PREFIX) {
+            const [prefix, peerId, seenRaw, pubKeyB64u, checksum] = parts;
+            if (!peerId || !/^[A-Za-z0-9\-_]{80,100}$/.test(pubKeyB64u) || !/^[0-9a-fA-F]{8}$/.test(checksum)) {
+                return null;
+            }
+            const body = `${prefix}|${peerId}|${seenRaw}|${pubKeyB64u}`;
+            if (crc32StringHex(body) !== checksum.toLowerCase()) return null;
+            return {
+                type: 'PING',
+                peerId: peerId,
+                seenPeerId: (seenRaw && seenRaw !== '-') ? seenRaw : null,
+                publicKey: pubKeyB64u
+            };
+        }
 
         // 4-part format: FT1PING|<peerId>|<seenPeerId>|<crc32>
         if (parts.length === 4 && parts[0] === PING_PREFIX) {
@@ -1269,6 +1618,7 @@
         FIN_PREFIX: FIN_PREFIX,
         BYE_PREFIX: BYE_PREFIX,
         BYEACK_PREFIX: BYEACK_PREFIX,
+        MAX_BLOCKS: MAX_BLOCKS,
         crc32Bytes: crc32Bytes,
         crc32Hex: crc32Hex,
         utf8Encode: utf8Encode,
@@ -1276,6 +1626,10 @@
         bytesToBase64Url: bytesToBase64Url,
         base64UrlToBytes: base64UrlToBytes,
         getDropletIndices: getDropletIndices,
+        isCryptoSupported: isCryptoSupported,
+        generateEcdhKeyPair: generateEcdhKeyPair,
+        deriveEcdhSessionKey: deriveEcdhSessionKey,
+        inspectEnvelopeHeader: inspectEnvelopeHeader,
         packEnvelope: packEnvelope,
         unpackEnvelope: unpackEnvelope,
         parseDropletPacket: parseDropletPacket,

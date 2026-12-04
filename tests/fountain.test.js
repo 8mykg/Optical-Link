@@ -413,3 +413,146 @@ test('DuplexArqSender respects RTT retry cooldown so stale ACKs do not halt syst
   assert.equal(retry2.isSelectiveRetry, true);
   assert.equal(retry2.seq, 2);
 });
+
+test('parseDropletPacket and FountainDecoder support large files with K > 10000 (e.g. 3.6MB FLAC at 64B blocks)', () => {
+  const K = 59069;
+  const blockSize = 64;
+  const totalBytes = K * blockSize - 17;
+  const payload = new Uint8Array(blockSize);
+  payload.fill(0x5a);
+  const b64 = Fountain.bytesToBase64Url(payload);
+
+  const makePacket = (seq) => {
+    const body = `FT1|flac01|${seq}|${K}|${totalBytes}|${blockSize}|${b64}`;
+    const crc = Fountain.crc32Hex(Fountain.utf8Encode(body));
+    return `${body}|${crc}`;
+  };
+
+  const p0 = Fountain.parseDropletPacket(makePacket(0));
+  assert.ok(p0 !== null, 'K=59069 packet must be accepted (previously rejected at K>10000)');
+  assert.equal(p0.K, K);
+
+  const decoder = new Fountain.FountainDecoder();
+  const r0 = decoder.addPacket(p0);
+  assert.equal(r0.accepted, true);
+  assert.equal(r0.stats.solvedCount, 1);
+  assert.equal(r0.stats.highestSolved, 1);
+  assert.equal(r0.stats.firstUnsolved, 2);
+
+  // Out-of-order packet near the end
+  const rLast = decoder.addPacket(makePacket(K - 1));
+  assert.equal(rLast.accepted, true);
+  assert.equal(rLast.stats.solvedCount, 2);
+  assert.equal(rLast.stats.highestSolved, K);
+  assert.deepEqual(decoder.getMissingIndices(4), [1, 2, 3, 4]);
+});
+
+test('Optical ECDH P-256 key exchange via FT1PING derives identical safety code and encrypts/decrypts AES-256-GCM', async () => {
+  assert.equal(Fountain.isCryptoSupported(), true);
+
+  const keyA = await Fountain.generateEcdhKeyPair();
+  const keyB = await Fountain.generateEcdhKeyPair();
+  const keyEve = await Fountain.generateEcdhKeyPair();
+
+  // Exchange public keys inside compact 5-part FT1PING beacons
+  const pingA = Fountain.buildPingPacket('peerA', null, keyA.publicKeyB64u);
+  const pingB = Fountain.buildPingPacket('peerB', 'peerA', keyB.publicKeyB64u);
+  assert.ok(pingA.length <= 125, `Expected compact E2EE PING QR, got ${pingA.length} chars`);
+  assert.ok(pingB.length <= 125);
+
+  const parsedA = Fountain.parsePingPacket(pingA);
+  const parsedB = Fountain.parsePingPacket(pingB);
+  assert.equal(parsedA.peerId, 'peerA');
+  assert.equal(parsedA.publicKey, keyA.publicKeyB64u);
+  assert.equal(parsedB.seenPeerId, 'peerA');
+  assert.equal(parsedB.publicKey, keyB.publicKeyB64u);
+
+  // Both sides derive identical session key & 8-hex safety verification code
+  const sessA = await Fountain.deriveEcdhSessionKey(keyA, parsedB.publicKey);
+  const sessB = await Fountain.deriveEcdhSessionKey(keyB, parsedA.publicKey);
+  const sessEve = await Fountain.deriveEcdhSessionKey(keyEve, parsedA.publicKey);
+
+  assert.match(sessA.safetyCode, /^[0-9A-F]{4}-[0-9A-F]{4}$/);
+  assert.equal(sessA.safetyCode, sessB.safetyCode);
+  assert.notEqual(sessA.safetyCode, sessEve.safetyCode);
+
+  // Encrypt payload with secret filename and secret content
+  const secretBytes = Fountain.utf8Encode('Top-secret optical transfer payload 1234567890!');
+  const packed = await Fountain.packEnvelope(secretBytes, {
+    name: 'top-secret-blueprint.txt',
+    mime: 'text/plain;charset=utf-8',
+    encryption: { mode: 'ecdh', aesKey: sessA.aesKey, safetyCode: sessA.safetyCode }
+  });
+
+  assert.equal(packed.encrypted, true);
+  assert.equal(packed.encryptionMode, 'ecdh');
+
+  // Wire envelope must NOT leak inner filename or plaintext
+  const wireAscii = Buffer.from(packed.envelope).toString('utf8');
+  assert.equal(wireAscii.includes('top-secret-blueprint.txt'), false);
+  assert.equal(wireAscii.includes('Top-secret optical'), false);
+
+  // Missing key fails with ECDH_KEY_REQUIRED
+  await assert.rejects(
+    () => Fountain.unpackEnvelope(packed.envelope),
+    (err) => err && err.code === 'ECDH_KEY_REQUIRED'
+  );
+
+  // Wrong peer key (Eve) fails with DECRYPT_FAILED
+  await assert.rejects(
+    () => Fountain.unpackEnvelope(packed.envelope, { aesKey: sessEve.aesKey }),
+    (err) => err && err.code === 'DECRYPT_FAILED'
+  );
+
+  // Intended peer B decrypts losslessly and outerCrc32 matches packed.meta.crc32 for Duplex ARQ ACK
+  const restored = await Fountain.unpackEnvelope(packed.envelope, { aesKey: sessB.aesKey });
+  assert.equal(restored.verified, true);
+  assert.equal(restored.encrypted, true);
+  assert.equal(restored.encryptionMode, 'ecdh');
+  assert.equal(restored.safetyCode, sessA.safetyCode);
+  assert.equal(restored.outerCrc32, packed.meta.crc32);
+  assert.equal(restored.meta.name, 'top-secret-blueprint.txt');
+  assert.deepEqual(restored.data, secretBytes);
+});
+
+test('One-way Passphrase E2EE (PBKDF2-SHA256 + AES-256-GCM) hides metadata and rejects wrong passphrases or tampering', async () => {
+  const payload = new Uint8Array(crypto.randomBytes(512));
+  const packed = await Fountain.packEnvelope(payload, {
+    name: 'private-photo.webp',
+    mime: 'image/webp',
+    encryption: { mode: 'passphrase', passphrase: 'optical-secret-pass', iterations: 20000 }
+  });
+
+  assert.equal(packed.encrypted, true);
+  assert.equal(packed.encryptionMode, 'passphrase');
+  assert.equal(Buffer.from(packed.envelope).toString('utf8').includes('private-photo.webp'), false);
+
+  // Missing passphrase throws PASSPHRASE_REQUIRED so UI can prompt post-transfer unlock
+  await assert.rejects(
+    () => Fountain.unpackEnvelope(packed.envelope),
+    (err) => err && err.code === 'PASSPHRASE_REQUIRED'
+  );
+
+  // Wrong passphrase throws DECRYPT_FAILED
+  await assert.rejects(
+    () => Fountain.unpackEnvelope(packed.envelope, { passphrase: 'wrong-password' }),
+    (err) => err && err.code === 'DECRYPT_FAILED'
+  );
+
+  // Flipping a single bit in ciphertext fails integrity/auth verification
+  const tampered = packed.envelope.slice();
+  tampered[tampered.length - 1] ^= 0x01;
+  await assert.rejects(
+    () => Fountain.unpackEnvelope(tampered, { passphrase: 'optical-secret-pass' }),
+    (err) => err && err.code === 'DECRYPT_FAILED'
+  );
+
+  // Correct passphrase restores full binary + hidden filename/MIME losslessly
+  const restored = await Fountain.unpackEnvelope(packed.envelope, { passphrase: 'optical-secret-pass' });
+  assert.equal(restored.verified, true);
+  assert.equal(restored.encrypted, true);
+  assert.equal(restored.encryptionMode, 'passphrase');
+  assert.equal(restored.meta.name, 'private-photo.webp');
+  assert.equal(restored.meta.mime, 'image/webp');
+  assert.deepEqual(restored.data, payload);
+});
