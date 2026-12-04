@@ -26,7 +26,9 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
   - 相手からの ACK 捕捉率と停滞検知に基づき、送信速度を `2〜18 FPS` の範囲で自動調整（スロースタート / 輻輳回避 / 乗算バックオフ）。
 - **双方向送受信履歴 (Exchange Log)**: やり取りしたファイル・メッセージの履歴と `CRC32 配送確認済` ステータスを一覧表示。
 
-### 3. 高速スキャン & UI 設計
+### 3. 完全オフライン PWA & 画像自動軽量化 & UI 設計
+- **完全オフライン PWA（CDN ゼロ依存）**: `vendor/qrcode.min.js` / `vendor/jsQR.min.js` をローカル同梱し、`manifest.json` + Service Worker (`sw.js`) で事前キャッシュ。一度開けば機内モード（`AIRGAP`）のままホーム画面から起動して送受信できます。
+- **送信前の画像軽量化プリセット**: 画像ファイル選択時に `軽量 512px` / `超高速 256px` / `高画質 800px` / `元画像` を1タップ選択可能。WebP と JPEG の小さい方を自動採用し、元画像の方が小さい場合は自動で無劣化送信を維持します。
 - **ネイティブ `BarcodeDetector` 優先対応**: macOS（Apple Vision 経由）や Android Chrome 等で OS ハードウェア高速デコードを使用。非対応環境は 720p 自動最適化＋同一フレームスキップ付きの `jsQR` へ自動フォールバック。
 - **非スクロール光学ステージ + 独立スクロールパネル**: デスクトップ表示では左側の QR / カメラ表示領域を画面に固定し、右側の `操作・設定` と `計測・デバッグ` タブだけを独立スクロール可能。テレメトリやログを見ても QR が画面外へ流れません。
 - **ライト / ダークモード切替**: 純白ベース (`#ffffff`) のミニマル UI とダークモード (`#09090b`) を切替・保存可能。
@@ -43,9 +45,11 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 
 ## ディレクトリ構成
 
-- `index.html` : Web UI（固定光学ステージ・タブ切替インスペクタ・送受信・双方向 ARQ・スパークライン計測）
+- `index.html` : Web UI（固定光学ステージ・タブ切替インスペクタ・送受信・双方向 ARQ・画像軽量化・スパークライン計測）
 - `FountainTransport.js` : バイナリエンベロープ・Gzip・Systematic LT 噴水符号・GF(2) ソルバ・Duplex ARQ (`FT1PING` / `FT1ACK` / `FT1FIN`)・AIMD 輻輳制御 (`OpticalRateController`)
 - `Calculation.js` : Classic テキスト方式のチャンク分割・チェックサム・ACK 状態管理
+- `vendor/` : ローカル同梱の `qrcode.min.js` / `jsQR.min.js`（外部 CDN 不要）
+- `manifest.json` / `sw.js` / `icons/` : 完全オフライン動作・ホーム画面追加用 PWA アセット
 - `tests/fountain.test.js` / `tests/calculation.test.js` : Node 標準テストランナー (`node --test`) によるユニットテスト群
 - `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Web 版 Classic パケット互換）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト

@@ -3,11 +3,19 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" id="meta-theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Optical Link">
     <title>Optical Link — QR Data Communication</title>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+
+    <script src="./vendor/qrcode.min.js"></script>
+    <script src="./vendor/jsQR.min.js"></script>
     <script src="./Calculation.js"></script>
     <script src="./FountainTransport.js"></script>
 
@@ -1426,6 +1434,10 @@
             </div>
 
             <div class="header-actions">
+                <div class="state-pill" id="offline-pill" data-state="idle" title="オフライン動作対応状況">
+                    <span class="state-dot"></span>
+                    <span id="offline-pill-text">LOCAL</span>
+                </div>
                 <div class="state-pill" id="header-state-pill" data-state="idle">
                     <span class="state-dot"></span>
                     <span id="header-state-text">IDLE</span>
@@ -1657,6 +1669,15 @@
                                 <label for="file-input">送信ファイル (画像 / 音声 / テキスト / バイナリ)</label>
                                 <div class="file-drop">
                                     <input type="file" id="file-input" onchange="handleFileSelection()">
+                                    <div id="image-opt-bar" style="display:none; margin-top:4px;">
+                                        <label for="image-preset-select" style="margin-bottom:4px; font-size:11.5px;">画像軽量化プリセット（送信前に自動リサイズ）</label>
+                                        <select id="image-preset-select" onchange="handleImagePresetChange()">
+                                            <option value="auto-512" selected>軽量 512px (推奨・数秒で転送)</option>
+                                            <option value="fast-256">超高速 256px (最小サイズ・サムネイル級)</option>
+                                            <option value="medium-800">高画質 800px (バランス重視)</option>
+                                            <option value="original">元画像のまま (無劣化送信)</option>
+                                        </select>
+                                    </div>
                                     <div class="file-summary" id="file-summary">
                                         <div class="file-summary-head">
                                             <img class="file-thumb" id="file-thumb" alt="preview">
@@ -1894,7 +1915,10 @@
         let fountainDecoder = new FountainTransport.FountainDecoder();
         let activeResultObjectUrl = null;
         let selectedFileThumbUrl = null;
+        let preparedFilePayload = null;       // Cached optimized file payload ({ bytes, name, mime, originalSize, optimized, note })
+        let preparedFileKey = null;
         let lastFountainIntegrity = 'none';
+        let swOfflineReady = false;
 
         // Duplex ARQ runtime state
         const localPeerId = 'p' + Math.random().toString(36).slice(2, 7);
@@ -2168,6 +2192,8 @@
             document.documentElement.setAttribute('data-theme', normalized);
             const label = document.getElementById('theme-label');
             if (label) label.innerText = normalized === 'dark' ? 'Light' : 'Dark';
+            const metaTheme = document.getElementById('meta-theme-color');
+            if (metaTheme) metaTheme.setAttribute('content', normalized === 'dark' ? '#09090b' : '#ffffff');
             try {
                 localStorage.setItem('optical-link-theme', normalized);
             } catch (_) {
@@ -2176,6 +2202,51 @@
             if (typeof drawPerfChart === 'function') {
                 requestAnimationFrame(drawPerfChart);
             }
+        }
+
+        function updateOfflinePill() {
+            const pill = document.getElementById('offline-pill');
+            const text = document.getElementById('offline-pill-text');
+            if (!pill || !text) return;
+
+            if (!navigator.onLine) {
+                pill.setAttribute('data-state', 'active');
+                text.innerText = 'AIRGAP';
+            } else if (swOfflineReady) {
+                pill.setAttribute('data-state', 'done');
+                text.innerText = 'OFFLINE READY';
+            } else {
+                pill.setAttribute('data-state', 'idle');
+                text.innerText = 'LOCAL';
+            }
+        }
+
+        function initPwaOffline() {
+            window.addEventListener('online', updateOfflinePill);
+            window.addEventListener('offline', updateOfflinePill);
+            updateOfflinePill();
+
+            if (!('serviceWorker' in navigator)) return;
+            if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+
+            navigator.serviceWorker.register('./sw.js').then((reg) => {
+                if (reg.active || navigator.serviceWorker.controller) {
+                    swOfflineReady = true;
+                    updateOfflinePill();
+                }
+                const markReady = () => {
+                    swOfflineReady = true;
+                    updateOfflinePill();
+                };
+                if (reg.installing) {
+                    reg.installing.addEventListener('statechange', (e) => {
+                        if (e.target.state === 'activated') markReady();
+                    });
+                }
+                navigator.serviceWorker.ready.then(markReady).catch(() => { });
+            }).catch(() => {
+                // Service Worker registration failed (non-fatal)
+            });
         }
 
         function toggleTheme() {
@@ -2282,11 +2353,195 @@
             refreshFileEstimate();
         }
 
+        const IMAGE_PRESETS = {
+            'fast-256': { maxDim: 256, webpQ: 0.70, jpegQ: 0.72, tag: '256px' },
+            'auto-512': { maxDim: 512, webpQ: 0.76, jpegQ: 0.78, tag: '512px' },
+            'medium-800': { maxDim: 800, webpQ: 0.82, jpegQ: 0.84, tag: '800px' },
+            'original': null
+        };
+
+        function canvasToBlobAsync(canvas, mime, quality) {
+            return new Promise((resolve) => {
+                try {
+                    canvas.toBlob((blob) => resolve(blob || null), mime, quality);
+                } catch (_) {
+                    resolve(null);
+                }
+            });
+        }
+
+        function decodeImageElement(file) {
+            return new Promise((resolve, reject) => {
+                const url = URL.createObjectURL(file);
+                const img = new Image();
+                img.onload = () => {
+                    URL.revokeObjectURL(url);
+                    resolve(img);
+                };
+                img.onerror = () => {
+                    URL.revokeObjectURL(url);
+                    reject(new Error('画像のデコードに失敗しました。'));
+                };
+                img.src = url;
+            });
+        }
+
+        function buildOptimizedImageName(originalName, tag, mime) {
+            const ext = mime === 'image/webp' ? 'webp' : 'jpg';
+            const dotIdx = originalName.lastIndexOf('.');
+            const base = dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName;
+            return `${base}_${tag}.${ext}`;
+        }
+
+        async function prepareSelectedImageFile(file, presetId) {
+            const rawBytes = new Uint8Array(await file.arrayBuffer());
+            const preset = IMAGE_PRESETS[presetId] || null;
+            if (!preset) {
+                return {
+                    bytes: rawBytes,
+                    name: file.name,
+                    mime: file.type || 'image/png',
+                    originalSize: rawBytes.length,
+                    optimized: false,
+                    note: '元画像'
+                };
+            }
+
+            let source = null;
+            let srcW = 0;
+            let srcH = 0;
+            let closeBitmap = false;
+            try {
+                if (typeof createImageBitmap === 'function') {
+                    source = await createImageBitmap(file);
+                    srcW = source.width;
+                    srcH = source.height;
+                    closeBitmap = true;
+                } else {
+                    source = await decodeImageElement(file);
+                    srcW = source.naturalWidth || source.width;
+                    srcH = source.naturalHeight || source.height;
+                }
+
+                if (!srcW || !srcH) {
+                    throw new Error('画像サイズを取得できませんでした。');
+                }
+
+                const longest = Math.max(srcW, srcH);
+                const scale = longest > preset.maxDim ? (preset.maxDim / longest) : 1;
+                const dstW = Math.max(1, Math.round(srcW * scale));
+                const dstH = Math.max(1, Math.round(srcH * scale));
+
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = dstW;
+                offCanvas.height = dstH;
+                const ctx = offCanvas.getContext('2d');
+                ctx.imageSmoothingEnabled = true;
+                ctx.imageSmoothingQuality = 'high';
+                ctx.drawImage(source, 0, 0, dstW, dstH);
+
+                const webpBlob = await canvasToBlobAsync(offCanvas, 'image/webp', preset.webpQ);
+
+                // JPEG 用は透過背景を白で塗りつぶしてからエンコード
+                const jpegCanvas = document.createElement('canvas');
+                jpegCanvas.width = dstW;
+                jpegCanvas.height = dstH;
+                const jCtx = jpegCanvas.getContext('2d');
+                jCtx.fillStyle = '#ffffff';
+                jCtx.fillRect(0, 0, dstW, dstH);
+                jCtx.drawImage(offCanvas, 0, 0);
+                const jpegBlob = await canvasToBlobAsync(jpegCanvas, 'image/jpeg', preset.jpegQ);
+
+                // WebP と JPEG のうち実際に小さく出力された方を選ぶ
+                let bestBlob = null;
+                if (webpBlob && webpBlob.type === 'image/webp' && jpegBlob) {
+                    bestBlob = webpBlob.size <= jpegBlob.size ? webpBlob : jpegBlob;
+                } else if (webpBlob && webpBlob.type === 'image/webp') {
+                    bestBlob = webpBlob;
+                } else if (jpegBlob) {
+                    bestBlob = jpegBlob;
+                }
+
+                if (!bestBlob || bestBlob.size >= rawBytes.length) {
+                    return {
+                        bytes: rawBytes,
+                        name: file.name,
+                        mime: file.type || 'image/png',
+                        originalSize: rawBytes.length,
+                        width: srcW,
+                        height: srcH,
+                        optimized: false,
+                        note: `${srcW}x${srcH} 元画像が最小`
+                    };
+                }
+
+                const outBytes = new Uint8Array(await bestBlob.arrayBuffer());
+                const outMime = bestBlob.type || 'image/jpeg';
+                const outName = buildOptimizedImageName(file.name, preset.tag, outMime);
+                const savedPct = Math.round((1 - (outBytes.length / rawBytes.length)) * 100);
+
+                return {
+                    bytes: outBytes,
+                    name: outName,
+                    mime: outMime,
+                    originalSize: rawBytes.length,
+                    width: dstW,
+                    height: dstH,
+                    optimized: true,
+                    note: `${dstW}x${dstH} ${outMime === 'image/webp' ? 'WebP' : 'JPEG'} (-${savedPct}%)`
+                };
+            } finally {
+                if (closeBitmap && source && typeof source.close === 'function') {
+                    source.close();
+                }
+            }
+        }
+
+        async function getPreparedFilePayload(file) {
+            const isImage = Boolean(file.type && file.type.startsWith('image/'));
+            const presetId = isImage
+                ? (document.getElementById('image-preset-select')?.value || 'auto-512')
+                : 'original';
+            const key = `${file.name}|${file.size}|${file.lastModified}|${presetId}`;
+            if (preparedFilePayload && preparedFileKey === key) {
+                return preparedFilePayload;
+            }
+
+            let result;
+            if (isImage) {
+                result = await prepareSelectedImageFile(file, presetId);
+            } else {
+                const rawBytes = new Uint8Array(await file.arrayBuffer());
+                result = {
+                    bytes: rawBytes,
+                    name: file.name,
+                    mime: file.type || 'application/octet-stream',
+                    originalSize: rawBytes.length,
+                    optimized: false,
+                    note: ''
+                };
+            }
+
+            preparedFilePayload = result;
+            preparedFileKey = key;
+            return result;
+        }
+
+        async function handleImagePresetChange() {
+            preparedFilePayload = null;
+            preparedFileKey = null;
+            await refreshFileEstimate();
+        }
+
         async function handleFileSelection() {
             const input = document.getElementById('file-input');
             const summary = document.getElementById('file-summary');
             const thumb = document.getElementById('file-thumb');
+            const optBar = document.getElementById('image-opt-bar');
             const file = input.files && input.files[0];
+
+            preparedFilePayload = null;
+            preparedFileKey = null;
 
             if (selectedFileThumbUrl) {
                 URL.revokeObjectURL(selectedFileThumbUrl);
@@ -2297,8 +2552,12 @@
 
             if (!file) {
                 summary.style.display = 'none';
+                if (optBar) optBar.style.display = 'none';
                 return;
             }
+
+            const isImage = Boolean(file.type && file.type.startsWith('image/'));
+            if (optBar) optBar.style.display = isImage ? 'block' : 'none';
 
             // バイナリファイルが選ばれたら自動的に Fountain モードへ切り替え
             const isTextLike = (file.type && file.type.startsWith('text/')) || /\.(txt|md|json|csv|xml|log)$/i.test(file.name);
@@ -2307,15 +2566,9 @@
                 handleEngineChange();
             }
 
-            if (file.type && file.type.startsWith('image/')) {
-                selectedFileThumbUrl = URL.createObjectURL(file);
-                thumb.src = selectedFileThumbUrl;
-                thumb.style.display = 'block';
-            }
-
             summary.style.display = 'block';
             document.getElementById('file-meta-name').innerText = file.name;
-            document.getElementById('file-meta-stats').innerText = '圧縮サイズを計算中...';
+            document.getElementById('file-meta-stats').innerText = isImage ? '画像最適化と圧縮サイズを計算中...' : '圧縮サイズを計算中...';
             await refreshFileEstimate();
         }
 
@@ -2324,32 +2577,46 @@
             const file = input && input.files && input.files[0];
             if (!file) return;
 
+            const nameEl = document.getElementById('file-meta-name');
             const statsEl = document.getElementById('file-meta-stats');
+            const thumb = document.getElementById('file-thumb');
             const engine = document.getElementById('engine-select').value;
             const fps = clampInt(document.getElementById('fps-input').value, 1, 30, 5);
             const gridSize = clampInt(document.getElementById('grid-size').value, 1, 4, 1);
 
             if (engine === 'classic') {
+                nameEl.innerText = file.name;
                 statsEl.innerText = `${formatBytes(file.size)} | Classic (テキスト専用)`;
                 return;
             }
 
             try {
-                const rawBytes = new Uint8Array(await file.arrayBuffer());
+                const prepared = await getPreparedFilePayload(file);
+
+                if (prepared.mime && prepared.mime.startsWith('image/')) {
+                    if (selectedFileThumbUrl) URL.revokeObjectURL(selectedFileThumbUrl);
+                    selectedFileThumbUrl = URL.createObjectURL(new Blob([prepared.bytes], { type: prepared.mime }));
+                    thumb.src = selectedFileThumbUrl;
+                    thumb.style.display = 'block';
+                }
+
                 const allowCompress = document.getElementById('compress-checkbox').checked;
                 const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
-                const packed = await FountainTransport.packEnvelope(rawBytes, {
-                    name: file.name,
-                    mime: file.type || 'application/octet-stream',
+                const packed = await FountainTransport.packEnvelope(prepared.bytes, {
+                    name: prepared.name,
+                    mime: prepared.mime,
                     compress: allowCompress
                 });
                 const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
                 const estSec = Math.max(1, Math.ceil(K / (fps * gridSize * gridSize)));
                 const compText = packed.compressed
                     ? `gzip -${Math.round(packed.savedRatio * 100)}%`
-                    : 'raw';
-                statsEl.innerText = `${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (~${estSec}s)`;
+                    : (prepared.note || 'raw');
+
+                nameEl.innerText = prepared.optimized ? `${file.name} -> ${prepared.name}` : prepared.name;
+                statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (~${estSec}s)`;
             } catch (_) {
+                nameEl.innerText = file.name;
                 statsEl.innerText = `${formatBytes(file.size)} | ${file.type || 'binary'}`;
             }
         }
@@ -2930,14 +3197,14 @@
                 if (!file) {
                     throw new Error('送信ファイルを選択してください。');
                 }
-                const bytes = new Uint8Array(await file.arrayBuffer());
-                if (bytes.length === 0) {
+                const prepared = await getPreparedFilePayload(file);
+                if (!prepared.bytes || prepared.bytes.length === 0) {
                     throw new Error('選択されたファイルが空です。');
                 }
                 return {
-                    bytes: bytes,
-                    name: file.name,
-                    mime: file.type || 'application/octet-stream'
+                    bytes: prepared.bytes,
+                    name: prepared.name,
+                    mime: prepared.mime
                 };
             }
 
@@ -5180,6 +5447,7 @@
             }
             handleEngineChange();
             initScannerCapabilities();
+            initPwaOffline();
             drawPerfChart();
             loadCameras(false);
         };
