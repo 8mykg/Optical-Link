@@ -398,6 +398,7 @@
         select,
         input[type="number"],
         input[type="text"],
+        input[type="password"],
         textarea {
             width: 100%;
             padding: 8px 10px;
@@ -661,9 +662,15 @@
         .viewport-stage.is-duplex {
             flex-direction: row;
             flex-wrap: wrap;
-            align-items: flex-start;
+            align-items: center;
+            align-content: center;
             justify-content: center;
-            gap: 18px;
+            gap: 20px;
+        }
+
+        .viewport-stage.is-duplex.is-cam-hidden {
+            flex-direction: column;
+            gap: 12px;
         }
 
         .duplex-qr-col {
@@ -672,7 +679,7 @@
             align-items: center;
             gap: 8px;
             flex: 1 1 300px;
-            max-width: 440px;
+            max-width: min(460px, 60vh);
         }
 
         .duplex-qr-col.is-visible {
@@ -725,9 +732,45 @@
         }
 
         .viewport-stage.is-duplex .duplex-cam-col {
-            width: 210px;
-            max-width: 210px;
-            flex: 0 0 210px;
+            width: 230px;
+            max-width: 250px;
+            flex: 0 1 230px;
+        }
+
+        .viewport-stage.is-duplex.is-cam-hidden .duplex-cam-col {
+            width: 100%;
+            max-width: 440px;
+            flex: 0 0 auto;
+        }
+
+        /* Keep video actively decoding off-screen when preview is hidden */
+        .viewport-stage.is-cam-hidden .video-container {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            opacity: 0.001;
+            pointer-events: none;
+            overflow: hidden;
+            border: 0;
+        }
+
+        .cam-hidden-notice {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-radius: var(--radius-sm);
+            border: 1px dashed var(--border-strong);
+            background: var(--bg);
+            color: var(--text-muted);
+            font-size: 12px;
+            font-family: var(--font-mono);
+            text-align: center;
+        }
+
+        .viewport-stage.is-cam-hidden .cam-hidden-notice {
+            display: flex;
         }
 
         .duplex-cam-col.is-visible {
@@ -1109,13 +1152,23 @@
         .passphrase-row {
             display: flex;
             gap: 6px;
-            align-items: center;
+            align-items: stretch;
             margin-top: 6px;
         }
 
         .passphrase-row input {
-            flex: 1;
+            flex: 1 1 auto;
             min-width: 0;
+        }
+
+        .passphrase-row .icon-btn,
+        .passphrase-row .btn {
+            flex: 0 0 auto;
+            width: auto;
+            white-space: nowrap;
+            height: auto;
+            min-height: 36px;
+            padding: 0 12px;
         }
 
         .unlock-box {
@@ -1552,6 +1605,18 @@
                         <button type="button" class="icon-btn" id="btn-stage-stop" onclick="stopTransmission()" style="display:none; color: var(--status-danger); border-color: var(--status-danger);">
                             停止
                         </button>
+                        <button type="button" class="icon-btn" id="btn-cam-preview" onclick="toggleCamPreview()" style="display:none;" title="カメラプレビューの表示/非表示を切替（スキャン自体は継続します）">
+                            <svg class="ico" id="icon-cam-vis-on" viewBox="0 0 24 24">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <svg class="ico" id="icon-cam-vis-off" viewBox="0 0 24 24" style="display:none;">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                            <span id="cam-preview-label">プレビュー非表示</span>
+                        </button>
                         <button type="button" class="icon-btn" id="btn-theater" onclick="toggleTheaterMode()">
                             <svg class="ico" viewBox="0 0 24 24">
                                 <polyline points="15 3 21 3 21 9"></polyline>
@@ -1598,6 +1663,13 @@
                             <video id="receive-video" autoplay playsinline></video>
                             <canvas id="camera-overlay-canvas"></canvas>
                             <div id="roi-overlay"></div>
+                        </div>
+                        <div class="cam-hidden-notice" id="cam-hidden-notice">
+                            <svg class="ico" viewBox="0 0 24 24">
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+                                <line x1="1" y1="1" x2="23" y2="23"></line>
+                            </svg>
+                            <span>カメラプレビュー非表示中（バックグラウンドでスキャン稼働中）</span>
                         </div>
                     </div>
                     <canvas id="scan-canvas" style="display:none;"></canvas>
@@ -1749,6 +1821,11 @@
                                 <span>E2EE 光鍵交換を有効にする (ECDH P-256 + AES-256-GCM)</span>
                             </label>
                             <div class="hint-text" id="duplex-e2ee-hint">相互認識ビーコン上で一時公開鍵を自動交換し、ファイル名・中身とも完全暗号化します（セッション終了時に鍵破棄）。</div>
+                            <label class="checkbox-row" style="margin-top:8px;">
+                                <input type="checkbox" id="duplex-auto-disconnect-checkbox" checked onchange="saveAutoDisconnectPref()">
+                                <span>送受信完了後に自動でリンクを切断する</span>
+                            </label>
+                            <div class="hint-text">配送確認 (`DELIVERED` / `FIN`) が完了したら自動でカメラとリンクを終了します（復元データと履歴は保持）。</div>
                         </div>
 
                         <div id="section-sender-options">
@@ -2135,12 +2212,15 @@
         const QR_MATRIX_CACHE_LIMIT = 256;
         const qrMatrixCache = new Map();
 
-        // Synthesized Web Audio chime state (100% offline, zero external files)
+        // Synthesized Web Audio chime & camera preview visibility state
         let audioCtx = null;
         let soundEnabled = true;
+        let camPreviewVisible = true;
         try {
             const savedSound = localStorage.getItem('optical-link-sound');
             if (savedSound === 'off') soundEnabled = false;
+            const savedCamPreview = localStorage.getItem('optical-link-cam-preview');
+            if (savedCamPreview === 'hidden') camPreviewVisible = false;
         } catch (_) {
             // ignore storage errors
         }
@@ -2534,6 +2614,52 @@
             }
         }
 
+        function applyCamPreviewVisibility() {
+            const stage = document.getElementById('viewport-stage');
+            const onIcon = document.getElementById('icon-cam-vis-on');
+            const offIcon = document.getElementById('icon-cam-vis-off');
+            const label = document.getElementById('cam-preview-label');
+            if (stage) stage.classList.toggle('is-cam-hidden', !camPreviewVisible);
+            if (onIcon) onIcon.style.display = camPreviewVisible ? 'none' : 'inline-block';
+            if (offIcon) offIcon.style.display = camPreviewVisible ? 'inline-block' : 'none';
+            if (label) label.innerText = camPreviewVisible ? 'プレビュー非表示' : 'プレビュー表示';
+        }
+
+        function toggleCamPreview() {
+            camPreviewVisible = !camPreviewVisible;
+            try {
+                localStorage.setItem('optical-link-cam-preview', camPreviewVisible ? 'visible' : 'hidden');
+            } catch (_) {
+                // ignore
+            }
+            applyCamPreviewVisibility();
+        }
+
+        function isAutoDisconnectEnabled() {
+            const cb = document.getElementById('duplex-auto-disconnect-checkbox');
+            return Boolean(cb && cb.checked);
+        }
+
+        function saveAutoDisconnectPref() {
+            try {
+                localStorage.setItem('optical-link-auto-close', isAutoDisconnectEnabled() ? 'on' : 'off');
+            } catch (_) {
+                // ignore
+            }
+        }
+
+        function initAutoDisconnectPref() {
+            const cb = document.getElementById('duplex-auto-disconnect-checkbox');
+            if (!cb) return;
+            try {
+                const saved = localStorage.getItem('optical-link-auto-close');
+                if (saved === 'off') cb.checked = false;
+                else if (saved === 'on') cb.checked = true;
+            } catch (_) {
+                // ignore
+            }
+        }
+
         function playOpticalTone(kind) {
             if (!soundEnabled) return;
             try {
@@ -2657,8 +2783,10 @@
 
             const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
             const recvPassGroup = document.getElementById('recv-passphrase-group');
+            const camPreviewBtn = document.getElementById('btn-cam-preview');
             if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = isDuplex ? 'none' : 'block';
             if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
+            if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
 
             if (isRecv || isDuplex) loadCameras(true);
         }
@@ -4784,7 +4912,7 @@
         }
 
         function stopTransmission(options = {}) {
-            const { preserveCompletion = false } = options;
+            const { preserveCompletion = false, finalHeaderText = 'DONE' } = options;
 
             transmissionToken += 1;
             isRunning = false;
@@ -4883,7 +5011,7 @@
                 updateTransportStatus();
                 log("システムを停止しました。");
             } else {
-                setHeaderState('done', 'DONE');
+                setHeaderState('done', finalHeaderText || 'DONE');
                 updateTransportStatus();
             }
         }
@@ -6309,7 +6437,13 @@
                 }
 
                 if (duplexState.phase === 'rx_done' && (Date.now() - duplexState.rxDoneAt) > 1500) {
-                    enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                    if (isAutoDisconnectEnabled()) {
+                        log('[DUPLEX] 受信完了後の自動終了を実行しました');
+                        playOpticalTone('bye');
+                        stopTransmission({ preserveCompletion: true, finalHeaderText: 'RX DONE' });
+                    } else {
+                        enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                    }
                 }
                 return;
             }
@@ -6322,7 +6456,13 @@
                 updatePeerLinkUi();
                 if (duplexState.phase === 'rx_done' && duplexState.rxDoneSessionId === fin.sessionId) {
                     log(`[DUPLEX] FIN受信 (session=${fin.sessionId}) — 相手側の配送確認完了を受領`);
-                    enterDuplexReady('双方向リンク待機中 — 送受信可能');
+                    if (isAutoDisconnectEnabled()) {
+                        log('[DUPLEX] 自動終了設定によりリンクとカメラを終了しました（復元データは保持）');
+                        playOpticalTone('bye');
+                        stopTransmission({ preserveCompletion: true, finalHeaderText: 'RX DONE' });
+                    } else {
+                        enterDuplexReady('双方向リンク待機中 — 送受信可能');
+                    }
                 }
                 return;
             }
@@ -6385,10 +6525,16 @@
                     log(`[DUPLEX DONE] 相手端末での完全受信・CRC32検証を確認しました (session=${stats.sessionId}, sent=${stats.sentCount}, retry=${stats.selectiveRetryCount})`);
                     updateTransportStatus();
 
-                    // FIN QR を 1.8 秒表示してから次の送受信待機状態へ戻る
+                    // FIN QR を 1.8 秒表示してから、自動終了 ON なら切断・OFF なら次の待機状態へ戻る
                     duplexState.finTimer = setTimeout(() => {
                         if (duplexState.active && duplexState.phase === 'fin') {
-                            enterDuplexReady('双方向リンク待機中 — 配送確認完了');
+                            if (isAutoDisconnectEnabled()) {
+                                log('[DUPLEX] 配送確認完了のため自動でリンクとカメラを終了しました');
+                                playOpticalTone('bye');
+                                stopTransmission({ preserveCompletion: true, finalHeaderText: 'DELIVERED' });
+                            } else {
+                                enterDuplexReady('双方向リンク待機中 — 配送確認完了');
+                            }
                         }
                     }, 1800);
                 }
@@ -6509,7 +6655,13 @@
 
                         duplexState.rxDoneTimer = setTimeout(() => {
                             if (duplexState.active && duplexState.phase === 'rx_done') {
-                                enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                                if (isAutoDisconnectEnabled()) {
+                                    log('[DUPLEX] 受信完了後の自動終了を実行しました');
+                                    playOpticalTone('bye');
+                                    stopTransmission({ preserveCompletion: true, finalHeaderText: 'RX DONE' });
+                                } else {
+                                    enterDuplexReady('双方向リンク待機中 — 受信完了済');
+                                }
                             }
                         }, 8000);
                     } catch (err) {
@@ -6658,6 +6810,8 @@
             handleEngineChange();
             setRoiMode('auto');
             updateSoundToggleUi();
+            applyCamPreviewVisibility();
+            initAutoDisconnectPref();
             initE2eeCapabilities();
             initScannerCapabilities();
             initPwaOffline();
