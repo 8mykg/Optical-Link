@@ -204,93 +204,276 @@
     }
 
     /**
-     * Blindly estimate camera black point, white point, and 3x3 spectral crosstalk matrix M
-     * directly from the captured frame pixels (no fixed geometry assumptions required!).
-     * Works for both CMY subtractive (light QR) and RGB additive (dark QR) palettes because
-     * both palettes contain pure R, G, B chromatic extremes!
+     * Render a high-contrast 8-patch Optical Color Calibration Chart (2x4 grid):
+     * Top row:    Red, Green, Blue, White
+     * Bottom row: Cyan, Magenta, Yellow, Black
+     * Allows the receiver camera to lock the exact display->camera 3x3 spectral crosstalk matrix.
      */
-    function estimateColorCalibration(rgba, width, height) {
-        const totalPixels = width * height;
-        const step = Math.max(1, Math.floor(totalPixels / 6000));
+    function renderCalibrationChartRgba(size, options = {}) {
+        const inverted = Boolean(options.inverted);
+        const s = Math.max(128, Math.floor(size));
+        const rgba = new Uint8ClampedArray(s * s * 4);
 
-        // Track top-N extreme pixels for robust outlier-resistant black, white, R, G, B estimation
-        const TOP_K = 12;
-        const darkSum = [0, 0, 0];
-        const brightSum = [0, 0, 0];
+        const bgR = inverted ? 9 : 255;
+        const bgG = inverted ? 9 : 255;
+        const bgB = inverted ? 11 : 255;
+        const hi = inverted ? 240 : 255;
+        const lo = inverted ? 9 : 0;
 
-        // Simple streaming extrema with soft averaging via sorted buckets
+        for (let p = 0; p < rgba.length; p += 4) {
+            rgba[p] = bgR;
+            rgba[p + 1] = bgG;
+            rgba[p + 2] = bgB;
+            rgba[p + 3] = 255;
+        }
+
+        const margin = Math.floor(s * 0.08);
+        const gap = Math.max(8, Math.floor(s * 0.025));
+        const cols = 4;
+        const rows = 2;
+        const headerReserve = Math.floor(s * 0.14);
+        const footerReserve = Math.floor(s * 0.12);
+        const gridW = s - margin * 2;
+        const gridH = s - margin - headerReserve - footerReserve;
+        const patchW = Math.floor((gridW - gap * (cols - 1)) / cols);
+        const patchH = Math.floor((gridH - gap * (rows - 1)) / rows);
+
+        const defs = [
+            { label: 'R', rgb: [hi, lo, lo], textLight: true },
+            { label: 'G', rgb: [lo, hi, lo], textLight: false },
+            { label: 'B', rgb: [lo, lo, hi], textLight: true },
+            { label: 'W', rgb: [hi, hi, hi], textLight: false },
+            { label: 'C', rgb: [lo, hi, hi], textLight: false },
+            { label: 'M', rgb: [hi, lo, hi], textLight: true },
+            { label: 'Y', rgb: [hi, hi, lo], textLight: false },
+            { label: 'K', rgb: [lo, lo, lo], textLight: true }
+        ];
+
+        const borderColor = inverted ? [90, 90, 100] : [180, 180, 190];
+        const patches = [];
+
+        for (let idx = 0; idx < defs.length; idx++) {
+            const r = Math.floor(idx / cols);
+            const c = idx % cols;
+            const px0 = margin + c * (patchW + gap);
+            const py0 = headerReserve + r * (patchH + gap);
+            const [pr, pg, pb] = defs[idx].rgb;
+
+            for (let dy = 0; dy < patchH; dy++) {
+                const isBorderY = dy < 2 || dy >= patchH - 2;
+                let dst = ((py0 + dy) * s + px0) * 4;
+                for (let dx = 0; dx < patchW; dx++) {
+                    const isBorder = isBorderY || dx < 2 || dx >= patchW - 2;
+                    rgba[dst] = isBorder ? borderColor[0] : pr;
+                    rgba[dst + 1] = isBorder ? borderColor[1] : pg;
+                    rgba[dst + 2] = isBorder ? borderColor[2] : pb;
+                    rgba[dst + 3] = 255;
+                    dst += 4;
+                }
+            }
+
+            patches.push({
+                label: defs[idx].label,
+                x: px0,
+                y: py0,
+                w: patchW,
+                h: patchH,
+                textLight: defs[idx].textLight
+            });
+        }
+
+        return {
+            data: rgba,
+            width: s,
+            height: s,
+            inverted: inverted,
+            patches: patches,
+            headerY: Math.floor(headerReserve * 0.58),
+            footerY: s - Math.floor(footerReserve * 0.48)
+        };
+    }
+
+    /**
+     * Build a validated, noise-safe 3x3 unmixing matrix from observed K, W, cR, cG, cB basis vectors.
+     * Applies Tikhonov-style diagonal damping if the inverse matrix would over-amplify sensor noise.
+     */
+    function buildCalibratedInverse(K, W, cR, cG, cB) {
+        const wr = Math.max(16, W[0] - K[0]);
+        const wg = Math.max(16, W[1] - K[1]);
+        const wb = Math.max(16, W[2] - K[2]);
+
+        // Normalize columns by white span to inspect diagonal dominance & condition stability
+        const M = [
+            cR[0], cG[0], cB[0],
+            cR[1], cG[1], cB[1],
+            cR[2], cG[2], cB[2]
+        ];
+
+        // Compute diagonal purity (channel separation score 0..100)
+        const rDiag = cR[0] > 0 ? cR[0] / Math.max(1, Math.abs(cR[0]) + Math.abs(cR[1]) + Math.abs(cR[2])) : 0;
+        const gDiag = cG[1] > 0 ? cG[1] / Math.max(1, Math.abs(cG[0]) + Math.abs(cG[1]) + Math.abs(cG[2])) : 0;
+        const bDiag = cB[2] > 0 ? cB[2] / Math.max(1, Math.abs(cB[0]) + Math.abs(cB[1]) + Math.abs(cB[2])) : 0;
+        const rawPurity = (rDiag + gDiag + bDiag) / 3;
+        // Ideal pure RGB has rawPurity = 1.0; uniform gray has 0.333
+        const qualityScore = Math.max(0, Math.min(100, Math.round(((rawPurity - 0.333) / 0.667) * 100)));
+
+        // Try exact inverse first; if off-diagonal gain would amplify noise > 3.6x, progressively blend M toward diag(M)
+        let invM = null;
+        const diagM = [
+            Math.max(12, cR[0]), 0, 0,
+            0, Math.max(12, cG[1]), 0,
+            0, 0, Math.max(12, cB[2])
+        ];
+        const alphas = [0, 0.15, 0.35, 0.6, 1.0];
+        for (let ai = 0; ai < alphas.length; ai++) {
+            const a = alphas[ai];
+            const blended = new Float32Array(9);
+            for (let k = 0; k < 9; k++) {
+                blended[k] = M[k] * (1 - a) + diagM[k] * a;
+            }
+            const cand = invert3x3(blended);
+            if (!cand) continue;
+
+            // Calibrate per-channel gain so white W maps cleanly to [1, 1, 1]
+            const wOut = [
+                cand[0] * wr + cand[1] * wg + cand[2] * wb,
+                cand[3] * wr + cand[4] * wg + cand[5] * wb,
+                cand[6] * wr + cand[7] * wg + cand[8] * wb
+            ];
+            let validScale = true;
+            for (let row = 0; row < 3; row++) {
+                if (!Number.isFinite(wOut[row]) || wOut[row] <= 0.18 || wOut[row] >= 5.5) {
+                    validScale = false;
+                    break;
+                }
+                const scale = 1 / wOut[row];
+                cand[row * 3 + 0] *= scale;
+                cand[row * 3 + 1] *= scale;
+                cand[row * 3 + 2] *= scale;
+            }
+            if (!validScale) continue;
+
+            // Check noise amplification norm: max_row sum_j |cand[i,j] * span_j|
+            let maxGain = 0;
+            for (let row = 0; row < 3; row++) {
+                const rowGain = Math.abs(cand[row * 3 + 0]) * wr
+                    + Math.abs(cand[row * 3 + 1]) * wg
+                    + Math.abs(cand[row * 3 + 2]) * wb;
+                if (rowGain > maxGain) maxGain = rowGain;
+            }
+            if (maxGain <= 3.8 || a === 1.0) {
+                invM = cand;
+                break;
+            }
+        }
+
+        return { invMatrix: invM, qualityScore: qualityScore };
+    }
+
+    /**
+     * Estimate camera black point, white point, and 3x3 spectral crosstalk matrix M
+     * directly from the captured frame pixels (supports ROI / centerFraction to ignore room clutter!).
+     */
+    function estimateColorCalibration(rgba, width, height, options = {}) {
+        let x0 = 0, y0 = 0, x1 = width, y1 = height;
+        if (options.roi) {
+            x0 = Math.max(0, Math.min(width - 1, Math.floor(options.roi.x)));
+            y0 = Math.max(0, Math.min(height - 1, Math.floor(options.roi.y)));
+            x1 = Math.max(x0 + 1, Math.min(width, Math.floor(options.roi.x + options.roi.w)));
+            y1 = Math.max(y0 + 1, Math.min(height, Math.floor(options.roi.y + options.roi.h)));
+        } else if (typeof options.centerFraction === 'number' && options.centerFraction > 0.1 && options.centerFraction < 1.0) {
+            const frac = options.centerFraction;
+            const rw = Math.max(16, Math.floor(width * frac));
+            const rh = Math.max(16, Math.floor(height * frac));
+            x0 = Math.floor((width - rw) / 2);
+            y0 = Math.floor((height - rh) / 2);
+            x1 = x0 + rw;
+            y1 = y0 + rh;
+        }
+
+        const roiW = x1 - x0;
+        const roiH = y1 - y0;
+        const roiPixels = roiW * roiH;
+        const stride = Math.max(1, Math.round(Math.sqrt(roiPixels / 5500)));
+
         let minLum = 1e9, maxLum = -1;
         let maxRScore = -1e9, maxGScore = -1e9, maxBScore = -1e9;
         let maxSat = 0;
 
-        // First quick pass: find global extrema scores
-        for (let p = 0; p < totalPixels; p += step) {
-            const idx = p * 4;
-            const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            if (lum < minLum) minLum = lum;
-            if (lum > maxLum) maxLum = lum;
+        for (let y = y0; y < y1; y += stride) {
+            const rowOff = y * width;
+            for (let x = x0; x < x1; x += stride) {
+                const idx = (rowOff + x) * 4;
+                const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                if (lum < minLum) minLum = lum;
+                if (lum > maxLum) maxLum = lum;
 
-            const rScore = r - Math.max(g, b);
-            const gScore = g - Math.max(r, b);
-            const bScore = b - Math.max(r, g);
-            if (rScore > maxRScore) maxRScore = rScore;
-            if (gScore > maxGScore) maxGScore = gScore;
-            if (bScore > maxBScore) maxBScore = bScore;
+                const rScore = r - Math.max(g, b);
+                const gScore = g - Math.max(r, b);
+                const bScore = b - Math.max(r, g);
+                if (rScore > maxRScore) maxRScore = rScore;
+                if (gScore > maxGScore) maxGScore = gScore;
+                if (bScore > maxBScore) maxBScore = bScore;
 
-            const sat = Math.max(r, g, b) - Math.min(r, g, b);
-            if (sat > maxSat) maxSat = sat;
+                const sat = Math.max(r, g, b) - Math.min(r, g, b);
+                if (sat > maxSat) maxSat = sat;
+            }
         }
 
         const lumSpan = maxLum - minLum;
-        // Detect if scene actually contains saturated R, G, B color channels
-        const hasColorSignal = lumSpan >= 40 && maxSat >= 42 && maxRScore >= 25 && maxGScore >= 25 && maxBScore >= 25;
+        const hasColorSignal = lumSpan >= 40 && maxSat >= 42 && maxRScore >= 24 && maxGScore >= 24 && maxBScore >= 24;
         if (!hasColorSignal) {
             return {
                 hasColorSignal: false,
                 black: [minLum, minLum, minLum],
                 white: [maxLum, maxLum, maxLum],
+                basis: null,
                 invMatrix: null,
+                qualityScore: 0,
                 isDarkDominant: (minLum + maxLum) * 0.5 < 115
             };
         }
 
-        // Second pass: average pixels near the top of each basis cluster for noise immunity
-        const darkThresh = minLum + lumSpan * 0.08;
-        const brightThresh = maxLum - lumSpan * 0.08;
-        const rThresh = maxRScore * 0.78;
-        const gThresh = maxGScore * 0.78;
-        const bThresh = maxBScore * 0.78;
+        const darkThresh = minLum + lumSpan * 0.10;
+        const brightThresh = maxLum - lumSpan * 0.10;
+        const rThresh = maxRScore * 0.76;
+        const gThresh = maxGScore * 0.76;
+        const bThresh = maxBScore * 0.76;
 
+        const darkSum = [0, 0, 0];
+        const brightSum = [0, 0, 0];
         let darkN = 0, brightN = 0;
-        let rSum = [0, 0, 0], rN = 0;
-        let gSum = [0, 0, 0], gN = 0;
-        let bSum = [0, 0, 0], bN = 0;
+        const rSum = [0, 0, 0], gSum = [0, 0, 0], bSum = [0, 0, 0];
+        let rN = 0, gN = 0, bN = 0;
         let darkPixCount = 0;
         let sampleCount = 0;
         const midLum = (minLum + maxLum) * 0.5;
 
-        for (let p = 0; p < totalPixels; p += step) {
-            const idx = p * 4;
-            const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            sampleCount += 1;
-            if (lum < midLum) darkPixCount += 1;
+        for (let y = y0; y < y1; y += stride) {
+            const rowOff = y * width;
+            for (let x = x0; x < x1; x += stride) {
+                const idx = (rowOff + x) * 4;
+                const r = rgba[idx], g = rgba[idx + 1], b = rgba[idx + 2];
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                sampleCount += 1;
+                if (lum < midLum) darkPixCount += 1;
 
-            if (lum <= darkThresh) {
-                darkSum[0] += r; darkSum[1] += g; darkSum[2] += b; darkN++;
-            }
-            if (lum >= brightThresh) {
-                brightSum[0] += r; brightSum[1] += g; brightSum[2] += b; brightN++;
-            }
-            if ((r - Math.max(g, b)) >= rThresh) {
-                rSum[0] += r; rSum[1] += g; rSum[2] += b; rN++;
-            }
-            if ((g - Math.max(r, b)) >= gThresh) {
-                gSum[0] += r; gSum[1] += g; gSum[2] += b; gN++;
-            }
-            if ((b - Math.max(r, g)) >= bThresh) {
-                bSum[0] += r; bSum[1] += g; bSum[2] += b; bN++;
+                if (lum <= darkThresh) {
+                    darkSum[0] += r; darkSum[1] += g; darkSum[2] += b; darkN++;
+                }
+                if (lum >= brightThresh) {
+                    brightSum[0] += r; brightSum[1] += g; brightSum[2] += b; brightN++;
+                }
+                if ((r - Math.max(g, b)) >= rThresh) {
+                    rSum[0] += r; rSum[1] += g; rSum[2] += b; rN++;
+                }
+                if ((g - Math.max(r, b)) >= gThresh) {
+                    gSum[0] += r; gSum[1] += g; gSum[2] += b; gN++;
+                }
+                if ((b - Math.max(r, g)) >= bThresh) {
+                    bSum[0] += r; bSum[1] += g; bSum[2] += b; bN++;
+                }
             }
         }
 
@@ -298,46 +481,86 @@
         const W = brightN > 0 ? [brightSum[0] / brightN, brightSum[1] / brightN, brightSum[2] / brightN] : [maxLum, maxLum, maxLum];
 
         if (rN === 0 || gN === 0 || bN === 0) {
-            return { hasColorSignal: false, black: K, white: W, invMatrix: null, isDarkDominant: darkPixCount > sampleCount * 0.55 };
+            return {
+                hasColorSignal: false,
+                black: K,
+                white: W,
+                basis: null,
+                invMatrix: null,
+                qualityScore: 0,
+                isDarkDominant: darkPixCount > sampleCount * 0.55
+            };
         }
 
-        // Columns of M are the camera's observed response to pure screen Red, pure Green, pure Blue (above black K)
         const cR = [rSum[0] / rN - K[0], rSum[1] / rN - K[1], rSum[2] / rN - K[2]];
         const cG = [gSum[0] / gN - K[0], gSum[1] / gN - K[1], gSum[2] / gN - K[2]];
         const cB = [bSum[0] / bN - K[0], bSum[1] / bN - K[1], bSum[2] / bN - K[2]];
 
-        // Normalize M so that M * [1, 1, 1]^T matches (W - K) if white balance drifted
-        const M = [
-            cR[0], cG[0], cB[0],
-            cR[1], cG[1], cB[1],
-            cR[2], cG[2], cB[2]
-        ];
-        const invM = invert3x3(M);
-        if (!invM) {
-            return { hasColorSignal: false, black: K, white: W, invMatrix: null, isDarkDominant: darkPixCount > sampleCount * 0.55 };
-        }
-
-        // Calibrate per-channel gain so white W maps cleanly to [1, 1, 1]
-        const wr = W[0] - K[0], wg = W[1] - K[1], wb = W[2] - K[2];
-        const wOut = [
-            invM[0] * wr + invM[1] * wg + invM[2] * wb,
-            invM[3] * wr + invM[4] * wg + invM[5] * wb,
-            invM[6] * wr + invM[7] * wg + invM[8] * wb
-        ];
-        for (let row = 0; row < 3; row++) {
-            const scale = (wOut[row] > 0.25 && wOut[row] < 4.0) ? (1 / wOut[row]) : 1;
-            invM[row * 3 + 0] *= scale;
-            invM[row * 3 + 1] *= scale;
-            invM[row * 3 + 2] *= scale;
+        const built = buildCalibratedInverse(K, W, cR, cG, cB);
+        if (!built.invMatrix) {
+            return {
+                hasColorSignal: false,
+                black: K,
+                white: W,
+                basis: null,
+                invMatrix: null,
+                qualityScore: 0,
+                isDarkDominant: darkPixCount > sampleCount * 0.55
+            };
         }
 
         return {
             hasColorSignal: true,
             black: K,
             white: W,
-            invMatrix: invM,
+            basis: { cR, cG, cB },
+            invMatrix: built.invMatrix,
+            qualityScore: built.qualityScore,
             isDarkDominant: darkPixCount > sampleCount * 0.55,
-            samples: { rN, gN, bN, TOP_K }
+            samples: { rN, gN, bN }
+        };
+    }
+
+    /**
+     * Merge multiple captured calibration frames (e.g. 10-15 frames aimed at the Calibration Chart)
+     * into one flicker-immune, locked display->camera spectral calibration profile.
+     */
+    function mergeCalibrations(calList) {
+        const valid = (Array.isArray(calList) ? calList : []).filter(c => c && c.hasColorSignal && c.basis);
+        if (valid.length === 0) return null;
+
+        const avg3 = (getter) => {
+            const out = [0, 0, 0];
+            for (let i = 0; i < valid.length; i++) {
+                const v = getter(valid[i]);
+                out[0] += v[0]; out[1] += v[1]; out[2] += v[2];
+            }
+            out[0] /= valid.length;
+            out[1] /= valid.length;
+            out[2] /= valid.length;
+            return out;
+        };
+
+        const K = avg3(c => c.black);
+        const W = avg3(c => c.white);
+        const cR = avg3(c => c.basis.cR);
+        const cG = avg3(c => c.basis.cG);
+        const cB = avg3(c => c.basis.cB);
+        const darkVotes = valid.filter(c => c.isDarkDominant).length;
+
+        const built = buildCalibratedInverse(K, W, cR, cG, cB);
+        if (!built.invMatrix) return null;
+
+        return {
+            hasColorSignal: true,
+            locked: true,
+            framesAveraged: valid.length,
+            black: K,
+            white: W,
+            basis: { cR, cG, cB },
+            invMatrix: built.invMatrix,
+            qualityScore: built.qualityScore,
+            isDarkDominant: darkVotes > valid.length * 0.5
         };
     }
 
@@ -440,7 +663,9 @@
     const ColorMultiplex = {
         invert3x3: invert3x3,
         composeRgbQrRgba: composeRgbQrRgba,
+        renderCalibrationChartRgba: renderCalibrationChartRgba,
         estimateColorCalibration: estimateColorCalibration,
+        mergeCalibrations: mergeCalibrations,
         extractRgbChannels: extractRgbChannels
     };
 

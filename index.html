@@ -1265,6 +1265,145 @@
             display: none;
         }
 
+        /* Experimental Feature Callout & RGB 3ch Calibration UI */
+        .exp-box {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border: 1px dashed rgba(217, 119, 6, 0.55);
+            border-radius: var(--radius-sm);
+            background: rgba(217, 119, 6, 0.045);
+        }
+
+        [data-theme="dark"] .exp-box {
+            border-color: rgba(245, 158, 11, 0.45);
+            background: rgba(245, 158, 11, 0.06);
+        }
+
+        .exp-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .exp-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 1px 6px;
+            border-radius: 999px;
+            border: 1px solid rgba(217, 119, 6, 0.55);
+            background: rgba(217, 119, 6, 0.14);
+            color: var(--status-warn);
+            font-family: var(--font-mono);
+            font-size: 9.5px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .exp-warn-note {
+            margin-top: 6px;
+            font-size: 11px;
+            line-height: 1.45;
+            color: var(--text-secondary);
+        }
+
+        .rgb-subpanel {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+        }
+
+        .rgb-cal-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .rgb-cal-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 7px;
+            border-radius: 999px;
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
+            color: var(--text-secondary);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+
+        .rgb-cal-badge.is-calibrated {
+            border-color: rgba(5, 150, 105, 0.45);
+            background: rgba(5, 150, 105, 0.12);
+            color: var(--status-ok);
+        }
+
+        .rgb-cal-badge.is-capturing {
+            border-color: rgba(217, 119, 6, 0.5);
+            background: rgba(217, 119, 6, 0.14);
+            color: var(--status-warn);
+        }
+
+        .rgb-cal-actions {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .rgb-cal-actions .btn {
+            height: 30px;
+            padding: 0 10px;
+            font-size: 11px;
+            width: auto;
+        }
+
+        .rgb-preview-strip {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        .rgb-preview-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            padding: 5px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            background: var(--surface);
+        }
+
+        .rgb-preview-card canvas {
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-width: 84px;
+            border-radius: 2px;
+            border: 1px solid var(--border);
+            background: #ffffff;
+            image-rendering: pixelated;
+        }
+
+        .rgb-preview-tag {
+            font-family: var(--font-mono);
+            font-size: 9.5px;
+            font-weight: 600;
+            color: var(--text-muted);
+        }
+
+        .rgb-preview-tag.is-hit {
+            color: var(--status-ok);
+        }
+
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
@@ -1968,6 +2107,8 @@
                                 <div class="field">
                                     <label for="block-size-select">ブロック容量 (1 QR あたり)</label>
                                     <select id="block-size-select" onchange="refreshFileEstimate()">
+                                        <option value="32">32 B (超太ドット / 低画質・RGB向け)</option>
+                                        <option value="48">48 B (太ドット / 遠距離・RGB向け)</option>
                                         <option value="64">64 B (低画質カメラ / 遠距離向け)</option>
                                         <option value="120" selected>120 B (標準・安定)</option>
                                         <option value="180">180 B (高速・バランス)</option>
@@ -1982,12 +2123,34 @@
                                     <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
                                 </label>
 
-                                <div style="margin-top:8px;">
-                                    <label class="checkbox-row">
-                                        <input type="checkbox" id="rgb-multiplex-checkbox" onchange="refreshFileEstimate()">
-                                        <span>RGB カラー多重送信 (3ch 合成 / 1フレーム最大3倍密度・実験)</span>
-                                    </label>
-                                    <div class="hint-text">3つの独立した FT1 パケットを R/G/B に重ねて表示します（ライト時は CMY 減法混色、ダーク時は RGB 加法混色）。受信側も「RGB カラー多重受信」を有効にしてください。</div>
+                                <div class="exp-box" id="rgb-tx-box">
+                                    <div class="exp-header">
+                                        <label class="checkbox-row" style="margin:0;">
+                                            <input type="checkbox" id="rgb-multiplex-checkbox" onchange="handleTxRgbToggle()">
+                                            <span>RGB カラー多重送信 (3ch 合成)</span>
+                                        </label>
+                                        <span class="exp-badge">EXPERIMENTAL</span>
+                                    </div>
+                                    <div class="exp-warn-note">
+                                        実験的機能: カメラの色解像度（YUV 4:2:0）・画面色域・照明に強く依存するため、通常の白黒 QR より読み取り精度が不安定になります。実用転送は標準（白黒）モードを推奨します。
+                                    </div>
+                                    <div class="rgb-subpanel" id="rgb-tx-suboptions" style="display:none;">
+                                        <div class="field" style="margin:0;">
+                                            <label for="rgb-density-select">RGB 専用ドット太さ・誤り訂正</label>
+                                            <select id="rgb-density-select" onchange="refreshFileEstimate()">
+                                                <option value="chunky">超太ドット安定 (32B × 3ch = 96B / ECC-Q 25%)</option>
+                                                <option value="balanced" selected>太ドットバランス (48B × 3ch = 144B / ECC-M 15%)</option>
+                                                <option value="custom">上のブロック容量そのまま (ECC-M 15%・高難度)</option>
+                                            </select>
+                                            <div class="hint-text">色滲みを防ぐため、白黒より太いドット＋高誤り訂正 (M/Q) を自動適用します。</div>
+                                        </div>
+                                        <div class="rgb-cal-actions">
+                                            <button type="button" class="btn btn-secondary" id="btn-rgb-cal-chart" onclick="toggleRgbCalibrationChart()">
+                                                色キャリブレーション用チャート表示
+                                            </button>
+                                        </div>
+                                        <div class="hint-text" style="margin-top:-4px;">通信前にこのチャートを画面に出し、受信側で「キャリブレーション計測」を行うと色分離精度が上がります。</div>
+                                    </div>
                                 </div>
 
                                 <div id="oneway-e2ee-group" style="margin-top:8px;">
@@ -2066,12 +2229,48 @@
                                 </div>
                             </div>
 
-                            <div class="field" id="recv-rgb-group">
-                                <label class="checkbox-row">
-                                    <input type="checkbox" id="recv-rgb-checkbox" onchange="handleRecvRgbToggle()">
-                                    <span>RGB カラー多重受信 (3ch 色分離・3x3 クロストーク補正)</span>
-                                </label>
-                                <div class="hint-text" id="recv-rgb-hint">カラー多重 QR を自動検出し R/G/B 各チャンネルを同時復号します（通常の白黒 QR や制御 QR もそのまま受信可能）。</div>
+                            <div class="exp-box" id="recv-rgb-group" style="margin-bottom:14px;">
+                                <div class="exp-header">
+                                    <label class="checkbox-row" style="margin:0;">
+                                        <input type="checkbox" id="recv-rgb-checkbox" onchange="handleRecvRgbToggle()">
+                                        <span>RGB カラー多重受信 (3ch 色分離)</span>
+                                    </label>
+                                    <span class="exp-badge">EXPERIMENTAL</span>
+                                </div>
+                                <div class="exp-warn-note" id="recv-rgb-hint">
+                                    実験的機能: 送信側で「色キャリブレーション用チャート」を表示し、カメラを向けた状態で下の「キャリブレーション計測」を行うと 3×3 色分離行列をロックできます（白黒 QR・制御 QR も自動認識）。
+                                </div>
+                                <div class="rgb-subpanel" id="rgb-rx-suboptions" style="display:none;">
+                                    <div class="field" style="margin:0;">
+                                        <label>送信側 QR の配色極性</label>
+                                        <div class="segmented segmented-3" id="rgb-polarity-group">
+                                            <button type="button" class="seg-btn active" id="btn-rgb-pol-auto" onclick="setRgbPolarity('auto')">自動 (両判定)</button>
+                                            <button type="button" class="seg-btn" id="btn-rgb-pol-light" onclick="setRgbPolarity('light')">白地 CMY</button>
+                                            <button type="button" class="seg-btn" id="btn-rgb-pol-dark" onclick="setRgbPolarity('dark')">黒地 RGB</button>
+                                        </div>
+                                    </div>
+                                    <div class="rgb-cal-row">
+                                        <span class="rgb-cal-badge" id="rgb-cal-badge">未調整 (中央自動推定)</span>
+                                        <div class="rgb-cal-actions">
+                                            <button type="button" class="btn btn-secondary" id="btn-rgb-cal-capture" onclick="startRgbCalibrationCapture()">キャリブレーション計測</button>
+                                            <button type="button" class="btn btn-secondary" id="btn-rgb-cal-reset" onclick="resetRgbCalibration()">リセット</button>
+                                        </div>
+                                    </div>
+                                    <div class="rgb-preview-strip" id="rgb-preview-strip">
+                                        <div class="rgb-preview-card">
+                                            <canvas id="rgb-prev-r" width="80" height="80"></canvas>
+                                            <span class="rgb-preview-tag" id="rgb-prev-tag-r">R ch: --</span>
+                                        </div>
+                                        <div class="rgb-preview-card">
+                                            <canvas id="rgb-prev-g" width="80" height="80"></canvas>
+                                            <span class="rgb-preview-tag" id="rgb-prev-tag-g">G ch: --</span>
+                                        </div>
+                                        <div class="rgb-preview-card">
+                                            <canvas id="rgb-prev-b" width="80" height="80"></canvas>
+                                            <span class="rgb-preview-tag" id="rgb-prev-tag-b">B ch: --</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="field">
@@ -2636,6 +2835,17 @@
             }
         }
 
+        // RGB 3-Channel Experimental Calibration & Preview state
+        const rgbCalibrationState = {
+            lockedCal: null,
+            capturing: false,
+            samples: [],
+            targetFrames: 12,
+            polarity: 'auto', // 'auto' | 'light' | 'dark'
+            lastPreviewAt: 0,
+            chartActive: false
+        };
+
         function isRgbTxEnabled() {
             const cb = document.getElementById('rgb-multiplex-checkbox');
             return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
@@ -2646,10 +2856,210 @@
             return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
         }
 
+        function getEffectiveRgbTxConfig() {
+            const rawBlockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const levelL = typeof QRCode !== 'undefined' ? QRCode.CorrectLevel.L : 1;
+            if (!isRgbTxEnabled()) {
+                return { rgb: false, blockSize: rawBlockSize, correctLevel: levelL, eccLabel: 'L' };
+            }
+            const density = (document.getElementById('rgb-density-select') && document.getElementById('rgb-density-select').value) || 'balanced';
+            const levelM = typeof QRCode !== 'undefined' ? QRCode.CorrectLevel.M : 0;
+            const levelQ = typeof QRCode !== 'undefined' ? QRCode.CorrectLevel.Q : 3;
+            if (density === 'chunky') {
+                return { rgb: true, blockSize: 32, correctLevel: levelQ, eccLabel: 'Q' };
+            }
+            if (density === 'balanced') {
+                return { rgb: true, blockSize: 48, correctLevel: levelM, eccLabel: 'M' };
+            }
+            return { rgb: true, blockSize: rawBlockSize, correctLevel: levelM, eccLabel: 'M' };
+        }
+
+        function handleTxRgbToggle() {
+            const enabled = isRgbTxEnabled();
+            const sub = document.getElementById('rgb-tx-suboptions');
+            if (sub) sub.style.display = enabled ? 'flex' : 'none';
+            if (!enabled && rgbCalibrationState.chartActive) {
+                hideRgbCalibrationChart();
+            }
+            refreshFileEstimate();
+        }
+
         function handleRecvRgbToggle() {
             const enabled = isRgbRxEnabled();
+            const sub = document.getElementById('rgb-rx-suboptions');
+            if (sub) sub.style.display = enabled ? 'flex' : 'none';
             if (isRunning) {
-                log(`[RGB] カラー多重受信 (3ch 色分離): ${enabled ? 'ON' : 'OFF'}`);
+                log(`[RGB] カラー多重受信 (3ch 色分離・実験): ${enabled ? 'ON' : 'OFF'}`);
+            }
+        }
+
+        function setRgbPolarity(pol) {
+            rgbCalibrationState.polarity = (pol === 'light' || pol === 'dark') ? pol : 'auto';
+            const btnAuto = document.getElementById('btn-rgb-pol-auto');
+            const btnLight = document.getElementById('btn-rgb-pol-light');
+            const btnDark = document.getElementById('btn-rgb-pol-dark');
+            if (btnAuto) btnAuto.classList.toggle('active', rgbCalibrationState.polarity === 'auto');
+            if (btnLight) btnLight.classList.toggle('active', rgbCalibrationState.polarity === 'light');
+            if (btnDark) btnDark.classList.toggle('active', rgbCalibrationState.polarity === 'dark');
+            if (isRunning) {
+                log(`[RGB] 受信極性設定: ${rgbCalibrationState.polarity}`);
+            }
+        }
+
+        function updateRgbCalBadge() {
+            const badge = document.getElementById('rgb-cal-badge');
+            if (!badge) return;
+            badge.classList.remove('is-calibrated', 'is-capturing');
+            if (rgbCalibrationState.capturing) {
+                badge.classList.add('is-capturing');
+                badge.innerText = `計測中 ${rgbCalibrationState.samples.length}/${rgbCalibrationState.targetFrames}...`;
+            } else if (rgbCalibrationState.lockedCal) {
+                badge.classList.add('is-calibrated');
+                badge.innerText = `CALIBRATED · 分離度 ${rgbCalibrationState.lockedCal.qualityScore}%`;
+            } else {
+                badge.innerText = '未調整 (中央自動推定)';
+            }
+        }
+
+        function startRgbCalibrationCapture() {
+            if (!isRgbRxEnabled()) {
+                const cb = document.getElementById('recv-rgb-checkbox');
+                if (cb) cb.checked = true;
+                handleRecvRgbToggle();
+            }
+            if (!isRunning) {
+                alert('先に「受信開始」または「双方向リンク開始」でカメラを起動し、送信側のカラーチャートまたはカラーQRにカメラを向けてから押してください。');
+                return;
+            }
+            rgbCalibrationState.capturing = true;
+            rgbCalibrationState.samples = [];
+            updateRgbCalBadge();
+            log('[RGB CAL] 色キャリブレーション計測開始（中央領域から 12 フレーム平均化）— カメラをカラーチャートへ向けてください');
+        }
+
+        function resetRgbCalibration() {
+            rgbCalibrationState.lockedCal = null;
+            rgbCalibrationState.capturing = false;
+            rgbCalibrationState.samples = [];
+            updateRgbCalBadge();
+            if (isRunning) {
+                log('[RGB CAL] 色キャリブレーションをリセットしました（中央自動推定へ復帰）');
+            }
+        }
+
+        function renderRgbCalibrationChart(canvas) {
+            if (!canvas || typeof ColorMultiplex === 'undefined') return;
+            const inverted = isQrInverted();
+            const size = 640;
+            canvas.width = size;
+            canvas.height = size;
+            syncSendCanvasTheme();
+            const ctx = canvas.getContext('2d');
+            const chart = ColorMultiplex.renderCalibrationChartRgba(size, { inverted });
+            ctx.putImageData(new ImageData(chart.data, chart.width, chart.height), 0, 0);
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = inverted ? '#e8e8ec' : '#18181b';
+            ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillText(`RGB COLOR CALIBRATION CHART (${inverted ? 'DARK RGB' : 'LIGHT CMY'})`, size / 2, chart.headerY);
+
+            ctx.font = '700 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+            for (let i = 0; i < chart.patches.length; i++) {
+                const p = chart.patches[i];
+                ctx.fillStyle = p.textLight ? '#ffffff' : '#09090b';
+                ctx.fillText(p.label, p.x + p.w / 2, p.y + p.h / 2);
+            }
+
+            ctx.fillStyle = inverted ? '#a1a1aa' : '#52525b';
+            ctx.font = '500 14px -apple-system, BlinkMacSystemFont, sans-serif';
+            ctx.fillText('受信側カメラを中央に向けて「キャリブレーション計測」を押してください', size / 2, chart.footerY);
+
+            lastRenderedQrFrame = { kind: 'rgb_cal_chart' };
+        }
+
+        function hideRgbCalibrationChart() {
+            rgbCalibrationState.chartActive = false;
+            const btn = document.getElementById('btn-rgb-cal-chart');
+            if (btn) btn.innerText = '色キャリブレーション用チャート表示';
+            if (!isRunning) {
+                const canvas = document.getElementById('send-canvas');
+                const qrCol = document.getElementById('qr-col');
+                const placeholder = document.getElementById('viewport-placeholder');
+                if (canvas) canvas.style.display = 'none';
+                if (qrCol) qrCol.classList.remove('is-visible');
+                if (placeholder) placeholder.style.display = 'flex';
+                if (lastRenderedQrFrame && lastRenderedQrFrame.kind === 'rgb_cal_chart') {
+                    lastRenderedQrFrame = null;
+                }
+                document.getElementById('status-label').innerText = '待機中';
+            }
+        }
+
+        function toggleRgbCalibrationChart() {
+            if (rgbCalibrationState.chartActive) {
+                hideRgbCalibrationChart();
+                return;
+            }
+            if (isRunning) {
+                alert('通信を停止してからキャリブレーションチャートを表示してください。');
+                return;
+            }
+            rgbCalibrationState.chartActive = true;
+            const canvas = document.getElementById('send-canvas');
+            const qrCol = document.getElementById('qr-col');
+            const camCol = document.getElementById('cam-col');
+            const placeholder = document.getElementById('viewport-placeholder');
+            if (placeholder) placeholder.style.display = 'none';
+            if (camCol) camCol.classList.remove('is-visible');
+            if (qrCol) qrCol.classList.add('is-visible');
+            if (canvas) {
+                canvas.style.display = 'block';
+                renderRgbCalibrationChart(canvas);
+            }
+            document.getElementById('status-label').innerText = '色キャリブレーション用チャート表示中 (EXPERIMENTAL)';
+            const btn = document.getElementById('btn-rgb-cal-chart');
+            if (btn) btn.innerText = 'キャリブレーションチャートを閉じる';
+        }
+
+        function drawRgbChannelPreviews(channels, srcW, srcH, hitFlags) {
+            const now = Date.now();
+            if (now - rgbCalibrationState.lastPreviewAt < 200) return;
+            rgbCalibrationState.lastPreviewAt = now;
+
+            const ids = ['rgb-prev-r', 'rgb-prev-g', 'rgb-prev-b'];
+            const tagIds = ['rgb-prev-tag-r', 'rgb-prev-tag-g', 'rgb-prev-tag-b'];
+            const labels = ['R', 'G', 'B'];
+            const pw = 80, ph = 80;
+
+            for (let ch = 0; ch < 3; ch++) {
+                const c = document.getElementById(ids[ch]);
+                const tag = document.getElementById(tagIds[ch]);
+                if (tag) {
+                    const hit = Boolean(hitFlags && hitFlags[ch]);
+                    tag.innerText = `${labels[ch]} ch: ${hit ? 'OK' : '--'}`;
+                    tag.classList.toggle('is-hit', hit);
+                }
+                if (!c || !channels || !channels[ch]) continue;
+                const pctx = c.getContext('2d');
+                const out = pctx.createImageData(pw, ph);
+                const dst = out.data;
+                const src = channels[ch];
+                for (let y = 0; y < ph; y++) {
+                    const sy = Math.min(srcH - 1, Math.floor((y * srcH) / ph));
+                    const sRow = sy * srcW;
+                    const dRow = y * pw;
+                    for (let x = 0; x < pw; x++) {
+                        const sx = Math.min(srcW - 1, Math.floor((x * srcW) / pw));
+                        const v = src[(sRow + sx) * 4];
+                        const di = (dRow + x) * 4;
+                        dst[di] = v;
+                        dst[di + 1] = v;
+                        dst[di + 2] = v;
+                        dst[di + 3] = 255;
+                    }
+                }
+                pctx.putImageData(out, 0, 0);
             }
         }
 
@@ -2659,8 +3069,10 @@
             const ctx = canvas.getContext('2d');
             const container = document.getElementById('qrcode-temp-container');
             try {
-                if (lastRenderedQrFrame.kind === 'rgb_grid') {
-                    renderRgbQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.textTriples);
+                if (lastRenderedQrFrame.kind === 'rgb_cal_chart') {
+                    renderRgbCalibrationChart(canvas);
+                } else if (lastRenderedQrFrame.kind === 'rgb_grid') {
+                    renderRgbQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.textTriples, lastRenderedQrFrame.correctLevel);
                 } else if (lastRenderedQrFrame.kind === 'grid') {
                     renderQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.texts);
                 } else if (lastRenderedQrFrame.kind === 'control') {
@@ -3255,14 +3667,15 @@
                 }
 
                 const allowCompress = document.getElementById('compress-checkbox').checked;
-                const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+                const txCfg = getEffectiveRgbTxConfig();
+                const blockSize = txCfg.blockSize;
                 const packed = await FountainTransport.packEnvelope(prepared.bytes, {
                     name: prepared.name,
                     mime: prepared.mime,
                     compress: allowCompress
                 });
                 const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
-                const rgbMult = isRgbTxEnabled() ? 3 : 1;
+                const rgbMult = txCfg.rgb ? 3 : 1;
                 const theoreticalBps = blockSize * fps * gridSize * gridSize * rgbMult;
                 const estSec = historicalAvgBps > 0
                     ? Math.max(1, Math.ceil(packed.wireSize / (historicalAvgBps * rgbMult)))
@@ -3273,7 +3686,7 @@
                 const compText = packed.compressed
                     ? `gzip -${Math.round(packed.savedRatio * 100)}%`
                     : (prepared.note || 'raw');
-                const rgbTag = rgbMult === 3 ? ' · RGB 3ch' : '';
+                const rgbTag = txCfg.rgb ? ` · RGB 3ch ${blockSize}B/ECC-${txCfg.eccLabel} [EXP]` : '';
 
                 nameEl.innerText = prepared.optimized ? `${file.name} -> ${prepared.name}` : prepared.name;
                 statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}${rgbTag}) | K=${K} (${estLabel})`;
@@ -3337,7 +3750,8 @@
             const liveToggleIds = new Set([
                 'btn-roi-full', 'btn-roi-auto', 'btn-roi-center',
                 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark',
-                'recv-rgb-checkbox'
+                'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark',
+                'btn-rgb-cal-capture', 'btn-rgb-cal-reset'
             ]);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
@@ -3367,7 +3781,7 @@
                 el.disabled = disabled;
             });
 
-            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox'].forEach(id => {
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark', 'btn-rgb-cal-capture', 'btn-rgb-cal-reset'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = false;
             });
@@ -4412,9 +4826,10 @@
                 return;
             }
 
-            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const txCfg = getEffectiveRgbTxConfig();
+            const blockSize = txCfg.blockSize;
             const allowCompress = document.getElementById('compress-checkbox').checked;
-            const useRgbDemo = isRgbTxEnabled();
+            const useRgbDemo = txCfg.rgb;
             if (useRgbDemo && dataType !== 'file') {
                 const rawText = document.getElementById('text-input').value;
                 if (!rawText || rawText.length < 700) {
@@ -4458,9 +4873,12 @@
             let demoContainer = null;
             let rgbDemoBuffers = null;
             if (useRgbDemo) {
+                rgbCalibrationState.chartActive = false;
+                const chartBtn = document.getElementById('btn-rgb-cal-chart');
+                if (chartBtn) chartBtn.innerText = '色キャリブレーション用チャート表示';
                 demoCanvas = document.getElementById('send-canvas');
-                demoCanvas.width = 400;
-                demoCanvas.height = 400;
+                demoCanvas.width = 480;
+                demoCanvas.height = 480;
                 demoCanvas.style.display = 'block';
                 const qrCol = document.getElementById('qr-col');
                 if (qrCol) qrCol.classList.add('is-visible');
@@ -4554,7 +4972,7 @@
                     sent += 3;
                     demoFrameIdx += 1;
 
-                    renderRgbQrGrid(demoCtx, demoContainer, demoCanvas, 1, [[d0.packet, d1.packet, d2.packet]]);
+                    renderRgbQrGrid(demoCtx, demoContainer, demoCanvas, 1, [[d0.packet, d1.packet, d2.packet]], txCfg.correctLevel);
                     const img = demoCtx.getImageData(0, 0, demoCanvas.width, demoCanvas.height);
                     const cal = ColorMultiplex.estimateColorCalibration(img.data, demoCanvas.width, demoCanvas.height);
                     const sep = ColorMultiplex.extractRgbChannels(img.data, demoCanvas.width, demoCanvas.height, {
@@ -4564,6 +4982,7 @@
                     rgbDemoBuffers = sep.channels;
 
                     const chNames = ['R', 'G', 'B'];
+                    const hitFlags = [false, false, false];
                     let chHits = 0;
                     let solvedDelta = 0;
                     let completedRes = null;
@@ -4577,6 +4996,7 @@
                         const decoded = jsQR(sep.channels[ch], demoCanvas.width, demoCanvas.height, { inversionAttempts: 'dontInvert' });
                         if (decoded && decoded.data) {
                             chHits += 1;
+                            hitFlags[ch] = true;
                             const res = fountainDecoder.addPacket(decoded.data);
                             if (res && res.accepted) {
                                 solvedDelta += res.newlySolved.length;
@@ -4588,6 +5008,7 @@
                             dropped += 1;
                         }
                     }
+                    drawRgbChannelPreviews(sep.channels, demoCanvas.width, demoCanvas.height, hitFlags);
 
                     const scannerChip = document.getElementById('perf-scanner');
                     if (scannerChip) {
@@ -5206,7 +5627,7 @@
                         const crop = getActiveCropRect(video.videoWidth, video.videoHeight);
 
                         // Experimental RGB 3-Channel Multiplex Receiver (runs before monochrome path when enabled;
-                        // automatically falls through to normal B&W scanner if frame has no chromatic signal)
+                        // uses locked calibration or central-ROI clutter-immune estimation + dual-pass polarity/raw fallback)
                         if (isRgbRxEnabled()) {
                             let rgbHandled = false;
                             try {
@@ -5220,47 +5641,98 @@
                                 }
                                 scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, dstW, dstH);
                                 const rgbImg = scanCtx.getImageData(0, 0, dstW, dstH);
-                                const cal = ColorMultiplex.estimateColorCalibration(rgbImg.data, dstW, dstH);
-                                if (cal.hasColorSignal) {
-                                    const sep = ColorMultiplex.extractRgbChannels(rgbImg.data, dstW, dstH, {
-                                        reuseBuffers: rgbScanState.buffers,
-                                        calibration: cal
-                                    });
-                                    rgbScanState.buffers = sep.channels;
 
-                                    const rgbPolygons = [];
-                                    const seenData = new Set();
-                                    let chHits = 0;
-                                    const invRgb = 1 / scaleRgb;
-
-                                    for (let ch = 0; ch < 3; ch++) {
-                                        if (!isStillActive() || myToken !== transmissionToken) break;
-                                        const code = jsQR(sep.channels[ch], dstW, dstH, { inversionAttempts: 'dontInvert' });
-                                        if (code && code.data) {
-                                            chHits += 1;
-                                            if (code.location) {
-                                                const loc = code.location;
-                                                rgbPolygons.push([
-                                                    { x: loc.topLeftCorner.x * invRgb + crop.x, y: loc.topLeftCorner.y * invRgb + crop.y },
-                                                    { x: loc.topRightCorner.x * invRgb + crop.x, y: loc.topRightCorner.y * invRgb + crop.y },
-                                                    { x: loc.bottomRightCorner.x * invRgb + crop.x, y: loc.bottomRightCorner.y * invRgb + crop.y },
-                                                    { x: loc.bottomLeftCorner.x * invRgb + crop.x, y: loc.bottomLeftCorner.y * invRgb + crop.y }
-                                                ]);
+                                // Active Calibration Capture mode: collect 12 central-ROI frames and lock averaged 3x3 matrix
+                                if (rgbCalibrationState.capturing) {
+                                    const sampleCal = ColorMultiplex.estimateColorCalibration(rgbImg.data, dstW, dstH, { centerFraction: 0.72 });
+                                    if (sampleCal.hasColorSignal) {
+                                        rgbCalibrationState.samples.push(sampleCal);
+                                        updateRgbCalBadge();
+                                        if (rgbCalibrationState.samples.length >= rgbCalibrationState.targetFrames) {
+                                            const merged = ColorMultiplex.mergeCalibrations(rgbCalibrationState.samples);
+                                            rgbCalibrationState.capturing = false;
+                                            if (merged) {
+                                                rgbCalibrationState.lockedCal = merged;
+                                                playOpticalTone('link');
+                                                log(`[RGB CAL] キャリブレーション完了 (12フレーム平均 / 色分離度 ${merged.qualityScore}% / 推定極性: ${merged.isDarkDominant ? 'Dark RGB' : 'Light CMY'})`);
+                                            } else {
+                                                log('[RGB CAL] 色分離行列の推定に失敗しました。画面に近づけて再実行してください。');
                                             }
-                                            if (!seenData.has(code.data)) {
-                                                seenData.add(code.data);
-                                                onDecoded(code.data);
-                                            }
+                                            updateRgbCalBadge();
                                         }
                                     }
+                                }
 
-                                    if (chHits > 0) {
+                                const activeCal = rgbCalibrationState.lockedCal
+                                    || ColorMultiplex.estimateColorCalibration(rgbImg.data, dstW, dstH, { centerFraction: 0.68 });
+
+                                if (activeCal && activeCal.hasColorSignal) {
+                                    const pol = rgbCalibrationState.polarity;
+                                    const primaryInvert = pol === 'dark' ? true : (pol === 'light' ? false : Boolean(activeCal.isDarkDominant));
+
+                                    const tryDecodePass = (invertFlag, useUnmixFlag) => {
+                                        const sep = ColorMultiplex.extractRgbChannels(rgbImg.data, dstW, dstH, {
+                                            reuseBuffers: rgbScanState.buffers,
+                                            calibration: activeCal,
+                                            invertOutput: invertFlag,
+                                            useUnmix: useUnmixFlag
+                                        });
+                                        rgbScanState.buffers = sep.channels;
+
+                                        const polys = [];
+                                        const datas = [];
+                                        const hitFlags = [false, false, false];
+                                        const invRgb = 1 / scaleRgb;
+                                        for (let ch = 0; ch < 3; ch++) {
+                                            if (!isStillActive() || myToken !== transmissionToken) break;
+                                            const code = jsQR(sep.channels[ch], dstW, dstH, { inversionAttempts: 'dontInvert' });
+                                            if (code && code.data) {
+                                                hitFlags[ch] = true;
+                                                datas.push(code.data);
+                                                if (code.location) {
+                                                    const loc = code.location;
+                                                    polys.push([
+                                                        { x: loc.topLeftCorner.x * invRgb + crop.x, y: loc.topLeftCorner.y * invRgb + crop.y },
+                                                        { x: loc.topRightCorner.x * invRgb + crop.x, y: loc.topRightCorner.y * invRgb + crop.y },
+                                                        { x: loc.bottomRightCorner.x * invRgb + crop.x, y: loc.bottomRightCorner.y * invRgb + crop.y },
+                                                        { x: loc.bottomLeftCorner.x * invRgb + crop.x, y: loc.bottomLeftCorner.y * invRgb + crop.y }
+                                                    ]);
+                                                }
+                                            }
+                                        }
+                                        return { sep, polys, datas, hitFlags, hits: datas.length };
+                                    };
+
+                                    let best = tryDecodePass(primaryInvert, true);
+                                    // If auto polarity missed (e.g., dim room around a bright Light CMY QR), try opposite polarity!
+                                    if (best.hits === 0 && pol === 'auto') {
+                                        const alt = tryDecodePass(!primaryInvert, true);
+                                        if (alt.hits > 0) best = alt;
+                                    }
+                                    // Fallback to direct contrast-stretched channels if 3x3 unmixing over-corrected
+                                    if (best.hits === 0) {
+                                        const rawPass = tryDecodePass(primaryInvert, false);
+                                        if (rawPass.hits > 0) best = rawPass;
+                                    }
+
+                                    drawRgbChannelPreviews(best.sep.channels, dstW, dstH, best.hitFlags);
+
+                                    if (best.hits > 0) {
                                         rgbHandled = true;
+                                        const seenData = new Set();
+                                        for (let di = 0; di < best.datas.length; di++) {
+                                            const d = best.datas[di];
+                                            if (!seenData.has(d)) {
+                                                seenData.add(d);
+                                                onDecoded(d);
+                                            }
+                                        }
                                         const scannerChip = document.getElementById('perf-scanner');
                                         if (scannerChip) {
-                                            scannerChip.innerText = `RGB 3ch (${chHits}/3 · ${sep.invertedOutput ? 'Dark' : 'Light'}${sep.usedUnmix ? ' · Unmix' : ''})`;
+                                            const calTag = rgbCalibrationState.lockedCal ? 'Cal' : (best.sep.usedUnmix ? 'Auto' : 'Raw');
+                                            scannerChip.innerText = `RGB 3ch (${best.hits}/3 · ${best.sep.invertedOutput ? 'Dark' : 'Light'} · ${calTag})`;
                                         }
-                                        updateAutoRoiFromPolygons(rgbPolygons, video.videoWidth, video.videoHeight, Date.now());
+                                        updateAutoRoiFromPolygons(best.polys, video.videoWidth, video.videoHeight, Date.now());
                                         drawCameraTrackingOverlay(video);
                                     }
                                 }
@@ -5763,19 +6235,21 @@
             ctx.putImageData(imgData, Math.round(x), Math.round(y));
         }
 
-        function renderRgbQrGrid(ctx, container, canvas, gridSize, textTriples) {
+        function renderRgbQrGrid(ctx, container, canvas, gridSize, textTriples, correctLevel) {
             const palette = getActiveQrPalette();
             syncSendCanvasTheme();
+            const level = correctLevel !== undefined ? correctLevel : QRCode.CorrectLevel.M;
             lastRenderedQrFrame = {
                 kind: 'rgb_grid',
                 gridSize: gridSize,
-                textTriples: textTriples.map(t => t.slice())
+                textTriples: textTriples.map(t => t.slice()),
+                correctLevel: level
             };
             ctx.fillStyle = palette.bg;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             if (textTriples.length === 1 && gridSize === 1) {
-                renderRgbQrCell(ctx, container, textTriples[0], 0, 0, canvas.width);
+                renderRgbQrCell(ctx, container, textTriples[0], 0, 0, canvas.width, level);
                 return;
             }
 
@@ -5787,7 +6261,7 @@
                 const c = idx % gridSize;
                 const x = gap + c * (cellSize + gap);
                 const y = gap + r * (cellSize + gap);
-                renderRgbQrCell(ctx, container, textTriples[idx], x, y, cellSize);
+                renderRgbQrCell(ctx, container, textTriples[idx], x, y, cellSize, level);
             }
         }
 
@@ -5803,7 +6277,14 @@
             const gridInput = document.getElementById('grid-size');
             const fps = clampInt(fpsInput.value, 1, 30, 5);
             const gridSize = clampInt(gridInput.value, 1, 4, 1);
-            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const txCfg = getEffectiveRgbTxConfig();
+            const blockSize = txCfg.blockSize;
+            const rgbEnabled = txCfg.rgb;
+            if (rgbEnabled && rgbCalibrationState.chartActive) {
+                rgbCalibrationState.chartActive = false;
+                const chartBtn = document.getElementById('btn-rgb-cal-chart');
+                if (chartBtn) chartBtn.innerText = '色キャリブレーション用チャート表示';
+            }
             const allowCompress = document.getElementById('compress-checkbox').checked;
             const usePassphraseE2ee = Boolean(document.getElementById('oneway-e2ee-checkbox') && document.getElementById('oneway-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
             const sendPassphrase = usePassphraseE2ee ? (document.getElementById('send-passphrase-input').value || '') : '';
@@ -5836,7 +6317,6 @@
             if (myToken !== transmissionToken || !isRunning) return;
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
-            const rgbEnabled = isRgbTxEnabled();
             fountainSender = {
                 encoder: encoder,
                 packed: packed,
@@ -5848,7 +6328,7 @@
             };
 
             const canvas = document.getElementById('send-canvas');
-            const targetCanvasSize = gridSize > 1 ? Math.min(768, gridSize * 280) : 512;
+            const targetCanvasSize = gridSize > 1 ? Math.min(768, gridSize * 280) : (rgbEnabled ? 640 : 512);
             canvas.width = targetCanvasSize;
             canvas.height = targetCanvasSize;
             const ctx = canvas.getContext('2d');
@@ -5858,7 +6338,7 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[FT1] 送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / ${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}${rgbEnabled ? ' / RGB 3ch' : ''})`);
+            log(`[FT1] 送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / ${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}${rgbEnabled ? ` / RGB 3ch ECC-${txCfg.eccLabel} [EXP]` : ''})`);
             log(`[FT1] session=${encoder.sessionId} | K=${encoder.K} blocks | ${blockSize}B/QR | ${gridSize}x${gridSize}${rgbEnabled ? ' x 3ch' : ''} | ${fps} FPS`);
 
             const tick = () => {
@@ -5883,7 +6363,7 @@
                             batchTriples.push(triple);
                         }
                         fountainSender.lastActiveIndices = activeIndices;
-                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples);
+                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples, txCfg.correctLevel);
                     } else {
                         const batchTexts = [];
                         for (let i = 0; i < cellsPerFrame; i++) {
@@ -6693,7 +7173,8 @@
             const gridInput = document.getElementById('grid-size');
             const fps = clampInt(fpsInput.value, 1, 30, 5);
             const gridSize = clampInt(gridInput.value, 1, 4, 1);
-            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const txCfg = getEffectiveRgbTxConfig();
+            const blockSize = txCfg.blockSize;
             const allowCompress = document.getElementById('compress-checkbox').checked;
             fpsInput.value = String(fps);
             gridInput.value = String(gridSize);
@@ -6744,7 +7225,7 @@
                 : null;
             const txStartedAt = Date.now();
 
-            const rgbEnabled = isRgbTxEnabled();
+            const rgbEnabled = txCfg.rgb;
             duplexState.phase = 'tx';
             duplexState.arqSender = arqSender;
             duplexState.rateController = rateController;
@@ -6776,7 +7257,7 @@
             setHeaderState('active', rgbEnabled ? 'RGB ARQ TX' : 'ARQ TX');
 
             const canvas = document.getElementById('send-canvas');
-            const targetCanvasSize = gridSize > 1 ? Math.min(768, gridSize * 280) : 512;
+            const targetCanvasSize = gridSize > 1 ? Math.min(768, gridSize * 280) : (rgbEnabled ? 640 : 512);
             canvas.width = targetCanvasSize;
             canvas.height = targetCanvasSize;
             canvas.style.display = 'block';
@@ -6784,7 +7265,7 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K}${rgbEnabled ? ' / RGB 3ch' : ''}${packed.encrypted ? ` / E2EE ${duplexState.safetyCode}` : ''} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
+            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K}${rgbEnabled ? ` / RGB 3ch ${blockSize}B ECC-${txCfg.eccLabel} [EXP]` : ''}${packed.encrypted ? ` / E2EE ${duplexState.safetyCode}` : ''} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
 
             const caption = document.getElementById('duplex-qr-caption');
 
@@ -6841,7 +7322,7 @@
                         }
                         if (batchTriples.length === 0) return;
                         duplexState.lastActiveIndices = activeIndices;
-                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples);
+                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples, txCfg.correctLevel);
                     } else {
                         const batchTexts = [];
                         for (let i = 0; i < cellsPerFrame; i++) {

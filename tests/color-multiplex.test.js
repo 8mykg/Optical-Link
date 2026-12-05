@@ -170,3 +170,72 @@ test('estimateColorCalibration cleanly reports hasColorSignal=false on standard 
   const cal = ColorMultiplex.estimateColorCalibration(mono.data, mono.width, mono.height);
   assert.equal(cal.hasColorSignal, false);
 });
+
+test('8-patch Calibration Chart + mergeCalibrations locks accurate unmixing and decodes Light CMY QR inside a dark cluttered room', () => {
+  // Step 1: Sender shows the 8-patch Calibration Chart; Receiver captures 5 frames under heavy camera crosstalk
+  const chart = ColorMultiplex.renderCalibrationChartRgba(400, { inverted: false });
+  assert.equal(chart.patches.length, 8);
+  const frames = [];
+  for (let f = 0; f < 5; f++) {
+    const cap = simulateCameraCapture(chart.data, chart.width, chart.height);
+    frames.push(ColorMultiplex.estimateColorCalibration(cap, chart.width, chart.height, { centerFraction: 0.85 }));
+  }
+  const lockedCal = ColorMultiplex.mergeCalibrations(frames);
+  assert.ok(lockedCal && lockedCal.locked, 'Locked calibration should succeed');
+  assert.equal(lockedCal.framesAveraged, 5);
+  assert.ok(lockedCal.qualityScore >= 40, `Expected meaningful separation quality score, got ${lockedCal.qualityScore}`);
+
+  // Step 2: Compose a chunky-dot (48B) Light CMY RGB QR and embed it inside a much larger dark cluttered room frame
+  const p0 = 'FT1|cal001|0|3|48|144|' + Buffer.alloc(48, 0x41).toString('base64') + '|11111111';
+  const p1 = 'FT1|cal001|1|3|48|144|' + Buffer.alloc(48, 0x42).toString('base64') + '|22222222';
+  const p2 = 'FT1|cal001|2|3|48|144|' + Buffer.alloc(48, 0x43).toString('base64') + '|33333333';
+  const qr = ColorMultiplex.composeRgbQrRgba([makeQrMatrix(p0), makeQrMatrix(p1), makeQrMatrix(p2)], 384, { inverted: false });
+  const capturedQr = simulateCameraCapture(qr.data, qr.width, qr.height);
+
+  // Build 640x640 cluttered dark room frame (dark shadow + bright window lamp + orange desk clutter around QR)
+  const W = 640, H = 640;
+  const room = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      if (y < 40 && x < 80) {
+        // Blown-out bright room lamp in corner
+        room[idx] = 255; room[idx + 1] = 255; room[idx + 2] = 255; room[idx + 3] = 255;
+      } else if (y > 580) {
+        // Warm orange wooden desk at bottom
+        room[idx] = 220; room[idx + 1] = 110; room[idx + 2] = 35; room[idx + 3] = 255;
+      } else {
+        // Dark room background (>60% of frame area!)
+        room[idx] = 10; room[idx + 1] = 10; room[idx + 2] = 12; room[idx + 3] = 255;
+      }
+    }
+  }
+  const ox = Math.floor((W - qr.width) / 2);
+  const oy = Math.floor((H - qr.height) / 2);
+  for (let y = 0; y < qr.height; y++) {
+    for (let x = 0; x < qr.width; x++) {
+      const src = (y * qr.width + x) * 4;
+      const dst = ((oy + y) * W + (ox + x)) * 4;
+      room[dst] = capturedQr[src];
+      room[dst + 1] = capturedQr[src + 1];
+      room[dst + 2] = capturedQr[src + 2];
+      room[dst + 3] = 255;
+    }
+  }
+
+  // Separate using the locked calibration & explicit Light polarity (invertOutput: false)
+  const sep = ColorMultiplex.extractRgbChannels(room, W, H, {
+    calibration: lockedCal,
+    invertOutput: false
+  });
+  assert.equal(sep.usedUnmix, true);
+  assert.equal(sep.invertedOutput, false);
+
+  const decoded = [];
+  for (let ch = 0; ch < 3; ch++) {
+    const res = jsQR(sep.channels[ch], W, H, { inversionAttempts: 'dontInvert' });
+    assert.ok(res && res.data, `Channel ${ch} failed in cluttered dark room`);
+    decoded.push(res.data);
+  }
+  assert.deepEqual(decoded, [p0, p1, p2]);
+});
