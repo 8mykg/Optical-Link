@@ -1,12 +1,33 @@
+from __future__ import annotations
+
 import argparse
 import getpass
 import os
 import re
 import sys
+from typing import Optional
 from urllib.parse import unquote
-import cv2
 
 import fountain_transport as ft
+
+cv2 = None
+
+
+def require_receiver_deps():
+    global cv2
+    try:
+        import cv2 as _cv2
+        cv2 = _cv2
+    except ImportError:
+        print(
+            "[ERROR] 必要な Python パッケージ (opencv-python) がインストールされていません。\n"
+            "以下のコマンドで仮想環境を作成してインストールしてください:\n"
+            "  python3 -m venv .venv\n"
+            "  source .venv/bin/activate\n"
+            "  pip install -r requirements.txt",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 DEFAULT_CAMERA_INDEX = 0
 DEFAULT_OUTPUT_DIR = "received"
@@ -125,7 +146,7 @@ def parse_args():
     return parser.parse_args()
 
 
-def finalize_fountain_envelope(envelope: bytes, output_dir: str, passphrase: str | None):
+def finalize_fountain_envelope(envelope: bytes, output_dir: str, passphrase: Optional[str]):
     inspected = ft.inspect_envelope_header(envelope)
     active_pass = passphrase
     if inspected["encrypted"] and not active_pass and sys.stdin.isatty():
@@ -166,6 +187,7 @@ def finalize_fountain_envelope(envelope: bytes, output_dir: str, passphrase: str
 
 def main():
     args = parse_args()
+    require_receiver_deps()
     cap = open_camera(args.camera)
     if not cap.isOpened():
         print(f"[ERROR] カメラ {args.camera} を開けませんでした。", file=sys.stderr)

@@ -1,13 +1,48 @@
+from __future__ import annotations
+
 import argparse
 import math
 import mimetypes
 import os
 import sys
-import cv2
-import numpy as np
-import qrcode
 
 import fountain_transport as ft
+
+cv2 = None
+np = None
+qrcode = None
+
+
+def require_sender_deps():
+    global cv2, np, qrcode
+    missing = []
+    try:
+        import cv2 as _cv2
+        cv2 = _cv2
+    except ImportError:
+        missing.append("opencv-python")
+    try:
+        import numpy as _np
+        np = _np
+    except ImportError:
+        missing.append("numpy")
+    try:
+        import qrcode as _qrcode
+        qrcode = _qrcode
+    except ImportError:
+        missing.append("qrcode[pil]")
+
+    if missing:
+        print(
+            "[ERROR] 必要な Python パッケージがインストールされていません: "
+            + ", ".join(missing)
+            + "\n以下のコマンドで仮想環境を作成してインストールしてください:\n"
+            + "  python3 -m venv .venv\n"
+            + "  source .venv/bin/activate\n"
+            + "  pip install -r requirements.txt",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
 # デフォルト設定
 DEFAULT_TEXT = "Hello Optical Stream via QR Code! Testing Sender_QRCode.py"
@@ -182,6 +217,7 @@ def run_classic_sender(args, fps: int, size: int):
 
 def main():
     args = parse_args()
+    require_sender_deps()
     fps = max(1, min(30, args.fps))
     size = max(200, min(1200, args.size))
 

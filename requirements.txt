@@ -1,0 +1,7 @@
+# Optical Link Python CLI dependencies
+opencv-python>=4.8.0
+qrcode[pil]>=7.4.2
+numpy>=1.24.0
+
+# Optional: enables Web-compatible Passphrase E2EE (--passphrase, PBKDF2-SHA256 + AES-256-GCM)
+# cryptography>=41.0.0

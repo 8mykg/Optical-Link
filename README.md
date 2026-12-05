@@ -95,6 +95,11 @@ python3 -m http.server 8000
 
 ### 5. Python CLI での送受信（Web 版と FT1 相互互換）
 ```bash
+# 初回のみ依存パッケージをインストール（仮想環境推奨）
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+
 # 任意ファイル（画像・音声・バイナリ等）を Fountain FT1 で送信（--dark でダークQR、--compress でGzip圧縮）
 python3 Sender_QRCode.py --file sample.png --block-size 120 --fps 5
 
