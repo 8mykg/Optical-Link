@@ -41,7 +41,8 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - **リアルタイム ETA & 実測ベースの完了予想時間**: 転送中は進捗バー横に `残り約 Xs` をリアルタイム表示し、完了時は `完了 Xs · 平均 ... B/s` を記録。実測平均速度を `localStorage` に保持して次回ファイル選択時の予想完了時間にも反映します。
 - **ネイティブ `BarcodeDetector` 優先対応**: macOS（Apple Vision 経由）や Android Chrome 等で OS ハードウェア高速デコードを使用。非対応環境は 720p 自動最適化＋同一フレームスキップ付きの `jsQR` へ自動フォールバック。
 - **非スクロール光学ステージ + 独立スクロールパネル**: デスクトップ表示では左側の QR / カメラ表示領域を画面に固定し、右側の `操作・設定` と `計測・デバッグ` タブだけを独立スクロール可能。テレメトリやログを見ても QR が画面外へ流れません。
-- **ライト / ダークモード切替 & ダーク連動 QR 配色**: 純白ベース (`#ffffff`) とダークモード (`#09090b`) を切替可能。QR 配色も `テーマ連動`（ダーク時は黒地・白モジュールの反転 QR）/ `白地・黒` / `黒地・白` から選べ、送信中でも即座に切替可能。受信側も `jsQR` の両極性解析＋Native `BarcodeDetector` の自動反転フォールバック (`invert(1)`) により標準／反転どちらの QR も高速認識します。
+- **ライト / ダークモード切替 & ダーク連動 QR 配色**: 純白ベース (`#ffffff`) とダークモード (`#09090b`) を切替可能。QR 配色も `テーマ連動`（ダーク時は黒地・白モジュールの反転 QR）/ `白地・黒` / `黒地・白` から選べ、送信中でも即座に切替可能。受信側も `jsQR` の膨張補正反転＋Native `BarcodeDetector` の自動反転フォールバック (`invert(1)`) により標準／反転どちらの QR も高速認識します。
+- **RGB カラー多重 QR（3チャンネル合成・実験機能）**: `ColorMultiplex.js` により 3 つの独立した `FT1` ドロップレットを R / G / B チャンネルへ重ねて 1 フレーム最大 3 倍密度で送信可能（ライト時は白地上の CMY 減法混色、ダーク時は黒地上の RGB 加法混色）。受信側はフレームの色統計から黒点・白点・3x3 光学クロストーク行列をブラインド推定して逆行列 (`M^-1`) で色分離し、各チャンネルを同時復号します（通常の白黒 QR や双方向制御 QR へも自動でフォールバック）。
 
 ## Transfer Progress とブロック状態マップの見方
 
@@ -57,10 +58,11 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 
 - `index.html` : Web UI（固定光学ステージ・タブ切替インスペクタ・送受信・双方向 ARQ・Auto-ROI 緑枠・画像軽量化・ETA・スパークライン計測）
 - `FountainTransport.js` : バイナリエンベロープ・Gzip・Systematic LT 噴水符号・GF(2) ソルバ・Duplex ARQ (`FT1PING` / `FT1ACK` / `FT1FIN` / `FT1BYE` / `FT1BYEACK`)・AIMD 輻輳制御 (`OpticalRateController`)
+- `ColorMultiplex.js` : RGB 3チャンネル QR 合成（CMY 減法混色 / RGB 加法混色）とブラインド 3x3 光学クロストーク補正色分離エンジン
 - `Calculation.js` : Classic テキスト方式のチャンク分割・チェックサム・ACK 状態管理
 - `vendor/` : ローカル同梱の `qrcode.min.js` / `jsQR.min.js`（外部 CDN 不要）
 - `manifest.json` / `sw.js` / `icons/` : 完全オフライン動作・ホーム画面追加用 PWA アセット
-- `tests/fountain.test.js` / `tests/calculation.test.js` : Node 標準テストランナー (`node --test`) によるユニットテスト群
+- `tests/fountain.test.js` / `tests/calculation.test.js` / `tests/color-multiplex.test.js` : Node 標準テストランナー (`node --test`) によるユニットテスト群
 - `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Web 版 Classic パケット互換）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト
 - `TODO.md` : 今後の機能ロードマップ・改善メモ

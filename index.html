@@ -18,6 +18,7 @@
     <script src="./vendor/jsQR.min.js"></script>
     <script src="./Calculation.js"></script>
     <script src="./FountainTransport.js"></script>
+    <script src="./ColorMultiplex.js"></script>
 
     <style>
         :root {
@@ -1930,10 +1931,14 @@
                                     <div id="image-opt-bar" style="display:none; margin-top:4px;">
                                         <label for="image-preset-select" style="margin-bottom:4px; font-size:11.5px;">画像軽量化プリセット（送信前に自動リサイズ）</label>
                                         <select id="image-preset-select" onchange="handleImagePresetChange()">
-                                            <option value="auto-512" selected>軽量 512px (推奨・数秒で転送)</option>
-                                            <option value="fast-256">超高速 256px (最小サイズ・サムネイル級)</option>
-                                            <option value="medium-800">高画質 800px (バランス重視)</option>
-                                            <option value="original">元画像のまま (無劣化送信)</option>
+                                            <option value="original" selected>元画像のまま (無劣化・圧縮オフ)</option>
+                                            <option value="micro-128">極小 128px (アイコン級・最速)</option>
+                                            <option value="fast-256">超高速 256px (サムネイル級)</option>
+                                            <option value="compact-384">高速 384px (軽快バランス)</option>
+                                            <option value="auto-512">軽量 512px (標準サイズ)</option>
+                                            <option value="medium-800">高画質 800px (鮮明)</option>
+                                            <option value="hd-1280">HD 1280px (大画面向け)</option>
+                                            <option value="hq-1600">超高精細 1600px (細部維持)</option>
                                         </select>
                                     </div>
                                     <div class="file-summary" id="file-summary">
@@ -1973,9 +1978,17 @@
                                 </div>
 
                                 <label class="checkbox-row">
-                                    <input type="checkbox" id="compress-checkbox" checked onchange="refreshFileEstimate()">
+                                    <input type="checkbox" id="compress-checkbox" onchange="refreshFileEstimate()">
                                     <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
                                 </label>
+
+                                <div style="margin-top:8px;">
+                                    <label class="checkbox-row">
+                                        <input type="checkbox" id="rgb-multiplex-checkbox" onchange="refreshFileEstimate()">
+                                        <span>RGB カラー多重送信 (3ch 合成 / 1フレーム最大3倍密度・実験)</span>
+                                    </label>
+                                    <div class="hint-text">3つの独立した FT1 パケットを R/G/B に重ねて表示します（ライト時は CMY 減法混色、ダーク時は RGB 加法混色）。受信側も「RGB カラー多重受信」を有効にしてください。</div>
+                                </div>
 
                                 <div id="oneway-e2ee-group" style="margin-top:8px;">
                                     <label class="checkbox-row">
@@ -2051,6 +2064,14 @@
                                     <input type="password" id="recv-passphrase-input" placeholder="空欄でも受信後に復号入力できます" autocomplete="off">
                                     <button type="button" class="icon-btn" style="height:36px;" onclick="togglePassphraseVisibility('recv-passphrase-input', this)">表示</button>
                                 </div>
+                            </div>
+
+                            <div class="field" id="recv-rgb-group">
+                                <label class="checkbox-row">
+                                    <input type="checkbox" id="recv-rgb-checkbox" onchange="handleRecvRgbToggle()">
+                                    <span>RGB カラー多重受信 (3ch 色分離・3x3 クロストーク補正)</span>
+                                </label>
+                                <div class="hint-text" id="recv-rgb-hint">カラー多重 QR を自動検出し R/G/B 各チャンネルを同時復号します（通常の白黒 QR や制御 QR もそのまま受信可能）。</div>
                             </div>
 
                             <div class="field">
@@ -2258,6 +2279,7 @@
             txHistoryEntryId: null,
             txGridSize: 1,
             txFps: 5,
+            txRgbMultiplex: false,
             lastActiveIndices: [],
             sentSet: new Set(),
             txTimer: null,
@@ -2614,13 +2636,32 @@
             }
         }
 
+        function isRgbTxEnabled() {
+            const cb = document.getElementById('rgb-multiplex-checkbox');
+            return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
+        }
+
+        function isRgbRxEnabled() {
+            const cb = document.getElementById('recv-rgb-checkbox');
+            return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
+        }
+
+        function handleRecvRgbToggle() {
+            const enabled = isRgbRxEnabled();
+            if (isRunning) {
+                log(`[RGB] カラー多重受信 (3ch 色分離): ${enabled ? 'ON' : 'OFF'}`);
+            }
+        }
+
         function redrawActiveQrIfVisible() {
             const canvas = document.getElementById('send-canvas');
             if (!canvas || canvas.style.display === 'none' || !lastRenderedQrFrame) return;
             const ctx = canvas.getContext('2d');
             const container = document.getElementById('qrcode-temp-container');
             try {
-                if (lastRenderedQrFrame.kind === 'grid') {
+                if (lastRenderedQrFrame.kind === 'rgb_grid') {
+                    renderRgbQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.textTriples);
+                } else if (lastRenderedQrFrame.kind === 'grid') {
                     renderQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.texts);
                 } else if (lastRenderedQrFrame.kind === 'control') {
                     duplexState.lastQrText = null;
@@ -2963,10 +3004,14 @@
         }
 
         const IMAGE_PRESETS = {
+            'original': null,
+            'micro-128': { maxDim: 128, webpQ: 0.64, jpegQ: 0.68, tag: '128px' },
             'fast-256': { maxDim: 256, webpQ: 0.70, jpegQ: 0.72, tag: '256px' },
+            'compact-384': { maxDim: 384, webpQ: 0.74, jpegQ: 0.76, tag: '384px' },
             'auto-512': { maxDim: 512, webpQ: 0.76, jpegQ: 0.78, tag: '512px' },
             'medium-800': { maxDim: 800, webpQ: 0.82, jpegQ: 0.84, tag: '800px' },
-            'original': null
+            'hd-1280': { maxDim: 1280, webpQ: 0.85, jpegQ: 0.86, tag: '1280px' },
+            'hq-1600': { maxDim: 1600, webpQ: 0.88, jpegQ: 0.88, tag: '1600px' }
         };
 
         function canvasToBlobAsync(canvas, mime, quality) {
@@ -3109,7 +3154,7 @@
         async function getPreparedFilePayload(file) {
             const isImage = Boolean(file.type && file.type.startsWith('image/'));
             const presetId = isImage
-                ? (document.getElementById('image-preset-select')?.value || 'auto-512')
+                ? (document.getElementById('image-preset-select')?.value || 'original')
                 : 'original';
             const key = `${file.name}|${file.size}|${file.lastModified}|${presetId}`;
             if (preparedFilePayload && preparedFileKey === key) {
@@ -3217,19 +3262,21 @@
                     compress: allowCompress
                 });
                 const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
-                const theoreticalBps = blockSize * fps * gridSize * gridSize;
+                const rgbMult = isRgbTxEnabled() ? 3 : 1;
+                const theoreticalBps = blockSize * fps * gridSize * gridSize * rgbMult;
                 const estSec = historicalAvgBps > 0
-                    ? Math.max(1, Math.ceil(packed.wireSize / historicalAvgBps))
+                    ? Math.max(1, Math.ceil(packed.wireSize / (historicalAvgBps * rgbMult)))
                     : Math.max(1, Math.ceil(packed.wireSize / Math.max(1, theoreticalBps)));
                 const estLabel = historicalAvgBps > 0
-                    ? `予想約 ${formatDurationSec(estSec)} (平均 ${formatBytes(historicalAvgBps)}/s)`
+                    ? `予想約 ${formatDurationSec(estSec)} (平均 ${formatBytes(historicalAvgBps * rgbMult)}/s)`
                     : `約 ${formatDurationSec(estSec)}`;
                 const compText = packed.compressed
                     ? `gzip -${Math.round(packed.savedRatio * 100)}%`
                     : (prepared.note || 'raw');
+                const rgbTag = rgbMult === 3 ? ' · RGB 3ch' : '';
 
                 nameEl.innerText = prepared.optimized ? `${file.name} -> ${prepared.name}` : prepared.name;
-                statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}) | K=${K} (${estLabel})`;
+                statsEl.innerText = `${formatBytes(prepared.originalSize)} -> ${formatBytes(packed.wireSize)} (${compText}${rgbTag}) | K=${K} (${estLabel})`;
             } catch (_) {
                 nameEl.innerText = file.name;
                 statsEl.innerText = `${formatBytes(file.size)} | ${file.type || 'binary'}`;
@@ -3289,7 +3336,8 @@
         function setFormDisabled(disabled) {
             const liveToggleIds = new Set([
                 'btn-roi-full', 'btn-roi-auto', 'btn-roi-center',
-                'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark'
+                'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark',
+                'recv-rgb-checkbox'
             ]);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
@@ -3319,7 +3367,7 @@
                 el.disabled = disabled;
             });
 
-            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark'].forEach(id => {
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = false;
             });
@@ -3860,7 +3908,9 @@
                 document.getElementById('status-next-retry').innerText = `${stats.ackCount} ACKs`;
                 document.getElementById('label-metric-6').innerText = 'Delivery';
                 document.getElementById('status-last-ack').innerText = stats.delivered ? 'CRC32 Confirmed' : (packed ? packed.meta.crc32 : 'sending');
-                document.getElementById('telemetry-proto').innerText = `DUPLEX ARQ / ${duplexState.txGridSize}x${duplexState.txGridSize}`;
+                document.getElementById('telemetry-proto').innerText = duplexState.txRgbMultiplex
+                    ? `DUPLEX ARQ RGB-3ch / ${duplexState.txGridSize}x${duplexState.txGridSize}`
+                    : `DUPLEX ARQ / ${duplexState.txGridSize}x${duplexState.txGridSize}`;
 
                 const pct = stats.K > 0 ? Math.round((stats.peerSolvedCount / stats.K) * 100) : 0;
                 const fill = document.getElementById('progress-fill');
@@ -3886,7 +3936,7 @@
                         totalBytes: packed.wireSize,
                         completedBytes: Math.min(packed.wireSize, stats.peerSolvedCount * duplexState.arqSender.encoder.blockSize),
                         elapsedMs: duplexState.txStartedAt ? (Date.now() - duplexState.txStartedAt) : 0,
-                        fallbackBps: duplexState.arqSender.encoder.blockSize * activeFps * duplexState.txGridSize * duplexState.txGridSize
+                        fallbackBps: duplexState.arqSender.encoder.blockSize * activeFps * duplexState.txGridSize * duplexState.txGridSize * (duplexState.txRgbMultiplex ? 3 : 1)
                     });
                 }
                 return;
@@ -3932,7 +3982,8 @@
                 if (fountainSender) {
                     const enc = fountainSender.encoder;
                     const packed = fountainSender.packed;
-                    const estBps = Math.round(enc.blockSize * fountainSender.fps * fountainSender.gridSize * fountainSender.gridSize);
+                    const rgbMult = fountainSender.rgbMultiplex ? 3 : 1;
+                    const estBps = Math.round(enc.blockSize * fountainSender.fps * fountainSender.gridSize * fountainSender.gridSize * rgbMult);
                     const phase = fountainSender.sentDroplets <= enc.K ? 'systematic' : 'LT coded';
 
                     document.getElementById('status-session').innerText = enc.sessionId;
@@ -3945,7 +3996,9 @@
                     document.getElementById('status-next-retry').innerText = formatRate(estBps);
                     document.getElementById('label-metric-6').innerText = 'CRC32';
                     document.getElementById('status-last-ack').innerText = packed.meta.crc32;
-                    document.getElementById('telemetry-proto').innerText = `FT1 / ${fountainSender.gridSize}x${fountainSender.gridSize} / ${enc.blockSize}B`;
+                    document.getElementById('telemetry-proto').innerText = fountainSender.rgbMultiplex
+                        ? `FT1 RGB-3ch / ${fountainSender.gridSize}x${fountainSender.gridSize} / ${enc.blockSize}B`
+                        : `FT1 / ${fountainSender.gridSize}x${fountainSender.gridSize} / ${enc.blockSize}B`;
 
                     const cycleProgress = Math.min(100, Math.round((Math.min(fountainSender.sentDroplets, enc.K) / enc.K) * 100));
                     const fill = document.getElementById('progress-fill');
@@ -4361,6 +4414,19 @@
 
             const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
             const allowCompress = document.getElementById('compress-checkbox').checked;
+            const useRgbDemo = isRgbTxEnabled();
+            if (useRgbDemo && dataType !== 'file') {
+                const rawText = document.getElementById('text-input').value;
+                if (!rawText || rawText.length < 700) {
+                    const demoText = (rawText || 'Hello RGB 3ch Optical Link!') + '\n'
+                        + 'RGB 3-channel color-multiplexed Fountain Code live encode/unmix/jsQR loopback demo. '.repeat(12);
+                    inputPayload = {
+                        bytes: FountainTransport.utf8Encode(demoText),
+                        name: 'rgb3ch-demo.txt',
+                        mime: 'text/plain;charset=utf-8'
+                    };
+                }
+            }
             const usePassphraseE2ee = Boolean(document.getElementById('oneway-e2ee-checkbox') && document.getElementById('oneway-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
             const sendPassphrase = usePassphraseE2ee ? (document.getElementById('send-passphrase-input').value || '') : '';
             if (usePassphraseE2ee && !sendPassphrase) {
@@ -4376,25 +4442,50 @@
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
                 blockSize: blockSize,
-                sessionId: 'ftdemo'
+                sessionId: useRgbDemo ? 'rgb3ch' : 'ftdemo'
             });
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
-            document.getElementById('demo-title').innerText = 'ループバック通信デモ (Fountain / 35% ドロップ耐性)';
+            document.getElementById('demo-title').innerText = useRgbDemo
+                ? 'ループバック通信デモ (RGB 3ch カラー多重 + 実 jsQR 色分離復号)'
+                : 'ループバック通信デモ (Fountain / 35% ドロップ耐性)';
             demoLogBuffer = [];
             document.getElementById('demo-log').textContent = '';
 
-            setHeaderState('active', 'DEMO');
-            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}`);
+            let demoCanvas = null;
+            let demoCtx = null;
+            let demoContainer = null;
+            let rgbDemoBuffers = null;
+            if (useRgbDemo) {
+                demoCanvas = document.getElementById('send-canvas');
+                demoCanvas.width = 400;
+                demoCanvas.height = 400;
+                demoCanvas.style.display = 'block';
+                const qrCol = document.getElementById('qr-col');
+                if (qrCol) qrCol.classList.add('is-visible');
+                const camCol = document.getElementById('cam-col');
+                if (camCol) camCol.classList.remove('is-visible');
+                const placeholder = document.getElementById('viewport-placeholder');
+                if (placeholder) placeholder.style.display = 'none';
+                document.getElementById('video-box').style.display = 'none';
+                demoCtx = demoCanvas.getContext('2d', { willReadFrequently: true });
+                demoContainer = document.getElementById('qrcode-temp-container');
+            }
+
+            setHeaderState('active', useRgbDemo ? 'RGB DEMO' : 'DEMO');
+            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}) / K=${encoder.K}${useRgbDemo ? ' / RGB 3ch' : ''}`);
 
             let sent = 0;
             let dropped = 0;
+            let demoFrameIdx = 0;
 
             const refreshDemo = () => {
                 const stats = fountainDecoder.getStats();
                 document.getElementById('demo-sender-session').innerText = encoder.sessionId;
-                document.getElementById('demo-sender-packets').innerText = `${sent} sent (K=${encoder.K})`;
+                document.getElementById('demo-sender-packets').innerText = useRgbDemo
+                    ? `${sent} pkts (${demoFrameIdx} RGB frames / K=${encoder.K})`
+                    : `${sent} sent (K=${encoder.K})`;
                 document.getElementById('demo-sender-retry').innerText = `${dropped} dropped (ACKなし)`;
                 document.getElementById('demo-receiver-progress').innerText = `${stats.solvedCount} / ${encoder.K}`;
                 document.getElementById('demo-receiver-missing').innerText = `${stats.pendingCount} pending eq`;
@@ -4404,9 +4495,112 @@
 
             refreshDemo();
 
+            const finalizeDemoCompletion = async (res) => {
+                clearDemoTimer();
+                try {
+                    const demoPass = usePassphraseE2ee
+                        ? (document.getElementById('recv-passphrase-input').value || '')
+                        : '';
+                    const restored = await FountainTransport.unpackEnvelope(
+                        res.envelope,
+                        usePassphraseE2ee ? { passphrase: demoPass } : {}
+                    );
+                    lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
+                    setHeaderState('done', 'DONE');
+                    playOpticalTone('done');
+                    recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                    writeDemoLog(`[DONE] ${useRgbDemo ? `RGB 3ch (${demoFrameIdx}フレーム)` : 'ACKなし'}で100%復元完了 (${dropped}ドロップ / ${res.stats.receivedDroplets}パケット受信 / ${restored.encrypted ? 'AES-256-GCM + ' : ''}CRC32 verified)`);
+                    renderRestoredResult({
+                        dataBytes: restored.data,
+                        name: restored.meta.name,
+                        mime: restored.meta.mime,
+                        compressed: restored.meta.compressed,
+                        savedRatio: packed.savedRatio,
+                        verified: restored.verified,
+                        encrypted: restored.encrypted,
+                        encryptionMode: restored.encryptionMode,
+                        safetyCode: restored.safetyCode,
+                        elapsedMs: res.stats.elapsedMs
+                    });
+                } catch (err) {
+                    if (err && (err.code === 'PASSPHRASE_REQUIRED' || err.code === 'DECRYPT_FAILED')) {
+                        lastFountainIntegrity = 'E2EE LOCKED';
+                        setHeaderState('done', 'LOCKED');
+                        recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                        writeDemoLog(`[E2EE] 暗号化データを受信完了 — 復元パネルにパスフレーズを入力して復号してください`);
+                        showEncryptedUnlockPrompt({
+                            envelope: res.envelope,
+                            elapsedMs: res.stats.elapsedMs,
+                            totalBytes: res.stats.totalBytes,
+                            errorMessage: err.code === 'DECRYPT_FAILED' ? err.message : ''
+                        });
+                    } else {
+                        lastFountainIntegrity = 'ERROR';
+                        writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
+                    }
+                }
+            };
+
             demoTimer = setInterval(async () => {
                 if (fountainDecoder.isComplete()) {
                     clearDemoTimer();
+                    return;
+                }
+
+                if (useRgbDemo) {
+                    const d0 = encoder.nextDroplet();
+                    const d1 = encoder.nextDroplet();
+                    const d2 = encoder.nextDroplet();
+                    sent += 3;
+                    demoFrameIdx += 1;
+
+                    renderRgbQrGrid(demoCtx, demoContainer, demoCanvas, 1, [[d0.packet, d1.packet, d2.packet]]);
+                    const img = demoCtx.getImageData(0, 0, demoCanvas.width, demoCanvas.height);
+                    const cal = ColorMultiplex.estimateColorCalibration(img.data, demoCanvas.width, demoCanvas.height);
+                    const sep = ColorMultiplex.extractRgbChannels(img.data, demoCanvas.width, demoCanvas.height, {
+                        reuseBuffers: rgbDemoBuffers,
+                        calibration: cal
+                    });
+                    rgbDemoBuffers = sep.channels;
+
+                    const chNames = ['R', 'G', 'B'];
+                    let chHits = 0;
+                    let solvedDelta = 0;
+                    let completedRes = null;
+
+                    for (let ch = 0; ch < 3; ch++) {
+                        // Simulate occasional single-channel optical drop (every 3rd frame drops B channel when K >= 4)
+                        if (encoder.K >= 4 && demoFrameIdx % 3 === 2 && ch === 2) {
+                            dropped += 1;
+                            continue;
+                        }
+                        const decoded = jsQR(sep.channels[ch], demoCanvas.width, demoCanvas.height, { inversionAttempts: 'dontInvert' });
+                        if (decoded && decoded.data) {
+                            chHits += 1;
+                            const res = fountainDecoder.addPacket(decoded.data);
+                            if (res && res.accepted) {
+                                solvedDelta += res.newlySolved.length;
+                                if (res.isComplete && !completedRes) {
+                                    completedRes = res;
+                                }
+                            }
+                        } else {
+                            dropped += 1;
+                        }
+                    }
+
+                    const scannerChip = document.getElementById('perf-scanner');
+                    if (scannerChip) {
+                        scannerChip.innerText = `RGB 3ch (${chHits}/3 · ${sep.invertedOutput ? 'Dark' : 'Light'}${sep.usedUnmix ? ' · Unmix' : ''})`;
+                    }
+                    document.getElementById('status-label').innerText =
+                        `RGB 3ch デモ中 — Frame #${demoFrameIdx} (${chHits}/3 ch 復号 / ${fountainDecoder.getStats().solvedCount}/${encoder.K})`;
+                    writeDemoLog(`[RGB #${demoFrameIdx}] ${chNames.slice(0, chHits).join('/')} ${chHits}/3 ch decoded (${sep.invertedOutput ? 'Dark RGB' : 'Light CMY'} · unmix=${sep.usedUnmix ? 'ON' : 'RAW'}) -> solved +${solvedDelta}`);
+
+                    if (completedRes) {
+                        await finalizeDemoCompletion(completedRes);
+                    }
+                    refreshDemo();
                     return;
                 }
 
@@ -4430,53 +4624,11 @@
                     writeDemoLog(`[RECV] seq=${droplet.seq} (${droplet.isSystematic ? 'sys' : `deg=${droplet.degree}`}) -> ${solvedInfo}`);
 
                     if (res.isComplete) {
-                        clearDemoTimer();
-                        try {
-                            const demoPass = usePassphraseE2ee
-                                ? (document.getElementById('recv-passphrase-input').value || '')
-                                : '';
-                            const restored = await FountainTransport.unpackEnvelope(
-                                res.envelope,
-                                usePassphraseE2ee ? { passphrase: demoPass } : {}
-                            );
-                            lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
-                            setHeaderState('done', 'DONE');
-                            playOpticalTone('done');
-                            recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
-                            writeDemoLog(`[DONE] ACKなしで100%復元完了 (${dropped}枚ドロップ / ${res.stats.receivedDroplets}枚受信 / ${restored.encrypted ? 'AES-256-GCM + ' : ''}CRC32 verified)`);
-                            renderRestoredResult({
-                                dataBytes: restored.data,
-                                name: restored.meta.name,
-                                mime: restored.meta.mime,
-                                compressed: restored.meta.compressed,
-                                savedRatio: packed.savedRatio,
-                                verified: restored.verified,
-                                encrypted: restored.encrypted,
-                                encryptionMode: restored.encryptionMode,
-                                safetyCode: restored.safetyCode,
-                                elapsedMs: res.stats.elapsedMs
-                            });
-                        } catch (err) {
-                            if (err && (err.code === 'PASSPHRASE_REQUIRED' || err.code === 'DECRYPT_FAILED')) {
-                                lastFountainIntegrity = 'E2EE LOCKED';
-                                setHeaderState('done', 'LOCKED');
-                                recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
-                                writeDemoLog(`[E2EE] 暗号化データを受信完了 — 復元パネルにパスフレーズを入力して復号してください`);
-                                showEncryptedUnlockPrompt({
-                                    envelope: res.envelope,
-                                    elapsedMs: res.stats.elapsedMs,
-                                    totalBytes: res.stats.totalBytes,
-                                    errorMessage: err.code === 'DECRYPT_FAILED' ? err.message : ''
-                                });
-                            } else {
-                                lastFountainIntegrity = 'ERROR';
-                                writeDemoLog(`[ERROR] 復号失敗: ${err.message}`);
-                            }
-                        }
+                        await finalizeDemoCompletion(res);
                     }
                 }
                 refreshDemo();
-            }, 280);
+            }, useRgbDemo ? 320 : 280);
         }
 
         function startClassicDemo() {
@@ -5035,6 +5187,9 @@
                 lastDarkHitAt: 0,
                 buf: null
             };
+            const rgbScanState = {
+                buffers: null
+            };
 
             const loop = () => {
                 if (!isStillActive() || myToken !== transmissionToken) {
@@ -5049,6 +5204,80 @@
                         const t0 = performance.now();
                         const useNative = getActiveScannerMode() === 'native' && nativeBarcodeDetector !== null;
                         const crop = getActiveCropRect(video.videoWidth, video.videoHeight);
+
+                        // Experimental RGB 3-Channel Multiplex Receiver (runs before monochrome path when enabled;
+                        // automatically falls through to normal B&W scanner if frame has no chromatic signal)
+                        if (isRgbRxEnabled()) {
+                            let rgbHandled = false;
+                            try {
+                                const longestRgb = Math.max(crop.w, crop.h);
+                                const scaleRgb = longestRgb > MAX_JSQR_DIM ? (MAX_JSQR_DIM / longestRgb) : 1;
+                                const dstW = Math.max(1, Math.round(crop.w * scaleRgb));
+                                const dstH = Math.max(1, Math.round(crop.h * scaleRgb));
+                                if (scanCanvas.width !== dstW || scanCanvas.height !== dstH) {
+                                    scanCanvas.width = dstW;
+                                    scanCanvas.height = dstH;
+                                }
+                                scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, dstW, dstH);
+                                const rgbImg = scanCtx.getImageData(0, 0, dstW, dstH);
+                                const cal = ColorMultiplex.estimateColorCalibration(rgbImg.data, dstW, dstH);
+                                if (cal.hasColorSignal) {
+                                    const sep = ColorMultiplex.extractRgbChannels(rgbImg.data, dstW, dstH, {
+                                        reuseBuffers: rgbScanState.buffers,
+                                        calibration: cal
+                                    });
+                                    rgbScanState.buffers = sep.channels;
+
+                                    const rgbPolygons = [];
+                                    const seenData = new Set();
+                                    let chHits = 0;
+                                    const invRgb = 1 / scaleRgb;
+
+                                    for (let ch = 0; ch < 3; ch++) {
+                                        if (!isStillActive() || myToken !== transmissionToken) break;
+                                        const code = jsQR(sep.channels[ch], dstW, dstH, { inversionAttempts: 'dontInvert' });
+                                        if (code && code.data) {
+                                            chHits += 1;
+                                            if (code.location) {
+                                                const loc = code.location;
+                                                rgbPolygons.push([
+                                                    { x: loc.topLeftCorner.x * invRgb + crop.x, y: loc.topLeftCorner.y * invRgb + crop.y },
+                                                    { x: loc.topRightCorner.x * invRgb + crop.x, y: loc.topRightCorner.y * invRgb + crop.y },
+                                                    { x: loc.bottomRightCorner.x * invRgb + crop.x, y: loc.bottomRightCorner.y * invRgb + crop.y },
+                                                    { x: loc.bottomLeftCorner.x * invRgb + crop.x, y: loc.bottomLeftCorner.y * invRgb + crop.y }
+                                                ]);
+                                            }
+                                            if (!seenData.has(code.data)) {
+                                                seenData.add(code.data);
+                                                onDecoded(code.data);
+                                            }
+                                        }
+                                    }
+
+                                    if (chHits > 0) {
+                                        rgbHandled = true;
+                                        const scannerChip = document.getElementById('perf-scanner');
+                                        if (scannerChip) {
+                                            scannerChip.innerText = `RGB 3ch (${chHits}/3 · ${sep.invertedOutput ? 'Dark' : 'Light'}${sep.usedUnmix ? ' · Unmix' : ''})`;
+                                        }
+                                        updateAutoRoiFromPolygons(rgbPolygons, video.videoWidth, video.videoHeight, Date.now());
+                                        drawCameraTrackingOverlay(video);
+                                    }
+                                }
+                            } catch (_) {
+                                // Fallback seamlessly to monochrome scanner
+                            }
+                            if (rgbHandled) {
+                                recordScanPerf(performance.now() - t0);
+                                scanInFlight = false;
+                                if (isStillActive() && myToken === transmissionToken) {
+                                    scanRafId = requestAnimationFrame(loop);
+                                } else {
+                                    scanRafId = null;
+                                }
+                                return;
+                            }
+                        }
 
                         if (useNative) {
                             const nowTs = Date.now();
@@ -5511,6 +5740,57 @@
             }
         }
 
+        function renderRgbQrCell(ctx, container, textTriple, x, y, size, correctLevel) {
+            const level = correctLevel !== undefined ? correctLevel : QRCode.CorrectLevel.L;
+            const t0 = textTriple[0];
+            const t1 = textTriple[1] || t0;
+            const t2 = textTriple[2] || t0;
+
+            const m0 = getQrMatrix(t0, level);
+            const m1 = getQrMatrix(t1, level);
+            const m2 = getQrMatrix(t2, level);
+            if (!m0 || !m1 || !m2 || typeof ColorMultiplex === 'undefined') {
+                drawSingleQr(ctx, container, t0, x, y, size, level);
+                return;
+            }
+
+            const cellPx = Math.max(64, Math.floor(size));
+            const composed = ColorMultiplex.composeRgbQrRgba([m0, m1, m2], cellPx, {
+                inverted: isQrInverted(),
+                includeCalBar: true
+            });
+            const imgData = new ImageData(composed.data, composed.width, composed.height);
+            ctx.putImageData(imgData, Math.round(x), Math.round(y));
+        }
+
+        function renderRgbQrGrid(ctx, container, canvas, gridSize, textTriples) {
+            const palette = getActiveQrPalette();
+            syncSendCanvasTheme();
+            lastRenderedQrFrame = {
+                kind: 'rgb_grid',
+                gridSize: gridSize,
+                textTriples: textTriples.map(t => t.slice())
+            };
+            ctx.fillStyle = palette.bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (textTriples.length === 1 && gridSize === 1) {
+                renderRgbQrCell(ctx, container, textTriples[0], 0, 0, canvas.width);
+                return;
+            }
+
+            const cellsPerFrame = gridSize * gridSize;
+            const gap = 12;
+            const cellSize = Math.floor((canvas.width - gap * (gridSize + 1)) / gridSize);
+            for (let idx = 0; idx < textTriples.length && idx < cellsPerFrame; idx++) {
+                const r = Math.floor(idx / gridSize);
+                const c = idx % gridSize;
+                const x = gap + c * (cellSize + gap);
+                const y = gap + r * (cellSize + gap);
+                renderRgbQrCell(ctx, container, textTriples[idx], x, y, cellSize);
+            }
+        }
+
         // --- Fountain 送信処理 (任意バイナリ + Gzip + 噴水符号) ---
         async function runFountainSender(payload, myToken) {
             if (typeof QRCode === 'undefined') {
@@ -5556,13 +5836,15 @@
             if (myToken !== transmissionToken || !isRunning) return;
 
             const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
+            const rgbEnabled = isRgbTxEnabled();
             fountainSender = {
                 encoder: encoder,
                 packed: packed,
                 sentDroplets: 0,
                 startedAt: Date.now(),
                 gridSize: gridSize,
-                fps: fps
+                fps: fps,
+                rgbMultiplex: rgbEnabled
             };
 
             const canvas = document.getElementById('send-canvas');
@@ -5576,30 +5858,50 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[FT1] 送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / ${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'})`);
-            log(`[FT1] session=${encoder.sessionId} | K=${encoder.K} blocks | ${blockSize}B/QR | ${gridSize}x${gridSize} | ${fps} FPS`);
+            log(`[FT1] 送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / ${packed.compressed ? `gzip -${Math.round(packed.savedRatio * 100)}%` : 'raw'}${rgbEnabled ? ' / RGB 3ch' : ''})`);
+            log(`[FT1] session=${encoder.sessionId} | K=${encoder.K} blocks | ${blockSize}B/QR | ${gridSize}x${gridSize}${rgbEnabled ? ' x 3ch' : ''} | ${fps} FPS`);
 
             const tick = () => {
                 if (!isRunning || myToken !== transmissionToken || !fountainSender) return;
                 try {
-                    const batchTexts = [];
                     const activeIndices = [];
                     let lastDroplet = null;
-                    for (let i = 0; i < cellsPerFrame; i++) {
-                        const d = encoder.nextDroplet();
-                        batchTexts.push(d.packet);
-                        lastDroplet = d;
-                        fountainSender.sentDroplets += 1;
-                        if (Array.isArray(d.indices)) {
-                            for (const idx of d.indices) activeIndices.push(idx + 1);
+
+                    if (rgbEnabled) {
+                        const batchTriples = [];
+                        for (let i = 0; i < cellsPerFrame; i++) {
+                            const triple = [];
+                            for (let ch = 0; ch < 3; ch++) {
+                                const d = encoder.nextDroplet();
+                                triple.push(d.packet);
+                                lastDroplet = d;
+                                fountainSender.sentDroplets += 1;
+                                if (Array.isArray(d.indices)) {
+                                    for (const idx of d.indices) activeIndices.push(idx + 1);
+                                }
+                            }
+                            batchTriples.push(triple);
                         }
+                        fountainSender.lastActiveIndices = activeIndices;
+                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples);
+                    } else {
+                        const batchTexts = [];
+                        for (let i = 0; i < cellsPerFrame; i++) {
+                            const d = encoder.nextDroplet();
+                            batchTexts.push(d.packet);
+                            lastDroplet = d;
+                            fountainSender.sentDroplets += 1;
+                            if (Array.isArray(d.indices)) {
+                                for (const idx of d.indices) activeIndices.push(idx + 1);
+                            }
+                        }
+                        fountainSender.lastActiveIndices = activeIndices;
+                        renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
                     }
-                    fountainSender.lastActiveIndices = activeIndices;
-                    renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
 
                     const phaseLabel = lastDroplet && lastDroplet.isSystematic ? 'systematic' : `LT deg=${lastDroplet ? lastDroplet.degree : '-'}`;
                     document.getElementById('status-label').innerText =
-                        `送信中 (Fountain) — seq #${lastDroplet.seq} (${phaseLabel} / K=${encoder.K})`;
+                        `送信中 (Fountain${rgbEnabled ? ' RGB 3ch' : ''}) — seq #${lastDroplet.seq} (${phaseLabel} / K=${encoder.K})`;
                     updateTransportStatus();
                 } catch (err) {
                     log(`[ERROR] Fountain QR描画エラー: ${err.message}`);
@@ -6442,6 +6744,7 @@
                 : null;
             const txStartedAt = Date.now();
 
+            const rgbEnabled = isRgbTxEnabled();
             duplexState.phase = 'tx';
             duplexState.arqSender = arqSender;
             duplexState.rateController = rateController;
@@ -6450,6 +6753,7 @@
             duplexState.txStartedAt = txStartedAt;
             duplexState.txGridSize = gridSize;
             duplexState.txFps = fps;
+            duplexState.txRgbMultiplex = rgbEnabled;
             duplexState.lastActiveIndices = [];
             duplexState.sentSet = new Set();
             duplexState.lastQrText = null;
@@ -6463,13 +6767,13 @@
                 name: payload.name,
                 mime: payload.mime,
                 size: packed.originalSize,
-                status: 'ARQ 送信中...'
+                status: rgbEnabled ? 'ARQ RGB 3ch 送信中...' : 'ARQ 送信中...'
             });
 
             document.getElementById('btn-duplex-send').style.display = 'none';
             document.getElementById('btn-duplex-cancel-tx').style.display = 'inline-flex';
             setDuplexPayloadDisabled(true);
-            setHeaderState('active', 'ARQ TX');
+            setHeaderState('active', rgbEnabled ? 'RGB ARQ TX' : 'ARQ TX');
 
             const canvas = document.getElementById('send-canvas');
             const targetCanvasSize = gridSize > 1 ? Math.min(768, gridSize * 280) : 512;
@@ -6480,7 +6784,7 @@
             const container = document.getElementById('qrcode-temp-container');
             const cellsPerFrame = gridSize * gridSize;
 
-            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K}${packed.encrypted ? ` / E2EE ${duplexState.safetyCode}` : ''} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
+            log(`[DUPLEX TX] ARQ送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K}${rgbEnabled ? ' / RGB 3ch' : ''}${packed.encrypted ? ` / E2EE ${duplexState.safetyCode}` : ''} / ${autoFpsEnabled ? 'Auto-FPS AIMD' : `${fps} FPS固定`})`);
 
             const caption = document.getElementById('duplex-qr-caption');
 
@@ -6507,29 +6811,59 @@
                         }
                     }
 
-                    const batchTexts = [];
                     const activeIndices = [];
                     let lastDroplet = null;
-                    for (let i = 0; i < cellsPerFrame; i++) {
-                        const d = duplexState.arqSender.nextDroplet();
-                        if (!d) break;
-                        batchTexts.push(d.packet);
-                        lastDroplet = d;
-                        if (Array.isArray(d.indices)) {
-                            for (const idx of d.indices) {
-                                const oneBased = idx + 1;
-                                activeIndices.push(oneBased);
-                                duplexState.sentSet.add(oneBased);
+
+                    if (rgbEnabled) {
+                        const batchTriples = [];
+                        for (let i = 0; i < cellsPerFrame; i++) {
+                            const triple = [];
+                            for (let ch = 0; ch < 3; ch++) {
+                                const d = duplexState.arqSender.nextDroplet();
+                                if (!d) break;
+                                triple.push(d.packet);
+                                lastDroplet = d;
+                                if (Array.isArray(d.indices)) {
+                                    for (const idx of d.indices) {
+                                        const oneBased = idx + 1;
+                                        activeIndices.push(oneBased);
+                                        duplexState.sentSet.add(oneBased);
+                                    }
+                                }
+                                if (duplexState.rateController) {
+                                    duplexState.rateController.onFrameSent();
+                                }
+                            }
+                            if (triple.length > 0) {
+                                while (triple.length < 3) triple.push(triple[triple.length - 1]);
+                                batchTriples.push(triple);
                             }
                         }
-                        if (duplexState.rateController) {
-                            duplexState.rateController.onFrameSent();
+                        if (batchTriples.length === 0) return;
+                        duplexState.lastActiveIndices = activeIndices;
+                        renderRgbQrGrid(ctx, container, canvas, gridSize, batchTriples);
+                    } else {
+                        const batchTexts = [];
+                        for (let i = 0; i < cellsPerFrame; i++) {
+                            const d = duplexState.arqSender.nextDroplet();
+                            if (!d) break;
+                            batchTexts.push(d.packet);
+                            lastDroplet = d;
+                            if (Array.isArray(d.indices)) {
+                                for (const idx of d.indices) {
+                                    const oneBased = idx + 1;
+                                    activeIndices.push(oneBased);
+                                    duplexState.sentSet.add(oneBased);
+                                }
+                            }
+                            if (duplexState.rateController) {
+                                duplexState.rateController.onFrameSent();
+                            }
                         }
+                        if (batchTexts.length === 0) return;
+                        duplexState.lastActiveIndices = activeIndices;
+                        renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
                     }
-                    if (batchTexts.length === 0) return;
-                    duplexState.lastActiveIndices = activeIndices;
-
-                    renderQrGrid(ctx, container, canvas, gridSize, batchTexts);
 
                     const activeFps = duplexState.rateController ? duplexState.rateController.currentFps : duplexState.txFps;
                     const modeTag = lastDroplet.isSelectiveRetry
@@ -6539,7 +6873,7 @@
                     if (caption) {
                         caption.style.display = 'inline-flex';
                         caption.setAttribute('data-kind', 'tx');
-                        caption.innerText = `TX DATA: ${modeTag} (${activeFps} FPS)`;
+                        caption.innerText = `TX DATA${rgbEnabled ? ' [RGB 3ch]' : ''}: ${modeTag} (${activeFps} FPS)`;
                     }
 
                     const stats = duplexState.arqSender.getStats();
