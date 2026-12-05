@@ -1082,6 +1082,12 @@
             border-radius: var(--radius-sm);
             border: 1px solid var(--border);
             background: #ffffff;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+
+        #send-canvas.is-qr-inverted {
+            background: #09090b;
+            border-color: var(--border-strong);
         }
 
         .video-container {
@@ -2058,6 +2064,16 @@
                             </div>
                         </div>
 
+                        <div class="field" id="qr-theme-field" style="margin-top:14px;">
+                            <label>QR 配色（ダークモード反転対応）</label>
+                            <div class="segmented segmented-3" id="qr-theme-group">
+                                <button type="button" class="seg-btn active" id="btn-qr-theme-auto" onclick="setQrThemeMode('auto')">テーマ連動</button>
+                                <button type="button" class="seg-btn" id="btn-qr-theme-light" onclick="setQrThemeMode('light')">白地・黒</button>
+                                <button type="button" class="seg-btn" id="btn-qr-theme-dark" onclick="setQrThemeMode('dark')">黒地・白</button>
+                            </div>
+                            <div class="hint-text" id="qr-theme-hint">ライト／ダークテーマに合わせて QR 配色を自動反転します（受信側も反転 QR を自動認識）。</div>
+                        </div>
+
                         <div class="action-stack">
                             <button type="button" class="btn btn-primary" id="btn-start" onclick="startTransmission()">
                                 <svg class="ico" viewBox="0 0 24 24">
@@ -2274,15 +2290,21 @@
         const QR_MATRIX_CACHE_LIMIT = 256;
         const qrMatrixCache = new Map();
 
-        // Synthesized Web Audio chime & camera preview visibility state
+        // Synthesized Web Audio chime, QR color theme, & camera preview visibility state
         let audioCtx = null;
         let soundEnabled = true;
         let camPreviewVisible = true;
+        let qrThemeMode = 'auto';        // 'auto' | 'light' | 'dark'
+        let lastRenderedQrFrame = null;  // { kind: 'grid', gridSize, texts } | { kind: 'control', text, correctLevel }
         try {
             const savedSound = localStorage.getItem('optical-link-sound');
             if (savedSound === 'off') soundEnabled = false;
             const savedCamPreview = localStorage.getItem('optical-link-cam-preview');
             if (savedCamPreview === 'hidden') camPreviewVisible = false;
+            const savedQrTheme = localStorage.getItem('optical-link-qr-theme');
+            if (savedQrTheme === 'auto' || savedQrTheme === 'light' || savedQrTheme === 'dark') {
+                qrThemeMode = savedQrTheme;
+            }
         } catch (_) {
             // ignore storage errors
         }
@@ -2572,6 +2594,71 @@
             refreshFileEstimate();
         }
 
+        function isQrInverted() {
+            if (qrThemeMode === 'dark') return true;
+            if (qrThemeMode === 'light') return false;
+            return document.documentElement.getAttribute('data-theme') === 'dark';
+        }
+
+        function getActiveQrPalette() {
+            return isQrInverted()
+                ? { bg: '#09090b', fg: '#ffffff', inverted: true }
+                : { bg: '#ffffff', fg: '#000000', inverted: false };
+        }
+
+        function syncSendCanvasTheme() {
+            const canvas = document.getElementById('send-canvas');
+            if (canvas) {
+                canvas.classList.toggle('is-qr-inverted', isQrInverted());
+            }
+        }
+
+        function redrawActiveQrIfVisible() {
+            const canvas = document.getElementById('send-canvas');
+            if (!canvas || canvas.style.display === 'none' || !lastRenderedQrFrame) return;
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('qrcode-temp-container');
+            try {
+                if (lastRenderedQrFrame.kind === 'grid') {
+                    renderQrGrid(ctx, container, canvas, lastRenderedQrFrame.gridSize, lastRenderedQrFrame.texts);
+                } else if (lastRenderedQrFrame.kind === 'control') {
+                    duplexState.lastQrText = null;
+                    drawSingleQr(ctx, container, lastRenderedQrFrame.text, 0, 0, canvas.width, lastRenderedQrFrame.correctLevel);
+                    duplexState.lastQrText = lastRenderedQrFrame.text;
+                }
+            } catch (_) {
+                // ignore redraw errors
+            }
+        }
+
+        function setQrThemeMode(mode) {
+            qrThemeMode = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+            try {
+                localStorage.setItem('optical-link-qr-theme', qrThemeMode);
+            } catch (_) {
+                // ignore
+            }
+            const btnAuto = document.getElementById('btn-qr-theme-auto');
+            const btnLight = document.getElementById('btn-qr-theme-light');
+            const btnDark = document.getElementById('btn-qr-theme-dark');
+            if (btnAuto) btnAuto.classList.toggle('active', qrThemeMode === 'auto');
+            if (btnLight) btnLight.classList.toggle('active', qrThemeMode === 'light');
+            if (btnDark) btnDark.classList.toggle('active', qrThemeMode === 'dark');
+
+            const hint = document.getElementById('qr-theme-hint');
+            if (hint) {
+                if (qrThemeMode === 'auto') {
+                    hint.innerText = 'ライト／ダークテーマに合わせて QR 配色を自動反転します（受信側も反転 QR を自動認識）。';
+                } else if (qrThemeMode === 'dark') {
+                    hint.innerText = '常に黒背景・白モジュールの反転 QR を表示します（OLED / 暗所・ダーク UI 向け）。';
+                } else {
+                    hint.innerText = '常に標準の白背景・黒モジュールで表示します（外部 QR リーダー互換・屋外向け）。';
+                }
+            }
+            syncSendCanvasTheme();
+            redrawActiveQrIfVisible();
+        }
+
         function applyTheme(theme) {
             const normalized = theme === 'dark' ? 'dark' : 'light';
             document.documentElement.setAttribute('data-theme', normalized);
@@ -2584,6 +2671,8 @@
             } catch (_) {
                 // ignore storage errors
             }
+            syncSendCanvasTheme();
+            redrawActiveQrIfVisible();
             if (typeof drawPerfChart === 'function') {
                 requestAnimationFrame(drawPerfChart);
             }
@@ -2844,9 +2933,11 @@
             const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
             const recvPassGroup = document.getElementById('recv-passphrase-group');
             const camPreviewBtn = document.getElementById('btn-cam-preview');
+            const qrThemeField = document.getElementById('qr-theme-field');
             if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = isDuplex ? 'none' : 'block';
             if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
             if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
+            if (qrThemeField) qrThemeField.style.display = isRecv ? 'none' : 'block';
 
             if (isRecv || isDuplex) loadCameras(true);
         }
@@ -3195,11 +3286,14 @@
         }
 
         function setFormDisabled(disabled) {
-            const roiIds = new Set(['btn-roi-full', 'btn-roi-auto', 'btn-roi-center']);
+            const liveToggleIds = new Set([
+                'btn-roi-full', 'btn-roi-auto', 'btn-roi-center',
+                'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark'
+            ]);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
                 if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx' || el.id === 'btn-duplex-bye') return;
-                if (roiIds.has(el.id) && (currentMode === 'receive' || currentMode === 'duplex')) {
+                if (liveToggleIds.has(el.id)) {
                     el.disabled = false;
                     return;
                 }
@@ -3224,7 +3318,7 @@
                 el.disabled = disabled;
             });
 
-            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center'].forEach(id => {
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = false;
             });
@@ -4853,16 +4947,50 @@
             }
         }
 
+        function drawNativeScanSource(video, scanCanvas, scanCtx, crop, invert) {
+            if (!crop.cropped && !invert) return video;
+            if (scanCanvas.width !== crop.w || scanCanvas.height !== crop.h) {
+                scanCanvas.width = crop.w;
+                scanCanvas.height = crop.h;
+            }
+            if (invert) {
+                if (typeof scanCtx.filter === 'string') {
+                    scanCtx.save();
+                    scanCtx.filter = 'invert(1)';
+                    scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+                    scanCtx.restore();
+                } else {
+                    scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+                    const img = scanCtx.getImageData(0, 0, crop.w, crop.h);
+                    const d = img.data;
+                    for (let i = 0; i < d.length; i += 4) {
+                        d[i] = 255 - d[i];
+                        d[i + 1] = 255 - d[i + 1];
+                        d[i + 2] = 255 - d[i + 2];
+                    }
+                    scanCtx.putImageData(img, 0, 0);
+                }
+            } else {
+                scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+            }
+            return scanCanvas;
+        }
+
         /**
          * High-speed non-overlapping optical QR scanner loop:
-         * - Prefers OS-native BarcodeDetector (direct video/canvas hardware acceleration, multi-QR in 1 pass)
-         * - Optimized jsQR fallback (skips identical video frames, caps decode dimension at 720px)
+         * - Prefers OS-native BarcodeDetector with automatic inverted (dark-mode) QR detection
+         * - Optimized jsQR fallback (attemptBoth polarity, skips identical frames, 720px cap)
          * - Live green QR bounding polygon + Auto-ROI tracking lock
          */
         function startOpticalScanLoop({ video, scanCanvas, scanCtx, myToken, getMaxCodes, onDecoded, isStillActive }) {
             stopOpticalScanLoop();
             let lastVideoTime = -1;
             const MAX_JSQR_DIM = 720;
+            const nativeInvertState = {
+                preferInverted: false,
+                lastInvertedHitAt: 0,
+                missStreak: 0
+            };
 
             const loop = () => {
                 if (!isStillActive() || myToken !== transmissionToken) {
@@ -4879,17 +5007,44 @@
                         const crop = getActiveCropRect(video.videoWidth, video.videoHeight);
 
                         if (useNative) {
-                            let targetSource = video;
-                            if (crop.cropped) {
-                                if (scanCanvas.width !== crop.w || scanCanvas.height !== crop.h) {
-                                    scanCanvas.width = crop.w;
-                                    scanCanvas.height = crop.h;
-                                }
-                                scanCtx.drawImage(video, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
-                                targetSource = scanCanvas;
-                            }
+                            const nowTs = Date.now();
+                            const tryInvertedFirst = nativeInvertState.preferInverted
+                                && (nowTs - nativeInvertState.lastInvertedHitAt) < 2500;
 
-                            nativeBarcodeDetector.detect(targetSource).then(barcodes => {
+                            const detectWithAutoInvert = async () => {
+                                const firstSource = drawNativeScanSource(video, scanCanvas, scanCtx, crop, tryInvertedFirst);
+                                let barcodes = await nativeBarcodeDetector.detect(firstSource);
+                                let usedInverted = tryInvertedFirst;
+
+                                if (!Array.isArray(barcodes) || barcodes.length === 0) {
+                                    nativeInvertState.missStreak += 1;
+                                    // Probe opposite polarity (so dark-mode white-on-black QRs decode natively even on OSes without built-in inverted support)
+                                    if (tryInvertedFirst || (nativeInvertState.missStreak % 2 === 1)) {
+                                        const altInvert = !tryInvertedFirst;
+                                        const altSource = drawNativeScanSource(video, scanCanvas, scanCtx, crop, altInvert);
+                                        const altCodes = await nativeBarcodeDetector.detect(altSource);
+                                        if (Array.isArray(altCodes) && altCodes.length > 0) {
+                                            barcodes = altCodes;
+                                            usedInverted = altInvert;
+                                        }
+                                    }
+                                }
+
+                                if (Array.isArray(barcodes) && barcodes.length > 0) {
+                                    nativeInvertState.missStreak = 0;
+                                    nativeInvertState.preferInverted = usedInverted;
+                                    if (usedInverted) {
+                                        nativeInvertState.lastInvertedHitAt = Date.now();
+                                    }
+                                    const chip = document.getElementById('perf-scanner');
+                                    if (chip) {
+                                        chip.innerText = usedInverted ? 'Native (Vision · Inv)' : 'Native (Vision)';
+                                    }
+                                }
+                                return barcodes;
+                            };
+
+                            detectWithAutoInvert().then(barcodes => {
                                 recordScanPerf(performance.now() - t0);
                                 if (isStillActive() && myToken === transmissionToken && Array.isArray(barcodes)) {
                                     const polygons = [];
@@ -5036,6 +5191,7 @@
             const sendCanvas = document.getElementById('send-canvas');
             const sendCtx = sendCanvas.getContext('2d');
             sendCtx.clearRect(0, 0, sendCanvas.width, sendCanvas.height);
+            lastRenderedQrFrame = null;
 
             sendCanvas.style.display = 'none';
             document.getElementById('video-box').style.display = 'none';
@@ -5168,8 +5324,10 @@
 
             const level = correctLevel !== null ? correctLevel : QRCode.CorrectLevel.L;
             const quietZone = Math.max(8, Math.floor(size * 0.055));
+            const palette = getActiveQrPalette();
+            syncSendCanvasTheme();
 
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = palette.bg;
             ctx.fillRect(x, y, size, size);
 
             const matrix = getQrMatrix(text, level);
@@ -5180,7 +5338,7 @@
                 const exactMod = innerSize / count;
                 const intMod = Math.floor(exactMod);
 
-                ctx.fillStyle = "#000000";
+                ctx.fillStyle = palette.fg;
 
                 if (intMod >= 2) {
                     // Integer-snapped pixel grid: zero anti-alias blur and razor-sharp edges for dense QRs
@@ -5238,8 +5396,8 @@
                 text: text,
                 width: renderSize,
                 height: renderSize,
-                colorDark: "#000000",
-                colorLight: "#ffffff",
+                colorDark: palette.fg,
+                colorLight: palette.bg,
                 correctLevel: level
             });
             const qrCanvas = qrDiv.querySelector('canvas');
@@ -5250,7 +5408,10 @@
         }
 
         function renderQrGrid(ctx, container, canvas, gridSize, texts) {
-            ctx.fillStyle = "#ffffff";
+            const palette = getActiveQrPalette();
+            syncSendCanvasTheme();
+            lastRenderedQrFrame = { kind: 'grid', gridSize: gridSize, texts: texts.slice() };
+            ctx.fillStyle = palette.bg;
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             if (texts.length === 1 && gridSize === 1) {
@@ -5852,6 +6013,7 @@
             const ctx = canvas.getContext('2d');
             const container = document.getElementById('qrcode-temp-container');
             try {
+                lastRenderedQrFrame = { kind: 'control', text: packetText, correctLevel: QRCode.CorrectLevel.M };
                 drawSingleQr(ctx, container, packetText, 0, 0, canvas.width, QRCode.CorrectLevel.M);
             } catch (err) {
                 log(`[ERROR] 制御QR描画エラー: ${err.message}`);
@@ -6884,6 +7046,7 @@
             }
             handleEngineChange();
             setRoiMode('auto');
+            setQrThemeMode(qrThemeMode);
             updateSoundToggleUi();
             applyCamPreviewVisibility();
             initAutoDisconnectPref();
