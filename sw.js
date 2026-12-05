@@ -3,7 +3,7 @@
  * Precaches all local HTML, transport engines, vendor QR libs, and icons
  * so the app boots and transfers files even in Airplane Mode.
  */
-const CACHE_NAME = 'optical-link-v14';
+const CACHE_NAME = 'optical-link-v15';
 const PRECACHE_ASSETS = [
     './',
     './index.html',

@@ -2254,6 +2254,7 @@
                                         <div class="rgb-cal-actions">
                                             <button type="button" class="btn btn-secondary" id="btn-rgb-cal-capture" onclick="startRgbCalibrationCapture()">キャリブレーション計測</button>
                                             <button type="button" class="btn btn-secondary" id="btn-rgb-cal-reset" onclick="resetRgbCalibration()">リセット</button>
+                                            <button type="button" class="btn btn-secondary" id="btn-rgb-preview-toggle" onclick="toggleRgbPreview()">R/G/B プレビュー非表示</button>
                                         </div>
                                     </div>
                                     <div class="rgb-preview-strip" id="rgb-preview-strip">
@@ -2843,7 +2844,8 @@
             targetFrames: 12,
             polarity: 'auto', // 'auto' | 'light' | 'dark'
             lastPreviewAt: 0,
-            chartActive: false
+            chartActive: false,
+            showPreview: true
         };
 
         function isRgbTxEnabled() {
@@ -2852,6 +2854,7 @@
         }
 
         function isRgbRxEnabled() {
+            if (currentMode === 'duplex' && duplexRole === 'sender') return false;
             const cb = document.getElementById('recv-rgb-checkbox');
             return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
         }
@@ -2921,6 +2924,18 @@
             }
         }
 
+        function setRgbPreviewVisible(visible) {
+            rgbCalibrationState.showPreview = Boolean(visible);
+            const strip = document.getElementById('rgb-preview-strip');
+            const btn = document.getElementById('btn-rgb-preview-toggle');
+            if (strip) strip.style.display = rgbCalibrationState.showPreview ? 'grid' : 'none';
+            if (btn) btn.innerText = rgbCalibrationState.showPreview ? 'R/G/B プレビュー非表示' : 'R/G/B プレビュー表示';
+        }
+
+        function toggleRgbPreview() {
+            setRgbPreviewVisible(!rgbCalibrationState.showPreview);
+        }
+
         function startRgbCalibrationCapture() {
             if (!isRgbRxEnabled()) {
                 const cb = document.getElementById('recv-rgb-checkbox');
@@ -2931,6 +2946,7 @@
                 alert('先に「受信開始」または「双方向リンク開始」でカメラを起動し、送信側のカラーチャートまたはカラーQRにカメラを向けてから押してください。');
                 return;
             }
+            setRgbPreviewVisible(true);
             rgbCalibrationState.capturing = true;
             rgbCalibrationState.samples = [];
             updateRgbCalBadge();
@@ -2941,6 +2957,7 @@
             rgbCalibrationState.lockedCal = null;
             rgbCalibrationState.capturing = false;
             rgbCalibrationState.samples = [];
+            setRgbPreviewVisible(true);
             updateRgbCalBadge();
             if (isRunning) {
                 log('[RGB CAL] 色キャリブレーションをリセットしました（中央自動推定へ復帰）');
@@ -2978,20 +2995,22 @@
             lastRenderedQrFrame = { kind: 'rgb_cal_chart' };
         }
 
-        function hideRgbCalibrationChart() {
+        function hideRgbCalibrationChart(options = {}) {
+            const { restoreStage = true } = options;
+            const wasActive = rgbCalibrationState.chartActive;
             rgbCalibrationState.chartActive = false;
             const btn = document.getElementById('btn-rgb-cal-chart');
             if (btn) btn.innerText = '色キャリブレーション用チャート表示';
-            if (!isRunning) {
+            if (lastRenderedQrFrame && lastRenderedQrFrame.kind === 'rgb_cal_chart') {
+                lastRenderedQrFrame = null;
+            }
+            if (restoreStage && wasActive && !isRunning) {
                 const canvas = document.getElementById('send-canvas');
                 const qrCol = document.getElementById('qr-col');
                 const placeholder = document.getElementById('viewport-placeholder');
                 if (canvas) canvas.style.display = 'none';
                 if (qrCol) qrCol.classList.remove('is-visible');
                 if (placeholder) placeholder.style.display = 'flex';
-                if (lastRenderedQrFrame && lastRenderedQrFrame.kind === 'rgb_cal_chart') {
-                    lastRenderedQrFrame = null;
-                }
                 document.getElementById('status-label').innerText = '待機中';
             }
         }
@@ -3023,6 +3042,7 @@
         }
 
         function drawRgbChannelPreviews(channels, srcW, srcH, hitFlags) {
+            if (!rgbCalibrationState.showPreview) return;
             const now = Date.now();
             if (now - rgbCalibrationState.lastPreviewAt < 200) return;
             rgbCalibrationState.lastPreviewAt = now;
@@ -3343,6 +3363,11 @@
             if (currentMode === 'duplex') {
                 document.getElementById('section-sender-options').style.display = isSender ? 'block' : 'none';
                 document.getElementById('section-receiver-options').classList.toggle('duplex-subsection', isSender);
+                const recvRgbGroup = document.getElementById('recv-rgb-group');
+                if (recvRgbGroup) recvRgbGroup.style.display = isSender ? 'none' : 'block';
+                if (!isSender && rgbCalibrationState.chartActive) {
+                    hideRgbCalibrationChart({ restoreStage: true });
+                }
                 document.getElementById('btn-start-label').innerText = isSender
                     ? '双方向リンク開始 (自動送信予約)'
                     : '双方向リンク開始 (受信待機)';
@@ -3351,6 +3376,9 @@
 
         function setMode(mode) {
             currentMode = mode;
+            if (rgbCalibrationState.chartActive && mode === 'receive') {
+                hideRgbCalibrationChart({ restoreStage: true });
+            }
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
             document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
             document.getElementById('btn-mode-duplex').classList.toggle('active', mode === 'duplex');
@@ -3386,10 +3414,12 @@
 
             const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
             const recvPassGroup = document.getElementById('recv-passphrase-group');
+            const recvRgbGroup = document.getElementById('recv-rgb-group');
             const camPreviewBtn = document.getElementById('btn-cam-preview');
             const qrThemeField = document.getElementById('qr-theme-field');
             if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = isDuplex ? 'none' : 'block';
             if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
+            if (recvRgbGroup) recvRgbGroup.style.display = (isRecv || (isDuplex && duplexRole === 'receiver')) ? 'block' : 'none';
             if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
             if (qrThemeField) qrThemeField.style.display = isRecv ? 'none' : 'block';
 
@@ -3751,7 +3781,7 @@
                 'btn-roi-full', 'btn-roi-auto', 'btn-roi-center',
                 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark',
                 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark',
-                'btn-rgb-cal-capture', 'btn-rgb-cal-reset'
+                'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle'
             ]);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
@@ -3781,7 +3811,7 @@
                 el.disabled = disabled;
             });
 
-            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark', 'btn-rgb-cal-capture', 'btn-rgb-cal-reset'].forEach(id => {
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark', 'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = false;
             });
@@ -4564,6 +4594,7 @@
         async function startDemoExchange() {
             unlockAudioContext();
             clearDemoTimer();
+            hideRgbCalibrationChart({ restoreStage: false });
             if (isRunning) {
                 stopTransmission();
             }
@@ -5203,6 +5234,7 @@
                     }
                 }
 
+                hideRgbCalibrationChart({ restoreStage: false });
                 transmissionToken += 1;
                 isRunning = true;
                 activeTransportKind = 'fountain';
@@ -5265,6 +5297,7 @@
                 }
             }
 
+            hideRgbCalibrationChart({ restoreStage: false });
             transmissionToken += 1;
             isRunning = true;
 
@@ -5653,8 +5686,9 @@
                                             rgbCalibrationState.capturing = false;
                                             if (merged) {
                                                 rgbCalibrationState.lockedCal = merged;
+                                                setRgbPreviewVisible(false);
                                                 playOpticalTone('link');
-                                                log(`[RGB CAL] キャリブレーション完了 (12フレーム平均 / 色分離度 ${merged.qualityScore}% / 推定極性: ${merged.isDarkDominant ? 'Dark RGB' : 'Light CMY'})`);
+                                                log(`[RGB CAL] キャリブレーション完了 (12フレーム平均 / 色分離度 ${merged.qualityScore}% / 推定極性: ${merged.isDarkDominant ? 'Dark RGB' : 'Light CMY'}) — R/G/B プレビューを自動で非表示にしました`);
                                             } else {
                                                 log('[RGB CAL] 色分離行列の推定に失敗しました。画面に近づけて再実行してください。');
                                             }
@@ -5920,6 +5954,7 @@
 
             transmissionToken += 1;
             isRunning = false;
+            hideRgbCalibrationChart({ restoreStage: false });
 
             if (animationTimer !== null) {
                 clearInterval(animationTimer);
