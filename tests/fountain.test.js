@@ -556,3 +556,37 @@ test('One-way Passphrase E2EE (PBKDF2-SHA256 + AES-256-GCM) hides metadata and r
   assert.equal(restored.meta.mime, 'image/webp');
   assert.deepEqual(restored.data, payload);
 });
+
+test('FountainDecoder.buildProgressAckPacket and DuplexArqSender never flag unsent future blocks as missing', async () => {
+  const binary = new Uint8Array(crypto.randomBytes(2400));
+  const packed = await Fountain.packEnvelope(binary, { name: 'gap.bin', mime: 'application/octet-stream' });
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 120, sessionId: 'gap01' });
+  const arqSender = new Fountain.DuplexArqSender(encoder, packed.meta.crc32);
+  const decoder = new Fountain.FountainDecoder();
+
+  // Send blocks 0, 1, (drop 2), 3, 4 (total K >= 20, blocks 5..K-1 are NOT sent yet)
+  const d0 = arqSender.nextDroplet();
+  const d1 = arqSender.nextDroplet();
+  const d2 = arqSender.nextDroplet(); // dropped
+  const d3 = arqSender.nextDroplet();
+  const d4 = arqSender.nextDroplet();
+
+  decoder.addPacket(d0.packet);
+  decoder.addPacket(d1.packet);
+  assert.deepEqual(decoder.getConfirmedMissingIndices(10), [], 'Lossless prefix must report zero missing blocks');
+
+  decoder.addPacket(d3.packet);
+  decoder.addPacket(d4.packet);
+
+  // Only block #2 (dropped gap < highestSeqSeen=4) should appear — NEVER unsent blocks 5..19!
+  assert.deepEqual(decoder.getConfirmedMissingIndices(10), [2]);
+  const ackStr = decoder.buildProgressAckPacket(10);
+  const parsedAck = Fountain.parseAckPacket(ackStr);
+  assert.deepEqual(parsedAck.missing, [2]);
+
+  // Even if an older peer sends unsent indices [2, 8, 9, 10], DuplexArqSender.getStats().peerMissing filters them out
+  const legacyAck = Fountain.buildAckPacket('gap01', 'P', 4, encoder.K, { missing: [2, 8, 9, 10] });
+  arqSender.handleAck(legacyAck);
+  assert.deepEqual(arqSender.getStats().peerMissing, [2]);
+  void d2;
+});

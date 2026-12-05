@@ -78,6 +78,7 @@
         html, body {
             margin: 0;
             padding: 0;
+            overflow-x: clip;
             background-color: var(--bg);
             color: var(--text);
             font-family: var(--font-sans);
@@ -316,6 +317,63 @@
             }
             .brand-tag {
                 display: none;
+            }
+        }
+
+        @media (max-width: 640px) {
+            .header-inner {
+                padding: 10px 14px;
+                gap: 8px;
+            }
+            .brand {
+                gap: 7px;
+                min-width: 0;
+            }
+            .brand-title {
+                font-size: 14px;
+                white-space: nowrap;
+            }
+            .header-actions {
+                gap: 6px;
+                flex-shrink: 0;
+            }
+            #sound-label,
+            #theme-label {
+                display: none;
+            }
+            #btn-sound-toggle,
+            #btn-theme-toggle {
+                width: 32px;
+                padding: 0;
+            }
+            .workspace {
+                padding: 10px 12px 24px;
+                gap: 12px;
+            }
+            .panel {
+                padding: 14px;
+            }
+            .stage-column .viewport-stage {
+                min-height: 230px;
+                padding: 12px;
+            }
+            .viewport-stage.is-duplex {
+                flex-direction: column;
+                gap: 10px;
+                padding: 10px;
+            }
+            .viewport-stage.is-duplex .duplex-qr-col {
+                flex: 0 0 auto;
+                width: 100%;
+                max-width: min(82vw, 310px);
+            }
+            .viewport-stage.is-duplex .duplex-cam-col {
+                width: 100%;
+                flex: 0 0 auto;
+                max-width: 100%;
+            }
+            .viewport-stage.is-duplex .video-container {
+                max-height: 155px;
             }
         }
 
@@ -1200,128 +1258,6 @@
             display: none;
         }
 
-        /* Instant Capture (Mic Voice Memo + Camera Snapshot) */
-        .capture-box {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            padding: 12px;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            background: var(--surface);
-        }
-
-        .capture-actions {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 8px;
-        }
-
-        .capture-actions .btn {
-            padding: 9px 10px;
-            font-size: 12px;
-        }
-
-        .capture-mic-bar {
-            display: none;
-            flex-direction: column;
-            gap: 6px;
-            padding: 9px 10px;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--status-danger);
-            background: var(--status-danger-bg);
-        }
-
-        .capture-mic-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            font-family: var(--font-mono);
-            font-size: 11px;
-            color: var(--status-danger);
-            font-weight: 600;
-        }
-
-        .rec-dot {
-            display: inline-block;
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--status-danger);
-            margin-right: 6px;
-        }
-
-        .capture-level-track {
-            width: 100%;
-            height: 5px;
-            border-radius: 999px;
-            background: var(--border);
-            overflow: hidden;
-        }
-
-        .capture-level-fill {
-            width: 4%;
-            height: 100%;
-            background: var(--status-danger);
-            transition: width 0.06s linear;
-        }
-
-        .capture-cam-box {
-            display: none;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .capture-video-wrap {
-            position: relative;
-            width: 100%;
-            aspect-ratio: 4 / 3;
-            border-radius: var(--radius-sm);
-            overflow: hidden;
-            background: #09090b;
-            border: 1px solid var(--border);
-        }
-
-        .capture-video-wrap video {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            display: block;
-        }
-
-        .capture-ready-card {
-            display: none;
-            flex-direction: column;
-            gap: 8px;
-            padding: 10px;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--status-ok);
-            background: var(--bg);
-        }
-
-        .capture-ready-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-        }
-
-        .capture-ready-preview img {
-            display: block;
-            max-width: 100%;
-            max-height: 160px;
-            border-radius: var(--radius-sm);
-            border: 1px solid var(--border);
-            object-fit: contain;
-        }
-
-        .capture-ready-preview audio {
-            display: block;
-            width: 100%;
-            height: 36px;
-        }
-
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
@@ -1685,9 +1621,9 @@
             </div>
 
             <div class="header-actions">
-                <div class="state-pill" id="offline-pill" data-state="idle" title="オフライン動作対応状況">
+                <div class="state-pill" id="offline-pill" data-state="active" style="display:none;" title="オフライン動作中">
                     <span class="state-dot"></span>
-                    <span id="offline-pill-text">LOCAL</span>
+                    <span id="offline-pill-text">AIRGAP</span>
                 </div>
                 <div class="state-pill" id="header-state-pill" data-state="idle">
                     <span class="state-dot"></span>
@@ -1727,6 +1663,9 @@
                 <div class="panel-header">
                     <h2 class="panel-title" id="status-label">待機中</h2>
                     <div class="inline-actions">
+                        <button type="button" class="icon-btn" id="btn-stage-bye" onclick="requestGracefulDisconnect()" style="display:none;">
+                            同期切断
+                        </button>
                         <button type="button" class="icon-btn" id="btn-stage-stop" onclick="stopTransmission()" style="display:none; color: var(--status-danger); border-color: var(--status-danger);">
                             停止
                         </button>
@@ -1954,7 +1893,7 @@
                         <div id="section-sender-options">
                             <div class="field">
                                 <label>データ種別</label>
-                                <div class="segmented segmented-3">
+                                <div class="segmented">
                                     <button type="button" class="seg-btn active" id="btn-type-text" onclick="setDataType('text')">
                                         <svg class="ico" viewBox="0 0 24 24">
                                             <path d="M4 7V4h16v3"></path>
@@ -1968,16 +1907,7 @@
                                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                             <polyline points="14 2 14 8 20 8"></polyline>
                                         </svg>
-                                        ファイル
-                                    </button>
-                                    <button type="button" class="seg-btn" id="btn-type-capture" onclick="setDataType('capture')">
-                                        <svg class="ico" viewBox="0 0 24 24">
-                                            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-                                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                                            <line x1="12" y1="19" x2="12" y2="23"></line>
-                                            <line x1="8" y1="23" x2="16" y2="23"></line>
-                                        </svg>
-                                        録音・撮影
+                                        ファイル (任意)
                                     </button>
                                 </div>
                             </div>
@@ -2008,73 +1938,6 @@
                                                 <div class="file-meta-stats" id="file-meta-stats">-</div>
                                             </div>
                                         </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="field" id="input-capture-group" style="display:none;">
-                                <label>その場キャプチャ → 即 QR 送信（音声メモ / 写真）</label>
-                                <div class="capture-box">
-                                    <div class="capture-actions">
-                                        <button type="button" class="btn" id="btn-capture-mic" onclick="toggleVoiceMemoRecording()">
-                                            <svg class="ico" viewBox="0 0 24 24">
-                                                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
-                                                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                                                <line x1="12" y1="19" x2="12" y2="23"></line>
-                                            </svg>
-                                            <span id="capture-mic-label">音声メモ録音</span>
-                                        </button>
-                                        <button type="button" class="btn" id="btn-capture-cam" onclick="togglePhotoCaptureCamera()">
-                                            <svg class="ico" viewBox="0 0 24 24">
-                                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                                                <circle cx="12" cy="13" r="4"></circle>
-                                            </svg>
-                                            <span id="capture-cam-label">カメラ撮影</span>
-                                        </button>
-                                    </div>
-
-                                    <div class="capture-mic-bar" id="capture-mic-bar">
-                                        <div class="capture-mic-head">
-                                            <span><span class="rec-dot"></span>REC <span id="capture-rec-time">00:00</span> / 00:30</span>
-                                            <span id="capture-rec-codec">16 kbps</span>
-                                        </div>
-                                        <div class="capture-level-track">
-                                            <div class="capture-level-fill" id="capture-level-fill"></div>
-                                        </div>
-                                    </div>
-
-                                    <div class="capture-cam-box" id="capture-cam-box">
-                                        <div class="capture-video-wrap">
-                                            <video id="capture-video" autoplay playsinline muted></video>
-                                        </div>
-                                        <div>
-                                            <label for="capture-photo-preset" style="margin-bottom:4px; font-size:11.5px;">撮影後の自動軽量化サイズ</label>
-                                            <select id="capture-photo-preset">
-                                                <option value="auto-512" selected>軽量 512px (推奨・高速転送)</option>
-                                                <option value="fast-256">超高速 256px (最小サイズ)</option>
-                                                <option value="medium-800">高画質 800px (バランス重視)</option>
-                                                <option value="original">元解像度のまま (JPEG)</option>
-                                            </select>
-                                        </div>
-                                        <div class="capture-actions">
-                                            <button type="button" class="btn btn-primary" id="btn-capture-shutter" onclick="takeCapturedPhoto()">シャッター撮影</button>
-                                            <button type="button" class="btn" id="btn-capture-flip" onclick="flipPhotoCaptureCamera()">カメラ切替</button>
-                                        </div>
-                                    </div>
-
-                                    <div class="capture-ready-card" id="capture-ready-card">
-                                        <div class="capture-ready-head">
-                                            <div class="file-meta-lines">
-                                                <div class="file-meta-name" id="capture-meta-name">-</div>
-                                                <div class="file-meta-stats" id="capture-meta-stats">-</div>
-                                            </div>
-                                            <button type="button" class="icon-btn" onclick="clearCapturedPayload()">クリア</button>
-                                        </div>
-                                        <div class="capture-ready-preview" id="capture-ready-preview"></div>
-                                    </div>
-
-                                    <div class="hint-text" id="capture-hint" style="margin-top:0;">
-                                        マイク録音（超軽量 16 kbps Opus / AAC）やカメラ撮影（自動 WebP / JPEG 軽量化）をその場で行い、そのまま「通信開始」や双方向 ARQ で送れます。
                                     </div>
                                 </div>
                             </div>
@@ -2346,20 +2209,6 @@
         let selectedFileThumbUrl = null;
         let preparedFilePayload = null;       // Cached optimized file payload ({ bytes, name, mime, originalSize, optimized, note })
         let preparedFileKey = null;
-        let captureState = {
-            mediaRecorder: null,
-            micStream: null,
-            micChunks: [],
-            micTimer: null,
-            micStartedAt: 0,
-            micAudioCtx: null,
-            micAnalyser: null,
-            micLevelRaf: null,
-            camStream: null,
-            camFacing: 'environment',
-            payload: null,                    // { bytes, name, mime, originalSize, note, kind }
-            previewUrl: null
-        };
         let lastFountainIntegrity = 'none';
         let pendingEncryptedEnvelope = null;  // { envelope: Uint8Array, elapsedMs: number, totalBytes: number }
         let swOfflineReady = false;
@@ -2745,15 +2594,13 @@
             const text = document.getElementById('offline-pill-text');
             if (!pill || !text) return;
 
+            // オンライン時はヘッダーをすっきり保つため非表示にし、実際にオフライン（機内モード等）時のみ AIRGAP を表示
             if (!navigator.onLine) {
+                pill.style.display = 'inline-flex';
                 pill.setAttribute('data-state', 'active');
                 text.innerText = 'AIRGAP';
-            } else if (swOfflineReady) {
-                pill.setAttribute('data-state', 'done');
-                text.innerText = 'OFFLINE READY';
             } else {
-                pill.setAttribute('data-state', 'idle');
-                text.innerText = 'LOCAL';
+                pill.style.display = 'none';
             }
         }
 
@@ -2960,7 +2807,6 @@
         }
 
         function setMode(mode) {
-            stopCaptureMedia();
             currentMode = mode;
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
             document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
@@ -3006,21 +2852,11 @@
         }
 
         function setDataType(type) {
-            if (type !== 'capture') {
-                stopCaptureMedia();
-            }
             dataType = type;
             document.getElementById('btn-type-text').classList.toggle('active', type === 'text');
             document.getElementById('btn-type-file').classList.toggle('active', type === 'file');
-            const capBtn = document.getElementById('btn-type-capture');
-            if (capBtn) capBtn.classList.toggle('active', type === 'capture');
             document.getElementById('input-text-group').style.display = type === 'text' ? 'block' : 'none';
             document.getElementById('input-file-group').style.display = type === 'file' ? 'block' : 'none';
-            const capGroup = document.getElementById('input-capture-group');
-            if (capGroup) capGroup.style.display = type === 'capture' ? 'block' : 'none';
-            if (type === 'capture' && captureState.payload) {
-                refreshCapturedEstimate();
-            }
         }
 
         function handleEngineChange() {
@@ -3254,9 +3090,6 @@
         }
 
         async function refreshFileEstimate() {
-            if (captureState.payload) {
-                refreshCapturedEstimate();
-            }
             const input = document.getElementById('file-input');
             const file = input && input.files && input.files[0];
             if (!file) return;
@@ -3309,374 +3142,6 @@
                 nameEl.innerText = file.name;
                 statsEl.innerText = `${formatBytes(file.size)} | ${file.type || 'binary'}`;
             }
-        }
-
-        // --- その場キャプチャ（マイク音声メモ録音 + カメラ即撮影） ---
-        function formatClockStamp() {
-            const d = new Date();
-            const pad = (n) => String(n).padStart(2, '0');
-            return `${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-        }
-
-        function stopCaptureMic(abortRecording = false) {
-            if (captureState.micTimer !== null) {
-                clearInterval(captureState.micTimer);
-                captureState.micTimer = null;
-            }
-            if (captureState.micLevelRaf !== null) {
-                cancelAnimationFrame(captureState.micLevelRaf);
-                captureState.micLevelRaf = null;
-            }
-            if (captureState.micAudioCtx) {
-                try { captureState.micAudioCtx.close(); } catch (_) { }
-                captureState.micAudioCtx = null;
-                captureState.micAnalyser = null;
-            }
-            if (captureState.mediaRecorder && captureState.mediaRecorder.state !== 'inactive') {
-                if (abortRecording) {
-                    captureState.mediaRecorder.onstop = null;
-                }
-                try { captureState.mediaRecorder.stop(); } catch (_) { }
-            }
-            if (abortRecording) {
-                captureState.mediaRecorder = null;
-                captureState.micChunks = [];
-            }
-            if (captureState.micStream) {
-                captureState.micStream.getTracks().forEach(t => t.stop());
-                captureState.micStream = null;
-            }
-
-            const micBar = document.getElementById('capture-mic-bar');
-            const micBtn = document.getElementById('btn-capture-mic');
-            const micLabel = document.getElementById('capture-mic-label');
-            const levelFill = document.getElementById('capture-level-fill');
-            if (micBar) micBar.style.display = 'none';
-            if (micBtn) micBtn.classList.remove('btn-danger');
-            if (micLabel) micLabel.innerText = '音声メモ録音';
-            if (levelFill) levelFill.style.width = '4%';
-        }
-
-        function stopCaptureCamera() {
-            if (captureState.camStream) {
-                captureState.camStream.getTracks().forEach(t => t.stop());
-                captureState.camStream = null;
-            }
-            const video = document.getElementById('capture-video');
-            if (video) video.srcObject = null;
-            const camBox = document.getElementById('capture-cam-box');
-            const camLabel = document.getElementById('capture-cam-label');
-            if (camBox) camBox.style.display = 'none';
-            if (camLabel) camLabel.innerText = 'カメラ撮影';
-        }
-
-        function stopCaptureMedia() {
-            stopCaptureMic(true);
-            stopCaptureCamera();
-        }
-
-        function clearCapturedPayload() {
-            if (captureState.previewUrl) {
-                URL.revokeObjectURL(captureState.previewUrl);
-                captureState.previewUrl = null;
-            }
-            captureState.payload = null;
-            const card = document.getElementById('capture-ready-card');
-            const preview = document.getElementById('capture-ready-preview');
-            if (card) card.style.display = 'none';
-            if (preview) preview.innerHTML = '';
-        }
-
-        function pickVoiceMimeType() {
-            if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
-                return { mime: '', ext: 'webm', label: '16 kbps' };
-            }
-            const candidates = [
-                { mime: 'audio/webm;codecs=opus', ext: 'webm', label: '16 kbps Opus' },
-                { mime: 'audio/ogg;codecs=opus', ext: 'ogg', label: '16 kbps Opus' },
-                { mime: 'audio/mp4', ext: 'm4a', label: '16 kbps AAC' },
-                { mime: 'audio/webm', ext: 'webm', label: '16 kbps WebM' }
-            ];
-            for (const c of candidates) {
-                if (MediaRecorder.isTypeSupported(c.mime)) return c;
-            }
-            return { mime: '', ext: 'webm', label: '16 kbps' };
-        }
-
-        async function setCapturedPayload({ bytes, name, mime, originalSize, note, kind }) {
-            clearCapturedPayload();
-            captureState.payload = {
-                bytes: bytes,
-                name: name,
-                mime: mime,
-                originalSize: originalSize || bytes.length,
-                note: note || '',
-                kind: kind
-            };
-
-            if (document.getElementById('engine-select').value === 'classic') {
-                document.getElementById('engine-select').value = 'fountain';
-                handleEngineChange();
-            }
-
-            const blob = new Blob([bytes], { type: mime });
-            captureState.previewUrl = URL.createObjectURL(blob);
-
-            const card = document.getElementById('capture-ready-card');
-            const preview = document.getElementById('capture-ready-preview');
-            const nameEl = document.getElementById('capture-meta-name');
-            const statsEl = document.getElementById('capture-meta-stats');
-
-            if (nameEl) nameEl.innerText = name;
-            if (statsEl) statsEl.innerText = `${formatBytes(bytes.length)} | サイズ計算中...`;
-            if (preview) {
-                preview.innerHTML = '';
-                if (kind === 'image') {
-                    const img = document.createElement('img');
-                    img.src = captureState.previewUrl;
-                    img.alt = name;
-                    preview.appendChild(img);
-                } else {
-                    const audio = document.createElement('audio');
-                    audio.controls = true;
-                    audio.src = captureState.previewUrl;
-                    preview.appendChild(audio);
-                }
-            }
-            if (card) card.style.display = 'flex';
-            await refreshCapturedEstimate();
-        }
-
-        async function refreshCapturedEstimate() {
-            const p = captureState.payload;
-            if (!p) return;
-            const statsEl = document.getElementById('capture-meta-stats');
-            if (!statsEl) return;
-
-            const fps = clampInt(document.getElementById('fps-input').value, 1, 30, 5);
-            const gridSize = clampInt(document.getElementById('grid-size').value, 1, 4, 1);
-            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
-            const allowCompress = document.getElementById('compress-checkbox').checked;
-
-            try {
-                const packed = await FountainTransport.packEnvelope(p.bytes, {
-                    name: p.name,
-                    mime: p.mime,
-                    compress: allowCompress
-                });
-                const K = Math.max(1, Math.ceil(packed.wireSize / blockSize));
-                const theoreticalBps = blockSize * fps * gridSize * gridSize;
-                const estSec = historicalAvgBps > 0
-                    ? Math.max(1, Math.ceil(packed.wireSize / historicalAvgBps))
-                    : Math.max(1, Math.ceil(packed.wireSize / Math.max(1, theoreticalBps)));
-                const estLabel = historicalAvgBps > 0
-                    ? `予想約 ${formatDurationSec(estSec)}`
-                    : `約 ${formatDurationSec(estSec)}`;
-                const notePart = p.note ? ` (${p.note})` : '';
-                statsEl.innerText = `${formatBytes(packed.wireSize)}${notePart} | K=${K} (${estLabel})`;
-            } catch (_) {
-                statsEl.innerText = `${formatBytes(p.bytes.length)} | ${p.mime}`;
-            }
-        }
-
-        async function toggleVoiceMemoRecording() {
-            if (captureState.mediaRecorder && captureState.mediaRecorder.state === 'recording') {
-                // Stop recording normally -> triggers onstop handler to finalize audio payload
-                captureState.mediaRecorder.stop();
-                return;
-            }
-
-            stopCaptureCamera();
-
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                alert('この環境ではマイク録音を利用できません（HTTPS または localhost で開いてください）。');
-                return;
-            }
-            if (typeof MediaRecorder === 'undefined') {
-                alert('このブラウザは MediaRecorder 音声録音に対応していません。');
-                return;
-            }
-
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }
-                });
-                captureState.micStream = stream;
-                captureState.micChunks = [];
-
-                const picked = pickVoiceMimeType();
-                let recorder;
-                try {
-                    const opts = { audioBitsPerSecond: 16000 };
-                    if (picked.mime) opts.mimeType = picked.mime;
-                    recorder = new MediaRecorder(stream, opts);
-                } catch (_) {
-                    recorder = picked.mime ? new MediaRecorder(stream, { mimeType: picked.mime }) : new MediaRecorder(stream);
-                }
-
-                captureState.mediaRecorder = recorder;
-                captureState.micStartedAt = Date.now();
-
-                recorder.ondataavailable = (ev) => {
-                    if (ev.data && ev.data.size > 0) {
-                        captureState.micChunks.push(ev.data);
-                    }
-                };
-
-                recorder.onstop = async () => {
-                    const elapsedSec = Math.max(0.2, (Date.now() - captureState.micStartedAt) / 1000);
-                    const chunks = captureState.micChunks.slice();
-                    const actualMime = recorder.mimeType || picked.mime || 'audio/webm';
-                    stopCaptureMic(false);
-                    captureState.mediaRecorder = null;
-                    captureState.micChunks = [];
-
-                    if (chunks.length === 0) return;
-                    const blob = new Blob(chunks, { type: actualMime });
-                    const bytes = new Uint8Array(await blob.arrayBuffer());
-                    if (bytes.length === 0) return;
-
-                    const ext = actualMime.includes('mp4') ? 'm4a' : (actualMime.includes('ogg') ? 'ogg' : 'webm');
-                    const name = `voice-${formatClockStamp()}.${ext}`;
-                    await setCapturedPayload({
-                        bytes: bytes,
-                        name: name,
-                        mime: actualMime.split(';')[0],
-                        originalSize: bytes.length,
-                        note: `${elapsedSec.toFixed(1)}s 音声メモ`,
-                        kind: 'audio'
-                    });
-                    log(`[CAPTURE] 音声メモを収録しました: ${name} (${formatBytes(bytes.length)} / ${elapsedSec.toFixed(1)}s)`);
-                };
-
-                // Real-time minimal audio level meter
-                try {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (AudioCtx) {
-                        const ctx = new AudioCtx();
-                        const src = ctx.createMediaStreamSource(stream);
-                        const analyser = ctx.createAnalyser();
-                        analyser.fftSize = 256;
-                        src.connect(analyser);
-                        captureState.micAudioCtx = ctx;
-                        captureState.micAnalyser = analyser;
-                        const dataBuf = new Uint8Array(analyser.frequencyBinCount);
-                        const updateMeter = () => {
-                            if (!captureState.micAnalyser) return;
-                            captureState.micAnalyser.getByteTimeDomainData(dataBuf);
-                            let peak = 0;
-                            for (let i = 0; i < dataBuf.length; i++) {
-                                const v = Math.abs(dataBuf[i] - 128) / 128;
-                                if (v > peak) peak = v;
-                            }
-                            const fill = document.getElementById('capture-level-fill');
-                            if (fill) fill.style.width = `${Math.max(4, Math.min(100, Math.round(peak * 180)))}%`;
-                            captureState.micLevelRaf = requestAnimationFrame(updateMeter);
-                        };
-                        captureState.micLevelRaf = requestAnimationFrame(updateMeter);
-                    }
-                } catch (_) {
-                    // level meter optional
-                }
-
-                const micBar = document.getElementById('capture-mic-bar');
-                const micBtn = document.getElementById('btn-capture-mic');
-                const micLabel = document.getElementById('capture-mic-label');
-                const codecEl = document.getElementById('capture-rec-codec');
-                const timeEl = document.getElementById('capture-rec-time');
-                if (micBar) micBar.style.display = 'flex';
-                if (micBtn) micBtn.classList.add('btn-danger');
-                if (micLabel) micLabel.innerText = '録音停止';
-                if (codecEl) codecEl.innerText = picked.label;
-                if (timeEl) timeEl.innerText = '00:00';
-
-                captureState.micTimer = setInterval(() => {
-                    const sec = Math.floor((Date.now() - captureState.micStartedAt) / 1000);
-                    if (timeEl) timeEl.innerText = `00:${String(Math.min(30, sec)).padStart(2, '0')}`;
-                    if (sec >= 30 && captureState.mediaRecorder && captureState.mediaRecorder.state === 'recording') {
-                        captureState.mediaRecorder.stop();
-                    }
-                }, 250);
-
-                recorder.start(250);
-            } catch (err) {
-                stopCaptureMic(true);
-                alert('マイクの起動に失敗しました: ' + err.message);
-            }
-        }
-
-        async function openPhotoCaptureCamera() {
-            stopCaptureMic(true);
-            stopCaptureCamera();
-
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                alert('この環境ではカメラ撮影を利用できません（HTTPS または localhost で開いてください）。');
-                return;
-            }
-
-            try {
-                const stream = await acquireCameraStream('', captureState.camFacing);
-                captureState.camStream = stream;
-                const video = document.getElementById('capture-video');
-                const camBox = document.getElementById('capture-cam-box');
-                const camLabel = document.getElementById('capture-cam-label');
-                if (video) video.srcObject = stream;
-                if (camBox) camBox.style.display = 'flex';
-                if (camLabel) camLabel.innerText = 'カメラを閉じる';
-            } catch (err) {
-                stopCaptureCamera();
-                alert('撮影用カメラの起動に失敗しました: ' + err.message);
-            }
-        }
-
-        async function togglePhotoCaptureCamera() {
-            if (captureState.camStream) {
-                stopCaptureCamera();
-                return;
-            }
-            await openPhotoCaptureCamera();
-        }
-
-        async function flipPhotoCaptureCamera() {
-            captureState.camFacing = captureState.camFacing === 'environment' ? 'user' : 'environment';
-            await openPhotoCaptureCamera();
-        }
-
-        async function takeCapturedPhoto() {
-            const video = document.getElementById('capture-video');
-            if (!video || !video.videoWidth || !video.videoHeight) {
-                alert('カメラ映像の準備がまだ完了していません。少し待ってからもう一度押してください。');
-                return;
-            }
-
-            const snapCanvas = document.createElement('canvas');
-            snapCanvas.width = video.videoWidth;
-            snapCanvas.height = video.videoHeight;
-            snapCanvas.getContext('2d').drawImage(video, 0, 0, snapCanvas.width, snapCanvas.height);
-
-            const rawBlob = await canvasToBlobAsync(snapCanvas, 'image/jpeg', 0.92);
-            // 撮影直後にカメラを解放し、双方向 ARQ 起動時のカメラ競合を防ぐ
-            stopCaptureCamera();
-
-            if (!rawBlob) {
-                alert('写真のエンコードに失敗しました。');
-                return;
-            }
-
-            const rawName = `photo-${formatClockStamp()}.jpg`;
-            const rawFile = new File([rawBlob], rawName, { type: 'image/jpeg' });
-            const presetId = document.getElementById('capture-photo-preset')?.value || 'auto-512';
-            const prepared = await prepareSelectedImageFile(rawFile, presetId);
-
-            await setCapturedPayload({
-                bytes: prepared.bytes,
-                name: prepared.name,
-                mime: prepared.mime,
-                originalSize: prepared.originalSize,
-                note: prepared.note || `${snapCanvas.width}x${snapCanvas.height}`,
-                kind: 'image'
-            });
-            log(`[CAPTURE] 写真を撮影・軽量化しました: ${prepared.name} (${formatBytes(prepared.originalSize)} -> ${formatBytes(prepared.bytes.length)} / ${prepared.note})`);
         }
 
         function toggleTheaterMode() {
@@ -4309,8 +3774,9 @@
                 document.getElementById('progress-percent').innerText = `${pct}%`;
 
                 const missingOneBased = stats.peerMissing.map(i => i + 1);
+                const sentCap = Math.min(stats.K, stats.sentSeq || duplexState.sentSet.size);
                 const approxSolvedLimit = stats.ackCount > 0
-                    ? Math.min(stats.K, stats.peerSolvedCount + missingOneBased.length)
+                    ? Math.min(sentCap, stats.peerSolvedCount + missingOneBased.length)
                     : 0;
                 const activeSet = stats.delivered ? new Set() : new Set(duplexState.lastActiveIndices || []);
                 renderChunkMap(stats.K, null, missingOneBased, {
@@ -4504,18 +3970,6 @@
         }
 
         async function readCurrentSenderPayload() {
-            if (dataType === 'capture') {
-                const cap = captureState.payload;
-                if (!cap || !cap.bytes || cap.bytes.length === 0) {
-                    throw new Error('音声メモを録音するか、カメラで撮影してください。');
-                }
-                return {
-                    bytes: cap.bytes,
-                    name: cap.name,
-                    mime: cap.mime
-                };
-            }
-
             if (dataType === 'file') {
                 const fileInput = document.getElementById('file-input');
                 const file = fileInput.files && fileInput.files[0];
@@ -4546,7 +4000,6 @@
         }
 
         async function startDemoExchange() {
-            stopCaptureMedia();
             unlockAudioContext();
             clearDemoTimer();
             if (isRunning) {
@@ -4580,9 +4033,7 @@
 
             let inputPayload;
             try {
-                if (dataType === 'capture' && captureState.payload) {
-                    inputPayload = await readCurrentSenderPayload();
-                } else if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
+                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
                     inputPayload = await readCurrentSenderPayload();
                 } else {
                     const rawText = document.getElementById('text-input').value;
@@ -4681,7 +4132,7 @@
                 document.getElementById('demo-receiver-progress').innerText = `${rStats.solvedCount} / ${sStats.K}`;
                 document.getElementById('demo-receiver-missing').innerText = rStats.isComplete
                     ? 'none'
-                    : (fountainDecoder.getMissingIndices(6).map(i => i + 1).join(',') || 'none');
+                    : (fountainDecoder.getConfirmedMissingIndices(6).map(i => i + 1).join(',') || 'none');
                 document.getElementById('demo-receiver-ack').innerText = sStats.delivered ? 'DONE + FIN' : `${sStats.ackCount} ACKs`;
                 updateTransportStatus();
             };
@@ -4795,9 +4246,7 @@
 
             let inputPayload;
             try {
-                if (dataType === 'capture' && captureState.payload) {
-                    inputPayload = await readCurrentSenderPayload();
-                } else if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
+                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
                     inputPayload = await readCurrentSenderPayload();
                 } else {
                     const rawText = document.getElementById('text-input').value;
@@ -5072,7 +4521,6 @@
         }
 
         async function startTransmission() {
-            stopCaptureMedia();
             unlockAudioContext();
             clearDemoTimer();
 
@@ -5111,6 +4559,11 @@
                 document.getElementById('btn-start').style.display = 'none';
                 document.getElementById('btn-stop').style.display = 'inline-flex';
                 document.getElementById('btn-stage-stop').style.display = 'inline-flex';
+                const stageByeBtn = document.getElementById('btn-stage-bye');
+                if (stageByeBtn) {
+                    stageByeBtn.style.display = 'inline-flex';
+                    stageByeBtn.disabled = false;
+                }
                 // 受信専用役割のときは送信ボタンを隠してシンプルに保つ
                 document.getElementById('btn-duplex-send').style.display = (duplexRole === 'sender') ? 'inline-flex' : 'none';
                 document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
@@ -5170,6 +4623,8 @@
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             const byeBtnOther = document.getElementById('btn-duplex-bye');
             if (byeBtnOther) byeBtnOther.style.display = 'none';
+            const stageByeOther = document.getElementById('btn-stage-bye');
+            if (stageByeOther) stageByeOther.style.display = 'none';
             document.getElementById('btn-stop').style.display = 'inline-flex';
             document.getElementById('btn-stage-stop').style.display = 'inline-flex';
 
@@ -5603,6 +5058,11 @@
             if (byeBtnStop) {
                 byeBtnStop.style.display = 'none';
                 byeBtnStop.disabled = false;
+            }
+            const stageByeStop = document.getElementById('btn-stage-bye');
+            if (stageByeStop) {
+                stageByeStop.style.display = 'none';
+                stageByeStop.disabled = false;
             }
             document.getElementById('btn-stop').style.display = 'none';
             document.getElementById('btn-stage-stop').style.display = 'none';
@@ -6911,6 +6371,8 @@
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             const byeBtn = document.getElementById('btn-duplex-bye');
             if (byeBtn) byeBtn.disabled = true;
+            const stageBye = document.getElementById('btn-stage-bye');
+            if (stageBye) stageBye.disabled = true;
 
             const byePkt = FountainTransport.buildByePacket(localPeerId);
             renderDuplexControlQr(byePkt, 'BYE: 相手と同期切断中...', 'oneway');
@@ -7288,7 +6750,7 @@
                 // 途中進捗 + 欠損ブロック番号をコンパクトな FT1ACK QR として即座に画面へ返す
                 const progAck = fountainDecoder.buildProgressAckPacket(10);
                 if (progAck) {
-                    const missingPreview = fountainDecoder.getMissingIndices(5).map(i => i + 1).join(',');
+                    const missingPreview = fountainDecoder.getConfirmedMissingIndices(5).map(i => i + 1).join(',');
                     renderDuplexControlQr(
                         progAck,
                         `RX ACK: ${res.stats.solvedCount}/${res.stats.K} (miss: ${missingPreview || '-'})`,

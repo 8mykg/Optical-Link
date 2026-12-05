@@ -834,6 +834,7 @@
             this.assembledEnvelope = null;
             this._firstUnsolved = 0;
             this._highestSolved = -1;
+            this._highestSeqSeen = -1;
         }
 
         isComplete() {
@@ -864,10 +865,31 @@
             return missing;
         }
 
+        /**
+         * Return only genuinely missing blocks up to the highest seq observed so far,
+         * avoiding falsely flagging unsent future blocks as missing during systematic streaming.
+         * Once seq >= K - 1 has been observed, all remaining unsolved blocks up to K are included.
+         */
+        getConfirmedMissingIndices(limit = 10) {
+            if (this.K <= 0 || this._highestSeqSeen < 0) return [];
+            const missing = [];
+            const maxItems = Math.max(1, Math.floor(Number(limit) || 10));
+            const start = this._advanceFirstUnsolved();
+            const upperBound = this._highestSeqSeen >= this.K - 1
+                ? this.K
+                : Math.min(this.K, this._highestSeqSeen + 1);
+            for (let i = start; i < upperBound && missing.length < maxItems; i++) {
+                if (!this.solved.has(i)) {
+                    missing.push(i);
+                }
+            }
+            return missing;
+        }
+
         buildProgressAckPacket(limit = 10) {
             if (!this.sessionId || this.K <= 0) return null;
             return buildAckPacket(this.sessionId, 'P', this.solved.size, this.K, {
-                missing: this.getMissingIndices(limit)
+                missing: this.getConfirmedMissingIndices(limit)
             });
         }
 
@@ -919,6 +941,9 @@
                 return { accepted: false, reason: 'duplicate', seq: droplet.seq, stats: this.getStats() };
             }
             this.seenSeqs.add(droplet.seq);
+            if (droplet.seq > this._highestSeqSeen) {
+                this._highestSeqSeen = droplet.seq;
+            }
             this.receivedDroplets += 1;
 
             const indices = new Set(droplet.indices);
@@ -1427,14 +1452,19 @@
         }
 
         getStats() {
+            const sentSeq = this.encoder.seq;
+            const confirmedMissing = sentSeq >= this.encoder.K
+                ? this.peerMissing.slice()
+                : this.peerMissing.filter(idx => idx < sentSeq);
             return {
                 sessionId: this.encoder.sessionId,
                 K: this.encoder.K,
+                sentSeq: sentSeq,
                 sentCount: this.sentCount,
                 selectiveRetryCount: this.selectiveRetryCount,
                 ackCount: this.ackCount,
                 peerSolvedCount: this.peerSolvedCount,
-                peerMissing: this.peerMissing.slice(),
+                peerMissing: confirmedMissing,
                 delivered: this.delivered,
                 deliveredCrc32: this.deliveredCrc32,
                 lastAckAt: this.lastAckAt
