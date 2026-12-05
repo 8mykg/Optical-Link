@@ -1162,15 +1162,15 @@
 
         .chunk-map {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             align-items: center;
             gap: 4px;
             margin-top: 10px;
-            max-height: 76px;
-            overflow-y: auto;
+            overflow: hidden;
         }
 
         .chunk-cell {
+            flex: 0 0 auto;
             width: 11px;
             height: 11px;
             border-radius: 2px;
@@ -2537,16 +2537,52 @@
         let perfDecodeMsEma = 0;
         let perfLastUiUpdate = 0;
 
-        // Sliding window state for Block Map (pulls frontier aggressively back near the front so upcoming blocks stay visible)
-        const CHUNK_WINDOW_SIZE = 64;
-        const CHUNK_TAIL_MARGIN = 8;
-        const CHUNK_LEAD_CONTEXT = 6;
+        // Dynamic single-row sliding window state for Block Map (auto-fits container width without wrapping)
+        const CHUNK_CELL_WIDTH_PX = 11;
+        const CHUNK_CELL_GAP_PX = 4;
+        const CHUNK_CELL_PITCH_PX = CHUNK_CELL_WIDTH_PX + CHUNK_CELL_GAP_PX;
+        const CHUNK_WINDOW_FALLBACK = 40;
+        const CHUNK_WINDOW_MIN = 8;
+        const CHUNK_WINDOW_MAX = 128;
         let chunkWindowStart = 1;
+        let lastChunkMapArgs = null;
+        let lastObservedChunkWidth = 0;
+
+        function getDynamicChunkWindowSize(mapEl) {
+            const w = mapEl ? mapEl.clientWidth : 0;
+            if (!w || w < CHUNK_CELL_WIDTH_PX) return CHUNK_WINDOW_FALLBACK;
+            const fitCount = Math.floor((w + CHUNK_CELL_GAP_PX) / CHUNK_CELL_PITCH_PX);
+            return Math.max(CHUNK_WINDOW_MIN, Math.min(CHUNK_WINDOW_MAX, fitCount));
+        }
 
         function resetChunkWindow() {
             chunkWindowStart = 1;
+            lastChunkMapArgs = null;
             const rangeEl = document.getElementById('chunk-range');
             if (rangeEl) rangeEl.textContent = '';
+        }
+
+        function initChunkMapResizeObserver() {
+            const mapEl = document.getElementById('chunk-map');
+            if (!mapEl) return;
+            const handleWidthChange = () => {
+                const w = mapEl.clientWidth;
+                if (!w || w === lastObservedChunkWidth) return;
+                lastObservedChunkWidth = w;
+                if (lastChunkMapArgs) {
+                    renderChunkMap(
+                        lastChunkMapArgs.totalChunks,
+                        lastChunkMapArgs.solvedSet,
+                        lastChunkMapArgs.retryQueue,
+                        lastChunkMapArgs.options
+                    );
+                }
+            };
+            if (typeof ResizeObserver !== 'undefined') {
+                const ro = new ResizeObserver(handleWidthChange);
+                ro.observe(mapEl);
+            }
+            window.addEventListener('resize', handleWidthChange);
         }
 
         async function initScannerCapabilities() {
@@ -4184,8 +4220,14 @@
                 mapEl.innerHTML = '';
                 if (rangeEl) rangeEl.textContent = '';
                 chunkWindowStart = 1;
+                lastChunkMapArgs = null;
                 return;
             }
+
+            lastChunkMapArgs = { totalChunks, solvedSet, retryQueue, options };
+            const windowSize = getDynamicChunkWindowSize(mapEl);
+            const tailMargin = Math.max(2, Math.min(8, Math.floor(windowSize * 0.16)));
+            const leadContext = Math.max(2, Math.min(6, Math.floor(windowSize * 0.14)));
 
             const retrySet = new Set(retryQueue || []);
             const activeSet = options.activeSet || null;
@@ -4206,8 +4248,8 @@
             let windowStart = 1;
             let windowEnd = totalChunks;
 
-            if (totalChunks > CHUNK_WINDOW_SIZE) {
-                const maxStart = totalChunks - CHUNK_WINDOW_SIZE + 1;
+            if (totalChunks > windowSize) {
+                const maxStart = totalChunks - windowSize + 1;
                 windowStart = Math.max(1, Math.min(maxStart, chunkWindowStart));
 
                 // 進行先端（送信中ブロック or 受信済み最大ブロック or 残り欠損ブロック）を追従してウィンドウを自動スライド
@@ -4252,16 +4294,16 @@
                     }
                 }
 
-                const currentEnd = windowStart + CHUNK_WINDOW_SIZE - 1;
-                if (focusIdx >= currentEnd - CHUNK_TAIL_MARGIN) {
-                    // 末尾付近まで進んだら、グイッと先頭寄り（手前6ブロックの余白のみ）へ引っ張って後続ブロックを広く表示する
-                    windowStart = Math.min(maxStart, Math.max(1, focusIdx - CHUNK_LEAD_CONTEXT));
+                const currentEnd = windowStart + windowSize - 1;
+                if (focusIdx >= currentEnd - tailMargin) {
+                    // 末尾付近まで進んだら、グイッと先頭寄りへ引っ張って後続ブロックを広く表示する
+                    windowStart = Math.min(maxStart, Math.max(1, focusIdx - leadContext));
                 } else if (focusIdx < windowStart) {
-                    windowStart = Math.max(1, focusIdx - CHUNK_LEAD_CONTEXT);
+                    windowStart = Math.max(1, focusIdx - leadContext);
                 }
 
                 chunkWindowStart = windowStart;
-                windowEnd = Math.min(totalChunks, windowStart + CHUNK_WINDOW_SIZE - 1);
+                windowEnd = Math.min(totalChunks, windowStart + windowSize - 1);
             } else {
                 chunkWindowStart = 1;
             }
@@ -4317,13 +4359,13 @@
 
             if (rangeEl) {
                 rangeEl.textContent = '';
-                const rangeText = totalChunks > CHUNK_WINDOW_SIZE
+                const rangeText = totalChunks > windowSize
                     ? ` · #${windowStart}–#${windowEnd} / ${totalChunks}`
                     : ` · ${totalChunks} blocks`;
                 rangeEl.appendChild(document.createTextNode(rangeText));
 
                 // スライド範囲外に欠損・再送待ちブロックがある場合は小さく通知
-                if (totalChunks > CHUNK_WINDOW_SIZE && retrySet.size > 0) {
+                if (totalChunks > windowSize && retrySet.size > 0) {
                     const outOfView = Array.from(retrySet).filter(idx => idx < windowStart || idx > windowEnd).sort((a, b) => a - b);
                     if (outOfView.length > 0) {
                         const warn = document.createElement('span');
@@ -7983,6 +8025,7 @@
             initE2eeCapabilities();
             initScannerCapabilities();
             initPwaOffline();
+            initChunkMapResizeObserver();
             drawPerfChart();
             loadCameras(false);
         };
