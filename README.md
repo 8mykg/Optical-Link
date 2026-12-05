@@ -62,8 +62,9 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - `Calculation.js` : Classic テキスト方式のチャンク分割・チェックサム・ACK 状態管理
 - `vendor/` : ローカル同梱の `qrcode.min.js` / `jsQR.min.js`（外部 CDN 不要）
 - `manifest.json` / `sw.js` / `icons/` : 完全オフライン動作・ホーム画面追加用 PWA アセット
-- `tests/fountain.test.js` / `tests/calculation.test.js` / `tests/color-multiplex.test.js` : Node 標準テストランナー (`node --test`) によるユニットテスト群
-- `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Web 版 Classic パケット互換）
+- `tests/fountain.test.js` / `tests/calculation.test.js` / `tests/color-multiplex.test.js` / `tests/python-fountain-interop.test.js` : Node 標準テストランナー (`node --test`) によるユニット＆JS ↔ Python 相互検証テスト群
+- `fountain_transport.py` : Python 標準ライブラリのみで動作する Fountain `FT1` エンジン（`FountainTransport.js` とビット完全互換）
+- `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Fountain `FT1` 任意バイナリ転送・Gzip・ダーク QR 反転認識・Classic 互換対応）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト
 - `TODO.md` : 今後の機能ロードマップ・改善メモ
 
@@ -92,11 +93,20 @@ python3 -m http.server 8000
 ### 4. 単体 PC での動作確認（ループバックデモ）
 カメラがない環境でも、右パネルの `ループバック通信デモ` / `双方向 ARQ デモ` を押すと、フレーム欠損・選択再送・AIMD 速度変動・スパークライン描画・ファイル復元までをブラウザ内でシミュレーションできます。
 
+### 5. Python CLI での送受信（Web 版と FT1 相互互換）
+```bash
+# 任意ファイル（画像・音声・バイナリ等）を Fountain FT1 で送信（--dark でダークQR、--compress でGzip圧縮）
+python3 Sender_QRCode.py --file sample.png --block-size 120 --fps 5
+
+# 受信（FT1 / Classic 自動判定・ダークQR自動反転・CRC32検証後に ./received へ保存）
+python3 Receiver_QRCode.py --camera 0 --output-dir received
+```
+
 ## テストの実行
 
 ```bash
 node --test
-python3 -m py_compile Sender_QRCode.py Receiver_QRCode.py Sender_Apriltag.py Receiver_Apriltag.py
+python3 -m py_compile fountain_transport.py Sender_QRCode.py Receiver_QRCode.py Sender_Apriltag.py Receiver_Apriltag.py
 ```
 
 ## ライセンス

@@ -31,6 +31,7 @@
 - [x] 画像軽量化プリセット拡充（`元画像(オフ)`〜`128px`〜`1600px` の 8 段階）＆圧縮オプションの初期値オフ化
 - [x] 物理層チャレンジ：カラー多重 QR（`ColorMultiplex.js` — RGB 3チャンネル合成：ライト CMY 減法混色 / ダーク RGB 加法混色、受信側ブラインド 3x3 クロストーク逆行列補正、送信・双方向 ARQ・ライブ RGB ループバックデモ統合）
 - [x] 色付きブロックマップの横幅自動フィット化（1 行固定で改行せず、画面幅・フォーカス表示に応じて表示ブロック数を `ResizeObserver` で動的調整）
+- [x] Python 版 (`fountain_transport.py` / `Sender_QRCode.py` / `Receiver_QRCode.py`) の Fountain `FT1` プロトコル対応（Web 版 `FountainTransport.js` とビット完全互換、任意バイナリ・Gzip・任意 E2EE・ダーク QR 自動反転認識・JS ↔ Python 相互検証テスト付き）
 - [x] README.md 最新化
 
 ## 次に検討したい機能
@@ -42,4 +43,4 @@
   - WebRTCでガチ通信機能(完全サーバーレスなのでSDPを別の何かで交換する)
 
 ## UI / 細部の改善メモ
-- [ ] Python 版 (`Sender_QRCode.py` / `Receiver_QRCode.py`) への Fountain `FT1` プロトコル対応
+- （現在すべて完了済み）
