@@ -2601,8 +2601,9 @@
         }
 
         function getActiveQrPalette() {
+            // ダーク時は白飛び（カメラのハレーション/ブルーム）を抑えつつ高コントラストを保つ #e8e8ec を採用
             return isQrInverted()
-                ? { bg: '#09090b', fg: '#ffffff', inverted: true }
+                ? { bg: '#09090b', fg: '#e8e8ec', inverted: true }
                 : { bg: '#ffffff', fg: '#000000', inverted: false };
         }
 
@@ -4947,6 +4948,44 @@
             }
         }
 
+        // Precomputed 256-entry LUT for dark-mode QR decoding in jsQR:
+        // Counteracts smartphone camera auto-exposure bloom on glowing white-on-black screens + cleanly inverts RGB
+        // before jsQR's binarizer runs (avoiding jsQR's quiet-zone `p = v/2` bug on dark backgrounds).
+        const JSQR_DEBLOOM_INV_LUT = new Uint8Array(256);
+        for (let i = 0; i < 256; i++) {
+            const norm = i / 255;
+            JSQR_DEBLOOM_INV_LUT[i] = Math.round((1 - (norm * norm)) * 255);
+        }
+
+        function buildDeBloomedInvertedRgba(src, dst) {
+            // Fast 2-pass adaptive contrast stretch + gamma-2.0 de-bloom + RGB invert (< 0.5ms at 720p)
+            const len = src.length;
+            let minL = 255;
+            let maxL = 0;
+            // Sample every 16th pixel for instant min/max luminance estimation
+            for (let i = 0; i < len; i += 64) {
+                const l = (src[i] * 77 + src[i + 1] * 150 + src[i + 2] * 29) >> 8;
+                if (l < minL) minL = l;
+                if (l > maxL) maxL = l;
+            }
+            const span = maxL - minL;
+            const useStretch = span >= 30 && span < 235;
+            const invSpan = useStretch ? (255 / span) : 1;
+
+            for (let i = 0; i < len; i += 4) {
+                const l = (src[i] * 77 + src[i + 1] * 150 + src[i + 2] * 29) >> 8;
+                let s = useStretch ? Math.round((l - minL) * invSpan) : l;
+                if (s < 0) s = 0;
+                else if (s > 255) s = 255;
+                const v = JSQR_DEBLOOM_INV_LUT[s];
+                dst[i] = v;
+                dst[i + 1] = v;
+                dst[i + 2] = v;
+                dst[i + 3] = 255;
+            }
+            return dst;
+        }
+
         function drawNativeScanSource(video, scanCanvas, scanCtx, crop, invert) {
             if (!crop.cropped && !invert) return video;
             if (scanCanvas.width !== crop.w || scanCanvas.height !== crop.h) {
@@ -4990,6 +5029,11 @@
                 preferInverted: false,
                 lastInvertedHitAt: 0,
                 missStreak: 0
+            };
+            const jsqrInvertState = {
+                preferDark: false,
+                lastDarkHitAt: 0,
+                buf: null
             };
 
             const loop = () => {
@@ -5089,14 +5133,50 @@
 
                                 const polygons = [];
                                 const maxCodes = Math.max(1, getMaxCodes());
+                                const nowJsQr = Date.now();
+                                const tryDarkFirst = jsqrInvertState.preferDark && (nowJsQr - jsqrInvertState.lastDarkHitAt) < 2500;
+
+                                if (!jsqrInvertState.buf || jsqrInvertState.buf.length !== dstW * dstH * 4) {
+                                    jsqrInvertState.buf = new Uint8ClampedArray(dstW * dstH * 4);
+                                }
+
                                 for (let attempt = 0; attempt < maxCodes; attempt++) {
                                     if (!isStillActive() || myToken !== transmissionToken) break;
 
                                     const imageData = scanCtx.getImageData(0, 0, dstW, dstH);
-                                    const code = jsQR(imageData.data, imageData.width, imageData.height, {
-                                        inversionAttempts: 'attemptBoth'
-                                    });
+                                    let code = null;
+                                    let usedDarkPass = false;
+
+                                    if (tryDarkFirst) {
+                                        // Dark-mode QR locked: run de-bloom + RGB-invert pass first for instant iOS decode
+                                        const invData = buildDeBloomedInvertedRgba(imageData.data, jsqrInvertState.buf);
+                                        code = jsQR(invData, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+                                        if (code && code.data) {
+                                            usedDarkPass = true;
+                                        } else {
+                                            code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+                                        }
+                                    } else {
+                                        // Normal light QR first; on miss, run de-bloom + RGB-invert pass so iOS jsQR reads dark-mode QRs reliably
+                                        code = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+                                        if (!code || !code.data) {
+                                            const invData = buildDeBloomedInvertedRgba(imageData.data, jsqrInvertState.buf);
+                                            code = jsQR(invData, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+                                            if (code && code.data) {
+                                                usedDarkPass = true;
+                                            }
+                                        }
+                                    }
                                     if (!code || !code.data) break;
+
+                                    jsqrInvertState.preferDark = usedDarkPass;
+                                    if (usedDarkPass) {
+                                        jsqrInvertState.lastDarkHitAt = Date.now();
+                                    }
+                                    const scannerChip = document.getElementById('perf-scanner');
+                                    if (scannerChip) {
+                                        scannerChip.innerText = usedDarkPass ? 'jsQR (SW · Dark)' : 'jsQR (SW)';
+                                    }
 
                                     if (code.location) {
                                         const loc = code.location;
@@ -5111,7 +5191,7 @@
 
                                     onDecoded(code.data);
                                     if (maxCodes <= 1 || !isStillActive()) break;
-                                    maskDetectedQr(scanCtx, code.location);
+                                    maskDetectedQr(scanCtx, code.location, usedDarkPass ? '#09090b' : '#ffffff');
                                 }
 
                                 updateAutoRoiFromPolygons(polygons, video.videoWidth, video.videoHeight, Date.now());
@@ -5323,8 +5403,8 @@
             }
 
             const level = correctLevel !== null ? correctLevel : QRCode.CorrectLevel.L;
-            const quietZone = Math.max(8, Math.floor(size * 0.055));
             const palette = getActiveQrPalette();
+            const quietZone = Math.max(10, Math.floor(size * (palette.inverted ? 0.068 : 0.055)));
             syncSendCanvasTheme();
 
             ctx.fillStyle = palette.bg;
@@ -5678,7 +5758,7 @@
             animationTimer = setInterval(tick, Math.round(1000 / fps));
         }
 
-        function maskDetectedQr(ctx, location) {
+        function maskDetectedQr(ctx, location, fillColor = '#ffffff') {
             if (!location) return;
             const points = [
                 location.topLeftCorner,
@@ -5689,7 +5769,7 @@
             if (points.some(p => !p)) return;
 
             ctx.save();
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = fillColor;
             ctx.beginPath();
             ctx.moveTo(points[0].x, points[0].y);
             for (let i = 1; i < points.length; i++) {

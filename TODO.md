@@ -42,3 +42,4 @@
 
 ## UI / 細部の改善メモ
 - [ ] Python 版 (`Sender_QRCode.py` / `Receiver_QRCode.py`) への Fountain `FT1` プロトコル対応
+- [ ] 画像軽量化プリセットを増やす(ちな圧縮するオプションはリロードや読み込みした時初期時オフにしといてほち)
