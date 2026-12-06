@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import importlib
 import json
 import math
 import mimetypes
@@ -42,7 +43,7 @@ _HEX8_RE = re.compile(r"^[0-9a-fA-F]{8}$")
 _SOLITON_CACHE: Dict[int, List[float]] = {}
 
 try:
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM as _AESGCM
+    _AESGCM = importlib.import_module("cryptography.hazmat.primitives.ciphers.aead").AESGCM
 except Exception:  # pragma: no cover - optional dependency
     _AESGCM = None
 

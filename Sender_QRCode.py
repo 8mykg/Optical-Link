@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib
 import math
 import mimetypes
 import os
@@ -17,18 +18,15 @@ def require_sender_deps():
     global cv2, np, qrcode
     missing = []
     try:
-        import cv2 as _cv2
-        cv2 = _cv2
+        cv2 = importlib.import_module("cv2")
     except ImportError:
         missing.append("opencv-python")
     try:
-        import numpy as _np
-        np = _np
+        np = importlib.import_module("numpy")
     except ImportError:
         missing.append("numpy")
     try:
-        import qrcode as _qrcode
-        qrcode = _qrcode
+        qrcode = importlib.import_module("qrcode")
     except ImportError:
         missing.append("qrcode[pil]")
 

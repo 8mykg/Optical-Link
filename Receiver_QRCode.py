@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import importlib
 import os
 import re
 import sys
@@ -16,8 +17,7 @@ cv2 = None
 def require_receiver_deps():
     global cv2
     try:
-        import cv2 as _cv2
-        cv2 = _cv2
+        cv2 = importlib.import_module("cv2")
     except ImportError:
         print(
             "[ERROR] 必要な Python パッケージ (opencv-python) がインストールされていません。\n"
