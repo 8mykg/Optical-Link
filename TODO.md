@@ -33,12 +33,13 @@
 - [x] 色付きブロックマップの横幅自動フィット化（1 行固定で改行せず、画面幅・フォーカス表示に応じて表示ブロック数を `ResizeObserver` で動的調整）
 - [x] Python 版 (`fountain_transport.py` / `Sender_QRCode.py` / `Receiver_QRCode.py`) の Fountain `FT1` プロトコル対応（Web 版 `FountainTransport.js` とビット完全互換、任意バイナリ・Gzip・任意 E2EE・ダーク QR 自動反転認識・JS ↔ Python 相互検証テスト付き）
 - [x] 光学チャネル・シミュレーター（`OpticalSimulator.js` — 実機カメラなしでピンボケ・射影角度歪み・照明反射／輝度ムラ・ISO ノイズ・手ブレ・YUV 4:2:0 色差ボケを再現し、実 `jsQR` による `32B〜440B` 全ブロック容量自動スイープ計測＆最適設定ワンクリック適用）
+- [x] 音響通信モデム（`AcousticModem.js` — EXPERIMENTAL 明記、Web Audio 16-FSK + 交互クロックパイロット + コンパクトバイナリ Fountain 噴水符号、可聴／高域 2 帯域＋スピーカー／マイク SNR キャリブレーション・リアルタイムスペクトラム表示・実 PCM ループバックデモ）
 - [x] README.md 最新化
 
 ## 次に検討したい機能
 - [ ] **QRコードを超える** (実験的機能、明記必須) (特性があるためキャリブレーション的なものも入れる事)
   - [x] 白黒のQRからRGBでデータ量を多くする
-  - 光だけじゃなく音でも通信機能
+  - [x] 光だけじゃなく音でも通信機能
   - WebRTCでガチ通信機能(完全サーバーレスなのでSDPを別の何かで交換する)
 
 ## UI / 細部の改善メモ

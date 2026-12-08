@@ -1,0 +1,171 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const Fountain = require('../FountainTransport.js');
+const AcousticModem = require('../AcousticModem.js');
+
+/**
+ * Simulate real room acoustic channel:
+ * - Additive white room noise
+ * - Multipath room echo (14 ms delay at 22% amplitude)
+ * - Optional sample-rate clock drift (+0.2% crystal offset between devices)
+ */
+function simulateRoomAudio(srcPcm, sampleRate, options = {}) {
+  const noiseAmp = options.noiseAmp !== undefined ? options.noiseAmp : 0.04;
+  const echoGain = options.echoGain !== undefined ? options.echoGain : 0.22;
+  const clockDrift = options.clockDrift !== undefined ? options.clockDrift : 0.002;
+  const echoDelay = Math.round(sampleRate * 0.014);
+
+  const outLen = Math.floor(srcPcm.length / (1 + clockDrift));
+  const out = new Float32Array(outLen);
+  let seed = 0x9e3779b9;
+  const rng = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  for (let i = 0; i < outLen; i++) {
+    const srcPos = i * (1 + clockDrift);
+    const i0 = Math.floor(srcPos);
+    const frac = srcPos - i0;
+    const s0 = i0 < srcPcm.length ? srcPcm[i0] : 0;
+    const s1 = i0 + 1 < srcPcm.length ? srcPcm[i0 + 1] : s0;
+    let v = s0 * (1 - frac) + s1 * frac;
+
+    if (i0 >= echoDelay && i0 - echoDelay < srcPcm.length) {
+      v += srcPcm[i0 - echoDelay] * echoGain;
+    }
+    v += (rng() + rng() - 1) * noiseAmp;
+    out[i] = Math.max(-1, Math.min(1, v));
+  }
+  return out;
+}
+
+test('AcousticModem audible band transfers LT-coded Fountain payload end-to-end through noisy echo + clock drift', async () => {
+  const text = 'Optical Link Acoustic FSK Modem 音響通信テスト! ' + 'Hello sound waves! '.repeat(5);
+  const packed = await Fountain.packEnvelope(Fountain.utf8Encode(text), {
+    name: 'sound-msg.txt',
+    mime: 'text/plain;charset=utf-8',
+    compress: true
+  });
+
+  const sid = 'ac7a3f';
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 28, sessionId: sid });
+  const decoder = new Fountain.FountainDecoder();
+  const sampleRate = 48000;
+  const demod = new AcousticModem.AcousticDemodulator({
+    sampleRate,
+    band: 'audible',
+    symbolMs: 24
+  });
+
+  // Skip systematic droplet #0 to prove LT-coded droplets (seq >= K) also reconstruct via exact acXXXX sid!
+  for (let i = 0; i < encoder.K + 6 && !decoder.isComplete(); i++) {
+    const droplet = encoder.nextDroplet();
+    if (i === 0 && encoder.K >= 2) continue; // drop first frame
+
+    // Reconstruct raw binary payload from droplet indices
+    const payload = new Uint8Array(encoder.blockSize);
+    for (const idx of droplet.indices) {
+      const blk = encoder.blocks[idx];
+      for (let b = 0; b < payload.length; b++) payload[b] ^= blk[b];
+    }
+    const frameBytes = AcousticModem.encodeAcousticDropletFrame({
+      sessionId: sid,
+      seq: droplet.seq,
+      K: droplet.K,
+      totalBytes: droplet.totalBytes,
+      payload
+    });
+
+    const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+      sampleRate,
+      band: 'audible',
+      symbolMs: 24,
+      gain: 0.6
+    });
+    const noisy = simulateRoomAudio(mod.pcm, sampleRate, {
+      noiseAmp: 0.045,
+      echoGain: 0.22,
+      clockDrift: 0.002
+    });
+
+    // Stream in realistic Web Audio 2048-sample chunks
+    for (let pos = 0; pos < noisy.length; pos += 2048) {
+      const frames = demod.pushSamples(noisy.subarray(pos, Math.min(noisy.length, pos + 2048)));
+      for (const f of frames) {
+        decoder.addPacket({
+          sessionId: f.sessionId,
+          seq: f.seq,
+          K: f.K,
+          totalBytes: f.totalBytes,
+          blockSize: f.blockSize,
+          payload: f.payload,
+          indices: Fountain.getDropletIndices(f.sessionId, f.seq, f.K)
+        });
+      }
+    }
+  }
+
+  assert.equal(decoder.isComplete(), true, `Acoustic audible decoder incomplete: ${JSON.stringify(decoder.getStats())}`);
+  const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope);
+  assert.equal(restored.verified, true);
+  assert.equal(Fountain.utf8Decode(restored.data), text);
+});
+
+test('AcousticModem near-ultrasonic band decodes cleanly under room noise', () => {
+  const sampleRate = 48000;
+  const payload = new Uint8Array(24);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 19 + 5) & 0xff;
+  const frame = AcousticModem.encodeAcousticDropletFrame({
+    sessionId: 'ac1234',
+    seq: 0,
+    K: 1,
+    totalBytes: 24,
+    payload
+  });
+  const mod = AcousticModem.modulateFrameToPcm(frame, {
+    sampleRate,
+    band: 'ultrasonic',
+    symbolMs: 24,
+    gain: 0.55
+  });
+  const noisy = simulateRoomAudio(mod.pcm, sampleRate, {
+    noiseAmp: 0.035,
+    echoGain: 0.18,
+    clockDrift: -0.0002
+  });
+
+  const demod = new AcousticModem.AcousticDemodulator({
+    sampleRate,
+    band: 'ultrasonic',
+    symbolMs: 24
+  });
+  const decoded = demod.pushSamples(noisy);
+  assert.equal(decoded.length, 1);
+  assert.equal(decoded[0].sessionId, 'ac1234');
+  assert.deepEqual(decoded[0].payload, payload);
+});
+
+test('AcousticModem calibration detects ultrasonic roll-off and recommends audible band automatically', () => {
+  const sampleRate = 48000;
+  const probe = AcousticModem.modulateCalibrationSweepPcm({ sampleRate, gain: 0.5 });
+
+  // 1. Clean wideband mic -> both audible and ultrasonic have high SNR -> recommends ultrasonic
+  const wideband = simulateRoomAudio(probe.pcm, sampleRate, { noiseAmp: 0.01, echoGain: 0, clockDrift: 0 });
+  const calWide = AcousticModem.analyzeBandCalibration(wideband, sampleRate);
+  assert.equal(calWide.audibleOk, true);
+  assert.equal(calWide.ultrasonicOk, true);
+  assert.equal(calWide.recommendedBand, 'ultrasonic');
+
+  // 2. Apply simple 4-tap moving-average low-pass filter (kills >12kHz ultrasonic like a cheap phone mic)
+  const lowpass = new Float32Array(wideband.length);
+  for (let i = 3; i < wideband.length; i++) {
+    lowpass[i] = (wideband[i] + wideband[i - 1] + wideband[i - 2] + wideband[i - 3]) * 0.25;
+  }
+  const calLow = AcousticModem.analyzeBandCalibration(lowpass, sampleRate);
+  assert.equal(calLow.audibleOk, true);
+  assert.equal(calLow.recommendedBand, 'audible');
+});

@@ -20,6 +20,7 @@
     <script src="./FountainTransport.js"></script>
     <script src="./ColorMultiplex.js"></script>
     <script src="./OpticalSimulator.js"></script>
+    <script src="./AcousticModem.js"></script>
 
     <style>
         :root {
@@ -1604,6 +1605,109 @@
             width: auto;
         }
 
+        /* Experimental Mode Row & Acoustic FSK Modem Stage */
+        .exp-mode-row {
+            margin-top: 6px;
+            display: flex;
+            gap: 6px;
+        }
+
+        .exp-mode-btn {
+            flex: 1 1 auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: var(--radius-sm);
+            border: 1px dashed rgba(217, 119, 6, 0.55);
+            background: rgba(217, 119, 6, 0.045);
+            color: var(--text-secondary);
+            font-size: 12px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .exp-mode-btn:hover {
+            border-color: var(--status-warn);
+            color: var(--text);
+        }
+
+        .exp-mode-btn.active {
+            border-style: solid;
+            border-color: var(--status-warn);
+            background: rgba(217, 119, 6, 0.14);
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .acoustic-stage {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            width: 100%;
+            max-width: 560px;
+            padding: 8px;
+        }
+
+        .acoustic-stage.is-visible {
+            display: flex;
+        }
+
+        #acoustic-scope-canvas {
+            width: 100%;
+            height: 210px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-strong);
+            background: #09090b;
+            display: block;
+        }
+
+        .acoustic-metrics {
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px;
+        }
+
+        @media (max-width: 520px) {
+            .acoustic-metrics {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        .acoustic-metric-pill {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding: 6px 8px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-xs);
+            background: var(--surface);
+            font-family: var(--font-mono);
+        }
+
+        .acoustic-metric-pill .k {
+            font-size: 9.5px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        .acoustic-metric-pill .v {
+            font-size: 11.5px;
+            font-weight: 600;
+            color: var(--text);
+        }
+
+        .acoustic-metric-pill .v.is-ok {
+            color: var(--status-ok);
+        }
+
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
@@ -2080,6 +2184,17 @@
                             <span>カメラプレビュー非表示中（バックグラウンドでスキャン稼働中）</span>
                         </div>
                     </div>
+                    <div class="acoustic-stage" id="acoustic-stage">
+                        <canvas id="acoustic-scope-canvas" width="600" height="220" aria-label="音響モデム周波数スペクトラム"></canvas>
+                        <div class="acoustic-metrics">
+                            <div class="acoustic-metric-pill"><span class="k">Modem State</span><span class="v" id="ac-stat-state">IDLE</span></div>
+                            <div class="acoustic-metric-pill"><span class="k">Band</span><span class="v" id="ac-stat-band">Audible</span></div>
+                            <div class="acoustic-metric-pill"><span class="k">Input / SNR</span><span class="v" id="ac-stat-snr">-60 dB / 0 dB</span></div>
+                            <div class="acoustic-metric-pill"><span class="k">Active Tone</span><span class="v" id="ac-stat-freq">- Hz</span></div>
+                            <div class="acoustic-metric-pill"><span class="k">Frames</span><span class="v" id="ac-stat-frames">0 OK / 0 ERR</span></div>
+                            <div class="acoustic-metric-pill"><span class="k">Rate</span><span class="v" id="ac-stat-rate">16-FSK</span></div>
+                        </div>
+                    </div>
                     <canvas id="scan-canvas" style="display:none;"></canvas>
                 </div>
 
@@ -2207,6 +2322,17 @@
                                         <path d="M17 8v12m0 0 4-4m-4 4-4-4"></path>
                                     </svg>
                                     双方向 (ARQ)
+                                </button>
+                            </div>
+                            <div class="exp-mode-row">
+                                <button type="button" class="exp-mode-btn" id="btn-mode-acoustic" onclick="setMode('acoustic')">
+                                    <svg class="ico" viewBox="0 0 24 24">
+                                        <path d="M9 18V5l12-2v13"></path>
+                                        <circle cx="6" cy="18" r="3"></circle>
+                                        <circle cx="18" cy="16" r="3"></circle>
+                                    </svg>
+                                    <span>音響モデム (FSK 音通信)</span>
+                                    <span class="exp-badge">EXPERIMENTAL</span>
                                 </button>
                             </div>
                         </div>
@@ -2376,7 +2502,7 @@
                                 </select>
                             </div>
 
-                            <div class="field-row">
+                            <div class="field-row" id="qr-grid-fps-row">
                                 <div class="field">
                                     <label for="grid-size">グリッド (N×N)</label>
                                     <input type="number" id="grid-size" value="1" min="1" max="4" onchange="refreshFileEstimate()">
@@ -2392,6 +2518,68 @@
                                     <input type="checkbox" id="auto-fps-checkbox" checked>
                                     <span>Auto-FPS 輻輳制御 (AIMD: 2〜20 FPS 自動調整)</span>
                                 </label>
+                            </div>
+                        </div>
+
+                        <div id="section-acoustic-options" style="display:none;">
+                            <div class="exp-box" style="margin-top:0; margin-bottom:12px;">
+                                <div class="exp-header">
+                                    <strong style="font-size:12px; color:var(--text);">音響 16-FSK モデム + 噴水符号</strong>
+                                    <span class="exp-badge">EXPERIMENTAL</span>
+                                </div>
+                                <div class="exp-warn-note">
+                                    実験的機能: スピーカー・マイクの周波数特性・室内残響・周囲雑音に強く依存し、通信速度も低速（十数 B/s）です。実用転送は光学 QR モードを推奨します。必ず下のキャリブレーションで対応帯域を確認してください。
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label>音響モデム役割</label>
+                                <div class="segmented" id="acoustic-role-group">
+                                    <button type="button" class="seg-btn active" id="btn-acoustic-send" onclick="setAcousticRole('send')">送信 (スピーカー)</button>
+                                    <button type="button" class="seg-btn" id="btn-acoustic-receive" onclick="setAcousticRole('receive')">受信 (マイク)</button>
+                                </div>
+                            </div>
+
+                            <div class="field">
+                                <label for="acoustic-band-select">周波数帯域</label>
+                                <select id="acoustic-band-select" onchange="updateAcousticUiLabels()">
+                                    <option value="audible" selected>可聴・安定帯域 (1.3–4.6 kHz / 全端末対応)</option>
+                                    <option value="ultrasonic">高域・静音帯域 (13.3–17.2 kHz / 端末依存)</option>
+                                </select>
+                            </div>
+
+                            <div class="field-row">
+                                <div class="field">
+                                    <label for="acoustic-speed-select">変調速度</label>
+                                    <select id="acoustic-speed-select" onchange="updateAcousticUiLabels()">
+                                        <option value="stable">安定 (32ms / 残響耐性高)</option>
+                                        <option value="balanced" selected>標準 (24ms / バランス)</option>
+                                        <option value="fast">高速 (18ms / 近距離向け)</option>
+                                    </select>
+                                </div>
+                                <div class="field">
+                                    <label for="acoustic-gain-slider">出力音量 (<span id="acoustic-gain-val">55%</span>)</label>
+                                    <input type="range" id="acoustic-gain-slider" min="15" max="90" step="5" value="55" oninput="document.getElementById('acoustic-gain-val').innerText = this.value + '%'" style="width:100%; accent-color:var(--text); margin-top:8px;">
+                                </div>
+                            </div>
+
+                            <label class="checkbox-row" style="margin-bottom:10px;">
+                                <input type="checkbox" id="acoustic-compress-checkbox" checked>
+                                <span>Gzip 自動圧縮を有効にする（音通信では推奨）</span>
+                            </label>
+
+                            <div class="exp-box" style="margin-top:0; margin-bottom:12px;">
+                                <div class="rgb-cal-row" style="margin-bottom:6px;">
+                                    <strong style="font-size:11.5px; color:var(--text);">帯域＆マイク SNR キャリブレーション</strong>
+                                    <span class="rgb-cal-badge" id="acoustic-cal-badge">未計測</span>
+                                </div>
+                                <div class="rgb-cal-actions">
+                                    <button type="button" class="btn btn-secondary" id="btn-ac-cal-play" onclick="playAcousticCalibrationProbe()">テスト音再生 (送信側)</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-ac-cal-measure" onclick="runAcousticMicCalibration()">帯域＆SNR 計測 (受信側)</button>
+                                </div>
+                                <div class="hint-text" id="acoustic-cal-hint" style="margin-top:6px;">
+                                    送信側で「テスト音再生」を鳴らし、同時に受信側で「帯域＆SNR 計測」を押すと、端末の可聴／高域レスポンスと環境ノイズ床を実測して最適帯域を自動選択します。
+                                </div>
                             </div>
                         </div>
 
@@ -3703,52 +3891,91 @@
 
         function setMode(mode) {
             currentMode = mode;
-            if (rgbCalibrationState.chartActive && mode === 'receive') {
+            if (rgbCalibrationState.chartActive && (mode === 'receive' || mode === 'acoustic')) {
                 hideRgbCalibrationChart({ restoreStage: true });
             }
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
             document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
             document.getElementById('btn-mode-duplex').classList.toggle('active', mode === 'duplex');
+            const btnAcoustic = document.getElementById('btn-mode-acoustic');
+            if (btnAcoustic) btnAcoustic.classList.toggle('active', mode === 'acoustic');
 
             const isSend = mode === 'send';
             const isRecv = mode === 'receive';
             const isDuplex = mode === 'duplex';
+            const isAcoustic = mode === 'acoustic';
 
             document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
             document.getElementById('auto-fps-group').style.display = isDuplex ? 'block' : 'none';
-            document.getElementById('section-sender-options').style.display = (isSend || (isDuplex && duplexRole === 'sender')) ? 'block' : 'none';
+            const acousticOptions = document.getElementById('section-acoustic-options');
+            if (acousticOptions) acousticOptions.style.display = isAcoustic ? 'block' : 'none';
+
+            document.getElementById('section-sender-options').style.display =
+                (isSend || (isDuplex && duplexRole === 'sender') || (isAcoustic && acousticState.role === 'send'))
+                    ? 'block' : 'none';
             const recvSection = document.getElementById('section-receiver-options');
             recvSection.style.display = (isRecv || isDuplex) ? 'block' : 'none';
             recvSection.classList.toggle('duplex-subsection', isDuplex && duplexRole === 'sender');
 
-            // 双方向モードは常に Fountain ARQ エンジンを使用するため方式切替を簡略化
             const engineField = document.getElementById('engine-select').closest('.field');
             const recvProtoField = document.getElementById('recv-protocol-select').closest('.field');
-            if (isDuplex) {
+            const qrGridFpsRow = document.getElementById('qr-grid-fps-row');
+            const fountainOpts = document.getElementById('fountain-options');
+            const classicProto = document.getElementById('classic-protocol-group');
+
+            if (isAcoustic) {
+                if (engineField) engineField.style.display = 'none';
+                if (fountainOpts) fountainOpts.style.display = 'none';
+                if (classicProto) classicProto.style.display = 'none';
+                if (qrGridFpsRow) qrGridFpsRow.style.display = 'none';
+                setAcousticRole(acousticState.role);
+            } else if (isDuplex) {
                 document.getElementById('engine-select').value = 'fountain';
                 handleEngineChange();
                 if (engineField) engineField.style.display = 'none';
                 if (recvProtoField) recvProtoField.style.display = 'none';
+                if (qrGridFpsRow) qrGridFpsRow.style.display = 'grid';
                 setDuplexRole(duplexRole);
             } else {
                 if (engineField) engineField.style.display = 'block';
                 if (recvProtoField) recvProtoField.style.display = 'block';
+                if (qrGridFpsRow) qrGridFpsRow.style.display = 'grid';
+                handleEngineChange();
                 document.getElementById('btn-start-label').innerText = '通信開始';
             }
 
-            document.getElementById('btn-stop-label').innerText = isDuplex ? '強制切断' : '通信停止';
-            document.getElementById('btn-demo-label').innerText = isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ';
+            document.getElementById('btn-stop-label').innerText = isAcoustic
+                ? '音響通信停止'
+                : (isDuplex ? '強制切断' : '通信停止');
+            document.getElementById('btn-demo-label').innerText = isAcoustic
+                ? '音響ループバックデモ (実PCM)'
+                : (isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ');
 
             const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
             const recvPassGroup = document.getElementById('recv-passphrase-group');
             const recvRgbGroup = document.getElementById('recv-rgb-group');
             const camPreviewBtn = document.getElementById('btn-cam-preview');
             const qrThemeField = document.getElementById('qr-theme-field');
-            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = isDuplex ? 'none' : 'block';
+            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (isDuplex || isAcoustic) ? 'none' : 'block';
             if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
             if (recvRgbGroup) recvRgbGroup.style.display = (isRecv || (isDuplex && duplexRole === 'receiver')) ? 'block' : 'none';
             if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
-            if (qrThemeField) qrThemeField.style.display = isRecv ? 'none' : 'block';
+            if (qrThemeField) qrThemeField.style.display = (isRecv || isAcoustic) ? 'none' : 'block';
+
+            const acousticStage = document.getElementById('acoustic-stage');
+            const placeholder = document.getElementById('viewport-placeholder');
+            if (acousticStage) {
+                acousticStage.classList.toggle('is-visible', isAcoustic);
+            }
+            if (isAcoustic) {
+                if (placeholder) placeholder.style.display = 'none';
+                document.getElementById('qr-col').classList.remove('is-visible');
+                document.getElementById('cam-col').classList.remove('is-visible');
+                updateAcousticUiLabels();
+                drawAcousticIdleScope();
+            } else if (!isRunning && !rgbCalibrationState.chartActive) {
+                if (placeholder) placeholder.style.display = 'flex';
+            }
 
             if (isRecv || isDuplex) loadCameras(true);
         }
@@ -4935,6 +5162,11 @@
             resetChunkWindow();
             setInspectorTab('debug');
 
+            if (currentMode === 'acoustic') {
+                await startAcousticDemo();
+                return;
+            }
+
             if (currentMode === 'duplex') {
                 await startDuplexDemo();
                 return;
@@ -5555,6 +5787,11 @@
         async function startTransmission() {
             unlockAudioContext();
             clearDemoTimer();
+
+            if (currentMode === 'acoustic') {
+                await startAcousticTransmission();
+                return;
+            }
 
             if (currentMode === 'duplex') {
                 let preloaded = null;
@@ -6294,6 +6531,7 @@
                 animationTimer = null;
             }
             stopOpticalScanLoop();
+            stopAcousticEngine();
             clearDemoTimer();
             clearDuplexTimers();
 
@@ -6350,7 +6588,14 @@
             document.getElementById('viewport-stage').classList.remove('is-duplex');
             document.getElementById('duplex-qr-caption').style.display = 'none';
             document.getElementById('peer-link-bar').style.display = 'none';
-            document.getElementById('viewport-placeholder').style.display = 'flex';
+            const isAcStop = currentMode === 'acoustic';
+            const acStageStop = document.getElementById('acoustic-stage');
+            if (acStageStop) acStageStop.classList.toggle('is-visible', isAcStop);
+            document.getElementById('viewport-placeholder').style.display = isAcStop ? 'none' : 'flex';
+            if (isAcStop && !preserveCompletion) {
+                setAcousticStat('ac-stat-state', 'IDLE', false);
+                drawAcousticIdleScope();
+            }
 
             document.body.classList.remove('theater-mode');
             const theaterLabel = document.getElementById('theater-label');
@@ -8589,6 +8834,794 @@
                     setTimeout(() => { applyBtn.innerText = '送信設定へ適用'; }, 1800);
                 }
             }
+        }
+
+        // --- Experimental Acoustic 16-FSK Modem Engine ---
+        const acousticState = {
+            role: 'send', // 'send' | 'receive'
+            ctx: null,
+            analyser: null,
+            micStream: null,
+            processor: null,
+            activeSource: null,
+            rafId: null,
+            txTimer: null,
+            demod: null,
+            calibratedNoiseFloor: 2e-6,
+            calibrating: false,
+            lastDemoToneHz: 0
+        };
+
+        function getAcousticSettings() {
+            const bandId = (document.getElementById('acoustic-band-select')?.value) || 'audible';
+            const speedId = (document.getElementById('acoustic-speed-select')?.value) || 'balanced';
+            const gainPct = clampInt(document.getElementById('acoustic-gain-slider')?.value, 15, 90, 55);
+            const compress = Boolean(document.getElementById('acoustic-compress-checkbox')?.checked);
+            const speedObj = (typeof AcousticModem !== 'undefined' && AcousticModem.SPEEDS[speedId])
+                ? AcousticModem.SPEEDS[speedId]
+                : { symbolMs: 24 };
+            return {
+                band: bandId,
+                speed: speedId,
+                symbolMs: speedObj.symbolMs,
+                gain: gainPct / 100,
+                compress: compress
+            };
+        }
+
+        function setAcousticRole(role) {
+            acousticState.role = role === 'receive' ? 'receive' : 'send';
+            const isSend = acousticState.role === 'send';
+            const btnSend = document.getElementById('btn-acoustic-send');
+            const btnRecv = document.getElementById('btn-acoustic-receive');
+            if (btnSend) btnSend.classList.toggle('active', isSend);
+            if (btnRecv) btnRecv.classList.toggle('active', !isSend);
+
+            if (currentMode === 'acoustic') {
+                document.getElementById('section-sender-options').style.display = isSend ? 'block' : 'none';
+                document.getElementById('btn-start-label').innerText = isSend ? '音で送信開始' : 'マイクで受信開始';
+                updateAcousticUiLabels();
+            }
+        }
+
+        function updateAcousticUiLabels() {
+            const cfg = getAcousticSettings();
+            const bandEl = document.getElementById('ac-stat-band');
+            const rateEl = document.getElementById('ac-stat-rate');
+            if (bandEl) bandEl.innerText = cfg.band === 'ultrasonic' ? '13.3-17.2kHz' : '1.3-4.6kHz';
+            if (rateEl) {
+                const rawBps = Math.round((1000 / cfg.symbolMs) * 0.5);
+                rateEl.innerText = `16-FSK (~${rawBps} B/s)`;
+            }
+        }
+
+        function setAcousticStat(id, text, isOk = false) {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.innerText = text;
+            el.classList.toggle('is-ok', Boolean(isOk));
+        }
+
+        function drawAcousticIdleScope() {
+            const canvas = document.getElementById('acoustic-scope-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.lineWidth = 1;
+            for (let gx = 1; gx < 8; gx++) {
+                const x = Math.round((w * gx) / 8);
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+            }
+            for (let gy = 1; gy < 4; gy++) {
+                const y = Math.round((h * gy) / 4);
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            const cfg = getAcousticSettings();
+            const minHz = cfg.band === 'ultrasonic' ? 12800 : 1000;
+            const maxHz = cfg.band === 'ultrasonic' ? 17800 : 5000;
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.font = '500 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`ACOUSTIC 16-FSK SPECTRUM (${minHz}–${maxHz} Hz · EXPERIMENTAL)`, w / 2, h / 2 - 6);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+            ctx.font = '400 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.fillText('「音で送信開始」「マイクで受信開始」または「音響ループバックデモ」で動作します', w / 2, h / 2 + 16);
+        }
+
+        function drawAcousticSpectrumFrame(freqData, sampleRate, activeToneHz) {
+            const canvas = document.getElementById('acoustic-scope-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            const cfg = getAcousticSettings();
+            const minHz = cfg.band === 'ultrasonic' ? 12800 : 1000;
+            const maxHz = cfg.band === 'ultrasonic' ? 17800 : 5000;
+            const spanHz = maxHz - minHz;
+
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(0, 0, w, h);
+
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.lineWidth = 1;
+            for (let gy = 1; gy < 4; gy++) {
+                const y = Math.round((h * gy) / 4);
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+            }
+
+            if (typeof AcousticModem !== 'undefined') {
+                const bandCfg = AcousticModem.BANDS[cfg.band] || AcousticModem.BANDS.audible;
+                ctx.strokeStyle = 'rgba(5, 150, 105, 0.22)';
+                for (let k = 0; k < 16; k++) {
+                    const f = bandCfg.dataBaseHz + k * bandCfg.dataStepHz;
+                    const tx = ((f - minHz) / spanHz) * w;
+                    ctx.beginPath(); ctx.moveTo(tx, 0); ctx.lineTo(tx, h - 18); ctx.stroke();
+                }
+            }
+
+            if (freqData && freqData.length > 0) {
+                const nyquist = sampleRate * 0.5;
+                const binHz = nyquist / freqData.length;
+                const startBin = Math.max(0, Math.floor(minHz / binHz));
+                const endBin = Math.min(freqData.length - 1, Math.ceil(maxHz / binHz));
+                const numBins = Math.max(1, endBin - startBin);
+                const barW = Math.max(2, w / numBins);
+
+                for (let b = startBin; b <= endBin; b++) {
+                    const norm = freqData[b] / 255;
+                    const barH = Math.round(norm * (h - 28));
+                    const x = ((b - startBin) / numBins) * w;
+                    ctx.fillStyle = norm > 0.55 ? '#10b981' : 'rgba(16, 185, 129, 0.55)';
+                    ctx.fillRect(x, h - 18 - barH, Math.max(1.5, barW - 1), barH);
+                }
+            }
+
+            if (activeToneHz && activeToneHz >= minHz && activeToneHz <= maxHz) {
+                const ax = ((activeToneHz - minHz) / spanHz) * w;
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(ax - 2, 10, 4, h - 28);
+            }
+
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.font = '500 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(`${(minHz / 1000).toFixed(1)} kHz`, 8, h - 5);
+            ctx.textAlign = 'center';
+            ctx.fillText(`${((minHz + maxHz) / 2000).toFixed(1)} kHz`, w / 2, h - 5);
+            ctx.textAlign = 'right';
+            ctx.fillText(`${(maxHz / 1000).toFixed(1)} kHz`, w - 8, h - 5);
+        }
+
+        function startAcousticScopeLoop() {
+            if (acousticState.rafId !== null) cancelAnimationFrame(acousticState.rafId);
+            const draw = () => {
+                if (!acousticState.analyser || !acousticState.ctx) {
+                    acousticState.rafId = null;
+                    return;
+                }
+                const bins = new Uint8Array(acousticState.analyser.frequencyBinCount);
+                acousticState.analyser.getByteFrequencyData(bins);
+                const activeHz = acousticState.demod ? acousticState.demod.getStats().activeFreqHz : 0;
+                drawAcousticSpectrumFrame(bins, acousticState.ctx.sampleRate, activeHz);
+                acousticState.rafId = requestAnimationFrame(draw);
+            };
+            acousticState.rafId = requestAnimationFrame(draw);
+        }
+
+        function stopAcousticEngine() {
+            if (acousticState.txTimer !== null) {
+                clearTimeout(acousticState.txTimer);
+                acousticState.txTimer = null;
+            }
+            if (acousticState.rafId !== null) {
+                cancelAnimationFrame(acousticState.rafId);
+                acousticState.rafId = null;
+            }
+            if (acousticState.activeSource) {
+                try { acousticState.activeSource.onended = null; acousticState.activeSource.stop(); } catch (_) {}
+                acousticState.activeSource = null;
+            }
+            if (acousticState.processor) {
+                try { acousticState.processor.disconnect(); } catch (_) {}
+                acousticState.processor.onaudioprocess = null;
+                acousticState.processor = null;
+            }
+            if (acousticState.micStream) {
+                acousticState.micStream.getTracks().forEach(t => t.stop());
+                acousticState.micStream = null;
+            }
+            if (acousticState.ctx) {
+                try { acousticState.ctx.close(); } catch (_) {}
+                acousticState.ctx = null;
+            }
+            acousticState.analyser = null;
+            acousticState.demod = null;
+            acousticState.calibrating = false;
+        }
+
+        async function playAcousticCalibrationProbe() {
+            if (typeof AcousticModem === 'undefined') return;
+            if (isRunning) {
+                alert('通信を停止してからキャリブレーション音を再生してください。');
+                return;
+            }
+            stopAcousticEngine();
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                alert('このブラウザは Web Audio API に対応していません。');
+                return;
+            }
+            const cfg = getAcousticSettings();
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') await ctx.resume();
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = 2048;
+            analyser.smoothingTimeConstant = 0.6;
+            analyser.connect(ctx.destination);
+
+            acousticState.ctx = ctx;
+            acousticState.analyser = analyser;
+
+            const probe = AcousticModem.modulateCalibrationSweepPcm({
+                sampleRate: ctx.sampleRate,
+                gain: cfg.gain
+            });
+            const buffer = ctx.createBuffer(1, probe.pcm.length, ctx.sampleRate);
+            buffer.copyToChannel(probe.pcm, 0);
+            const src = ctx.createBufferSource();
+            src.buffer = buffer;
+            src.connect(analyser);
+            acousticState.activeSource = src;
+
+            document.getElementById('status-label').innerText = '音響キャリブレーション用テスト音再生中 (可聴 -> 高域)...';
+            setAcousticStat('ac-stat-state', 'CAL PROBE', true);
+            startAcousticScopeLoop();
+            log('[ACOUSTIC CAL] 2帯域キャリブレーションテスト音を再生中 (可聴 1.6-4.0kHz -> 高域 13.8-16.6kHz)');
+
+            src.onended = () => {
+                stopAcousticEngine();
+                document.getElementById('status-label').innerText = '待機中';
+                setAcousticStat('ac-stat-state', 'IDLE', false);
+                drawAcousticIdleScope();
+            };
+            src.start();
+        }
+
+        async function runAcousticMicCalibration() {
+            if (typeof AcousticModem === 'undefined') return;
+            if (isRunning || acousticState.calibrating) return;
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('マイク API (getUserMedia) は HTTPS または localhost 環境でのみ利用できます。');
+                return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                alert('このブラウザは Web Audio API に対応していません。');
+                return;
+            }
+
+            stopAcousticEngine();
+            acousticState.calibrating = true;
+            const badge = document.getElementById('acoustic-cal-badge');
+            const hint = document.getElementById('acoustic-cal-hint');
+            if (badge) {
+                badge.classList.remove('is-calibrated');
+                badge.classList.add('is-capturing');
+                badge.innerText = 'マイク計測中 (2.2秒)...';
+            }
+            document.getElementById('status-label').innerText = 'マイク帯域＆SNR キャリブレーション計測中...';
+            setAcousticStat('ac-stat-state', 'CAL MIC', false);
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                });
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') await ctx.resume();
+                const micSrc = ctx.createMediaStreamSource(stream);
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 2048;
+                const proc = ctx.createScriptProcessor(2048, 1, 1);
+                const mute = ctx.createGain();
+                mute.gain.value = 0;
+
+                micSrc.connect(analyser);
+                analyser.connect(proc);
+                proc.connect(mute);
+                mute.connect(ctx.destination);
+
+                acousticState.ctx = ctx;
+                acousticState.analyser = analyser;
+                acousticState.micStream = stream;
+                acousticState.processor = proc;
+                startAcousticScopeLoop();
+
+                const chunks = [];
+                let totalSamples = 0;
+                const targetSamples = Math.round(ctx.sampleRate * 2.2);
+
+                await new Promise((resolve) => {
+                    proc.onaudioprocess = (ev) => {
+                        const data = ev.inputBuffer.getChannelData(0);
+                        chunks.push(new Float32Array(data));
+                        totalSamples += data.length;
+                        if (totalSamples >= targetSamples) {
+                            resolve();
+                        }
+                    };
+                });
+
+                const merged = new Float32Array(totalSamples);
+                let off = 0;
+                for (let i = 0; i < chunks.length; i++) {
+                    merged.set(chunks[i], off);
+                    off += chunks[i].length;
+                }
+                const sampleRate = ctx.sampleRate;
+                stopAcousticEngine();
+
+                const cal = AcousticModem.analyzeBandCalibration(merged, sampleRate);
+                acousticState.calibratedNoiseFloor = cal.noiseFloor;
+
+                const bandSel = document.getElementById('acoustic-band-select');
+                if (bandSel) bandSel.value = cal.recommendedBand;
+                updateAcousticUiLabels();
+
+                if (badge) {
+                    badge.classList.remove('is-capturing');
+                    badge.classList.add('is-calibrated');
+                    badge.innerText = `可聴 +${cal.audibleSnrDb}dB / 高域 +${cal.ultrasonicSnrDb}dB`;
+                }
+                if (hint) {
+                    hint.innerText = `計測完了 (RMS ${cal.rmsDb} dB / 推奨帯域: ${cal.recommendedBand === 'ultrasonic' ? '高域・静音' : '可聴・安定'}) — 検出閾値をロックしました。`;
+                }
+                setAcousticStat('ac-stat-snr', `${cal.rmsDb} dB / +${Math.max(cal.audibleSnrDb, cal.ultrasonicSnrDb)} dB`, true);
+                setAcousticStat('ac-stat-state', 'CALIBRATED', true);
+                document.getElementById('status-label').innerText = '音響キャリブレーション完了';
+                log(`[ACOUSTIC CAL] 計測完了: RMS=${cal.rmsDb}dB | 可聴SNR=+${cal.audibleSnrDb}dB | 高域SNR=+${cal.ultrasonicSnrDb}dB -> 推奨: ${cal.recommendedBand}`);
+                drawAcousticIdleScope();
+            } catch (err) {
+                stopAcousticEngine();
+                if (badge) {
+                    badge.classList.remove('is-capturing');
+                    badge.innerText = 'マイクエラー';
+                }
+                document.getElementById('status-label').innerText = '待機中';
+                alert('マイクの起動に失敗しました: ' + err.message);
+            }
+        }
+
+        async function startAcousticTransmission() {
+            if (typeof AcousticModem === 'undefined') {
+                alert('AcousticModem.js の読み込みに失敗しています。');
+                return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                alert('このブラウザは Web Audio API に対応していません。');
+                return;
+            }
+
+            if (acousticState.role === 'send') {
+                let payload;
+                try {
+                    payload = await readCurrentSenderPayload();
+                } catch (err) {
+                    alert(err.message);
+                    return;
+                }
+                if (payload.bytes.length > 8192) {
+                    const ok = confirm(`選択されたデータは ${formatBytes(payload.bytes.length)} です。音響モデムは低速（約 15–25 B/s）のため送信に数分かかります。続行しますか？`);
+                    if (!ok) return;
+                }
+
+                transmissionToken += 1;
+                const myToken = transmissionToken;
+                isRunning = true;
+                activeTransportKind = 'fountain';
+                fountainDecoder.reset();
+                resetResultPanel();
+                resetChunkWindow();
+                setProgressEta('');
+                setProgressInstant(0, false);
+
+                document.getElementById('btn-start').style.display = 'none';
+                document.getElementById('btn-stop').style.display = 'inline-flex';
+                document.getElementById('btn-stage-stop').style.display = 'inline-flex';
+                setFormDisabled(true);
+                setHeaderState('active', 'AUDIO TX');
+
+                const cfg = getAcousticSettings();
+                const packed = await FountainTransport.packEnvelope(payload.bytes, {
+                    name: payload.name,
+                    mime: payload.mime,
+                    compress: cfg.compress
+                });
+                const sid = AcousticModem.createAcousticSessionId();
+                const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                    blockSize: 24,
+                    sessionId: sid
+                });
+
+                fountainSender = {
+                    encoder: encoder,
+                    packed: packed,
+                    sentDroplets: 0,
+                    startedAt: Date.now(),
+                    gridSize: 1,
+                    fps: 1,
+                    rgbMultiplex: false
+                };
+
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') await ctx.resume();
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 2048;
+                analyser.smoothingTimeConstant = 0.65;
+                analyser.connect(ctx.destination);
+                acousticState.ctx = ctx;
+                acousticState.analyser = analyser;
+                startAcousticScopeLoop();
+
+                log(`[ACOUSTIC TX] 音響送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / ${cfg.band} / ${cfg.symbolMs}ms)`);
+
+                const playNextDroplet = () => {
+                    if (!isRunning || myToken !== transmissionToken || !acousticState.ctx) return;
+                    const d = encoder.nextDroplet();
+                    fountainSender.sentDroplets += 1;
+                    fountainSender.lastActiveIndices = (d.indices || []).map(idx => idx + 1);
+
+                    const rawBlk = new Uint8Array(encoder.blockSize);
+                    for (let i = 0; i < d.indices.length; i++) {
+                        const b = encoder.blocks[d.indices[i]];
+                        for (let j = 0; j < rawBlk.length; j++) rawBlk[j] ^= b[j];
+                    }
+                    const frameBytes = AcousticModem.encodeAcousticDropletFrame({
+                        sessionId: sid,
+                        seq: d.seq,
+                        K: d.K,
+                        totalBytes: d.totalBytes,
+                        payload: rawBlk
+                    });
+                    const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                        sampleRate: ctx.sampleRate,
+                        band: cfg.band,
+                        symbolMs: cfg.symbolMs,
+                        gain: cfg.gain
+                    });
+
+                    const audioBuf = ctx.createBuffer(1, mod.pcm.length, ctx.sampleRate);
+                    audioBuf.copyToChannel(mod.pcm, 0);
+                    const src = ctx.createBufferSource();
+                    src.buffer = audioBuf;
+                    src.connect(analyser);
+                    acousticState.activeSource = src;
+
+                    setAcousticStat('ac-stat-state', 'TX AUDIO', true);
+                    setAcousticStat('ac-stat-frames', `${fountainSender.sentDroplets} sent / K=${encoder.K}`, false);
+                    document.getElementById('status-label').innerText =
+                        `音響送信中 (16-FSK) — seq #${d.seq} (${d.isSystematic ? 'sys' : `LT deg=${d.degree}`} / K=${encoder.K})`;
+                    updateTransportStatus();
+
+                    src.onended = () => {
+                        if (!isRunning || myToken !== transmissionToken) return;
+                        acousticState.txTimer = setTimeout(playNextDroplet, 80);
+                    };
+                    src.start();
+                };
+
+                playNextDroplet();
+            } else {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    alert('マイク API (getUserMedia) は HTTPS または localhost 環境でのみ利用できます。');
+                    return;
+                }
+                transmissionToken += 1;
+                const myToken = transmissionToken;
+                isRunning = true;
+                activeTransportKind = 'fountain';
+                fountainSender = null;
+                fountainDecoder.reset();
+                lastFountainIntegrity = 'decoding';
+                resetResultPanel();
+                resetChunkWindow();
+                setProgressEta('');
+                setProgressInstant(0, false);
+
+                document.getElementById('btn-start').style.display = 'none';
+                document.getElementById('btn-stop').style.display = 'inline-flex';
+                document.getElementById('btn-stage-stop').style.display = 'inline-flex';
+                setFormDisabled(true);
+                setHeaderState('active', 'AUDIO RX');
+                document.getElementById('status-label').innerText = '音響受信待機中 (16-FSK マイク)...';
+
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        audio: {
+                            echoCancellation: false,
+                            noiseSuppression: false,
+                            autoGainControl: false
+                        }
+                    });
+                    if (!isRunning || myToken !== transmissionToken) {
+                        stream.getTracks().forEach(t => t.stop());
+                        return;
+                    }
+                    const cfg = getAcousticSettings();
+                    const ctx = new AudioCtx();
+                    if (ctx.state === 'suspended') await ctx.resume();
+                    const micSrc = ctx.createMediaStreamSource(stream);
+                    const analyser = ctx.createAnalyser();
+                    analyser.fftSize = 2048;
+                    const proc = ctx.createScriptProcessor(2048, 1, 1);
+                    const mute = ctx.createGain();
+                    mute.gain.value = 0;
+
+                    micSrc.connect(analyser);
+                    analyser.connect(proc);
+                    proc.connect(mute);
+                    mute.connect(ctx.destination);
+
+                    const demod = new AcousticModem.AcousticDemodulator({
+                        sampleRate: ctx.sampleRate,
+                        band: cfg.band,
+                        symbolMs: cfg.symbolMs,
+                        noiseFloor: acousticState.calibratedNoiseFloor
+                    });
+
+                    acousticState.ctx = ctx;
+                    acousticState.analyser = analyser;
+                    acousticState.micStream = stream;
+                    acousticState.processor = proc;
+                    acousticState.demod = demod;
+                    startAcousticScopeLoop();
+
+                    log(`[ACOUSTIC RX] マイク受信開始 (${ctx.sampleRate}Hz / ${cfg.band} / ${cfg.symbolMs}ms)`);
+
+                    proc.onaudioprocess = async (ev) => {
+                        if (!isRunning || myToken !== transmissionToken) return;
+                        const pcm = ev.inputBuffer.getChannelData(0);
+                        const frames = demod.pushSamples(pcm);
+                        const st = demod.getStats();
+                        setAcousticStat('ac-stat-state', st.state === 'rx' ? 'RX LOCKED' : (st.state === 'preamble_a' ? 'SYNC...' : 'LISTENING'), st.state === 'rx');
+                        setAcousticStat('ac-stat-snr', `${st.signalDb} dB / +${st.snrDb} dB`, st.snrDb >= 8);
+                        setAcousticStat('ac-stat-freq', st.activeFreqHz ? `${Math.round(st.activeFreqHz)} Hz` : '- Hz', false);
+                        setAcousticStat('ac-stat-frames', `${st.decodedFrames} OK / ${st.crcFailures} ERR`, st.decodedFrames > 0);
+
+                        for (let i = 0; i < frames.length; i++) {
+                            const f = frames[i];
+                            const res = fountainDecoder.addPacket({
+                                sessionId: f.sessionId,
+                                seq: f.seq,
+                                K: f.K,
+                                totalBytes: f.totalBytes,
+                                blockSize: f.blockSize,
+                                payload: f.payload,
+                                indices: FountainTransport.getDropletIndices(f.sessionId, f.seq, f.K)
+                            });
+                            if (res && res.accepted) {
+                                log(`[ACOUSTIC RX] frame seq=#${f.seq} (${res.stats.solvedCount}/${res.stats.K}) SNR=+${st.snrDb}dB`);
+                                document.getElementById('status-label').innerText =
+                                    `音響受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+                                updateTransportStatus();
+                                if (res.isComplete) {
+                                    stopTransmission({ preserveCompletion: true, finalHeaderText: 'DONE' });
+                                    try {
+                                        const restored = await FountainTransport.unpackEnvelope(res.envelope);
+                                        lastFountainIntegrity = 'CRC32 OK';
+                                        playOpticalTone('done');
+                                        recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                                        document.getElementById('status-label').innerText = '音響受信完了 (CRC32 Verified)';
+                                        setAcousticStat('ac-stat-state', 'DONE (CRC OK)', true);
+                                        renderRestoredResult({
+                                            dataBytes: restored.data,
+                                            name: restored.meta.name,
+                                            mime: restored.meta.mime,
+                                            compressed: restored.meta.compressed,
+                                            savedRatio: 0,
+                                            verified: restored.verified,
+                                            elapsedMs: res.stats.elapsedMs
+                                        });
+                                    } catch (err) {
+                                        log(`[ERROR] 音響復号エラー: ${err.message}`);
+                                    }
+                                    return;
+                                }
+                            }
+                        }
+                    };
+                } catch (err) {
+                    stopTransmission();
+                    alert('マイクの起動に失敗しました: ' + err.message);
+                }
+            }
+        }
+
+        async function startAcousticDemo() {
+            if (typeof AcousticModem === 'undefined') return;
+            stopAcousticEngine();
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            setProgressEta('');
+            setProgressInstant(0, false);
+
+            const cfg = getAcousticSettings();
+            const rawText = document.getElementById('text-input')?.value;
+            const demoText = (rawText && rawText.trim().length > 0 && rawText.length <= 240)
+                ? rawText
+                : 'Optical Link Acoustic 16-FSK Modem! 音だけでデータを送受信する実験デモ (Noise + Echo 耐性検証)';
+
+            const packed = await FountainTransport.packEnvelope(FountainTransport.utf8Encode(demoText), {
+                name: 'acoustic-demo.txt',
+                mime: 'text/plain;charset=utf-8',
+                compress: cfg.compress
+            });
+            const sid = AcousticModem.createAcousticSessionId();
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: 24,
+                sessionId: sid
+            });
+            const sampleRate = 48000;
+            const demod = new AcousticModem.AcousticDemodulator({
+                sampleRate: sampleRate,
+                band: cfg.band,
+                symbolMs: cfg.symbolMs
+            });
+
+            const acStage = document.getElementById('acoustic-stage');
+            if (acStage) acStage.classList.add('is-visible');
+            document.getElementById('viewport-placeholder').style.display = 'none';
+            document.getElementById('qr-col').classList.remove('is-visible');
+            document.getElementById('cam-col').classList.remove('is-visible');
+
+            const panel = document.getElementById('demo-panel');
+            panel.style.display = 'block';
+            document.getElementById('demo-title').innerText = `音響ループバックデモ (16-FSK 実PCM · ${cfg.band === 'ultrasonic' ? '高域' : '可聴'} + 室内残響/雑音)`;
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
+
+            setHeaderState('active', 'AUDIO DEMO');
+            updateAcousticUiLabels();
+            writeDemoLog(`[PACK] acoustic-demo.txt: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? 'gzip' : 'raw'}) / K=${encoder.K} / 24B blocks`);
+
+            let sent = 0;
+            let dropped = 0;
+            let seed = 777;
+            const prng = () => {
+                seed = (seed + 0x6d2b79f5) >>> 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+
+            const refreshDemo = () => {
+                const stats = fountainDecoder.getStats();
+                document.getElementById('demo-sender-session').innerText = encoder.sessionId;
+                document.getElementById('demo-sender-packets').innerText = `${sent} frames (K=${encoder.K})`;
+                document.getElementById('demo-sender-retry').innerText = `${dropped} dropped (雑音欠損)`;
+                document.getElementById('demo-receiver-progress').innerText = `${stats.solvedCount} / ${encoder.K}`;
+                document.getElementById('demo-receiver-missing').innerText = `${stats.pendingCount} pending eq`;
+                document.getElementById('demo-receiver-ack').innerText = stats.isComplete ? 'CRC32 OK' : `${stats.receivedDroplets} frames`;
+                updateTransportStatus();
+            };
+
+            refreshDemo();
+
+            demoTimer = setInterval(async () => {
+                if (fountainDecoder.isComplete()) {
+                    clearDemoTimer();
+                    return;
+                }
+                const d = encoder.nextDroplet();
+                sent += 1;
+
+                const rawBlk = new Uint8Array(encoder.blockSize);
+                for (let i = 0; i < d.indices.length; i++) {
+                    const b = encoder.blocks[d.indices[i]];
+                    for (let j = 0; j < rawBlk.length; j++) rawBlk[j] ^= b[j];
+                }
+                const frameBytes = AcousticModem.encodeAcousticDropletFrame({
+                    sessionId: sid,
+                    seq: d.seq,
+                    K: d.K,
+                    totalBytes: d.totalBytes,
+                    payload: rawBlk
+                });
+                const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                    sampleRate,
+                    band: cfg.band,
+                    symbolMs: cfg.symbolMs,
+                    gain: cfg.gain
+                });
+
+                const echoDelay = Math.round(sampleRate * 0.014);
+                const noisy = new Float32Array(mod.pcm.length);
+                for (let i = 0; i < noisy.length; i++) {
+                    let v = mod.pcm[i];
+                    if (i >= echoDelay) v += mod.pcm[i - echoDelay] * 0.2;
+                    v += (prng() + prng() - 1) * 0.035;
+                    noisy[i] = v;
+                }
+
+                const synthBins = new Uint8Array(1024);
+                const bandCfg = AcousticModem.BANDS[cfg.band] || AcousticModem.BANDS.audible;
+                const nyquist = sampleRate * 0.5;
+                for (let i = 0; i < synthBins.length; i++) {
+                    synthBins[i] = 14 + Math.floor(prng() * 24);
+                }
+                const activeTone = bandCfg.dataBaseHz + (rawBlk[0] & 0x0f) * bandCfg.dataStepHz;
+                const peakBin = Math.min(synthBins.length - 1, Math.round((activeTone / nyquist) * synthBins.length));
+                const clkBin = Math.min(synthBins.length - 1, Math.round((bandCfg.clock[sent & 1] / nyquist) * synthBins.length));
+                for (let o = -3; o <= 3; o++) {
+                    if (peakBin + o >= 0 && peakBin + o < synthBins.length) synthBins[peakBin + o] = Math.max(synthBins[peakBin + o], 235 - Math.abs(o) * 45);
+                    if (clkBin + o >= 0 && clkBin + o < synthBins.length) synthBins[clkBin + o] = Math.max(synthBins[clkBin + o], 175 - Math.abs(o) * 35);
+                }
+                drawAcousticSpectrumFrame(synthBins, sampleRate, activeTone);
+
+                if (encoder.K >= 3 && sent === 2) {
+                    dropped += 1;
+                    setAcousticStat('ac-stat-state', 'NOISE DROP', false);
+                    writeDemoLog(`[DROP] seq=#${d.seq} 周囲雑音によるフレーム欠損をシミュレート`);
+                    refreshDemo();
+                    return;
+                }
+
+                const decodedFrames = demod.pushSamples(noisy);
+                const dmStats = demod.getStats();
+                setAcousticStat('ac-stat-state', 'RX LOCKED', true);
+                setAcousticStat('ac-stat-snr', `${dmStats.signalDb} dB / +${dmStats.snrDb} dB`, true);
+                setAcousticStat('ac-stat-freq', `${Math.round(activeTone)} Hz`, false);
+                setAcousticStat('ac-stat-frames', `${dmStats.decodedFrames} OK / ${dmStats.crcFailures} ERR`, true);
+
+                for (const f of decodedFrames) {
+                    const res = fountainDecoder.addPacket({
+                        sessionId: f.sessionId,
+                        seq: f.seq,
+                        K: f.K,
+                        totalBytes: f.totalBytes,
+                        blockSize: f.blockSize,
+                        payload: f.payload,
+                        indices: FountainTransport.getDropletIndices(f.sessionId, f.seq, f.K)
+                    });
+                    if (res && res.accepted) {
+                        writeDemoLog(`[PCM RX] seq=#${f.seq} (${d.isSystematic ? 'sys' : `LT deg=${d.degree}`}) SNR=+${dmStats.snrDb}dB -> solved ${res.stats.solvedCount}/${encoder.K}`);
+                        document.getElementById('status-label').innerText =
+                            `音響デモ中 (16-FSK) — ${res.stats.solvedCount}/${encoder.K} blocks (SNR +${dmStats.snrDb}dB)`;
+                        if (res.isComplete) {
+                            clearDemoTimer();
+                            const restored = await FountainTransport.unpackEnvelope(res.envelope);
+                            lastFountainIntegrity = 'CRC32 OK';
+                            setHeaderState('done', 'DONE');
+                            setAcousticStat('ac-stat-state', 'DONE (CRC OK)', true);
+                            playOpticalTone('done');
+                            recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                            writeDemoLog(`[DONE] 実PCM 16-FSK + Fountain で 100% 復元完了 (${dropped}欠損 / CRC32 verified)`);
+                            renderRestoredResult({
+                                dataBytes: restored.data,
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                compressed: restored.meta.compressed,
+                                savedRatio: packed.savedRatio,
+                                verified: restored.verified,
+                                elapsedMs: res.stats.elapsedMs
+                            });
+                        }
+                    }
+                }
+                refreshDemo();
+            }, 340);
         }
 
         document.addEventListener('keydown', (e) => {
