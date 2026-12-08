@@ -43,6 +43,7 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - **非スクロール光学ステージ + 独立スクロールパネル**: デスクトップ表示では左側の QR / カメラ表示領域を画面に固定し、右側の `操作・設定` と `計測・デバッグ` タブだけを独立スクロール可能。テレメトリやログを見ても QR が画面外へ流れません。
 - **ライト / ダークモード切替 & ダーク連動 QR 配色**: 純白ベース (`#ffffff`) とダークモード (`#09090b`) を切替可能。QR 配色も `テーマ連動`（ダーク時は黒地・白モジュールの反転 QR）/ `白地・黒` / `黒地・白` から選べ、送信中でも即座に切替可能。受信側も `jsQR` の膨張補正反転＋Native `BarcodeDetector` の自動反転フォールバック (`invert(1)`) により標準／反転どちらの QR も高速認識します。
 - **RGB カラー多重 QR（3チャンネル合成・EXPERIMENTAL / 実験的機能）**: `ColorMultiplex.js` により 3 つの独立した `FT1` ドロップレットを R / G / B チャンネルへ重ねて 1 フレームで送信する実験モード（カメラの色解像度 YUV 4:2:0 や照明環境に強く依存するため、実用転送は標準の白黒モード推奨）。送信側には色滲みを抑える太ドット＋高誤り訂正プリセット（`32B × 3ch / ECC-Q`、`48B × 3ch / ECC-M`）と **8 パッチ色キャリブレーション用チャート表示** を備え、受信側にはカメラ中央 ROI 12 フレーム平均による **3×3 色分離行列ロック**、配色極性切替（自動 / 白地 CMY / 黒地 RGB）、および **R / G / B 分離結果の 3 連リアルタイムプレビュー** を搭載しています。
+- **光学チャネル・シミュレーター（ノイズ／ブラー／角度歪み再現＆最適ブロック容量計測）**: `計測・デバッグ` タブ内の `OpticalSimulator.js` ベースシミュレーターにより、実機カメラなしでピンボケ・射影角度歪み・照明反射／ビネット・ISO センサノイズ・手ブレ・YUV 4:2:0 色差ボケをリアルタイム再現。`32B〜440B` 全ブロック容量を実 `jsQR` で自動スイープ計測し、認識率と実効スループットから最適ブロック容量を算出して 1 クリックで送信設定へ適用できます（ダーク QR・RGB 3ch 検証にも対応）。
 
 ## Transfer Progress とブロック状態マップの見方
 
@@ -59,10 +60,11 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - `index.html` : Web UI（固定光学ステージ・タブ切替インスペクタ・送受信・双方向 ARQ・Auto-ROI 緑枠・画像軽量化・ETA・スパークライン計測）
 - `FountainTransport.js` : バイナリエンベロープ・Gzip・Systematic LT 噴水符号・GF(2) ソルバ・Duplex ARQ (`FT1PING` / `FT1ACK` / `FT1FIN` / `FT1BYE` / `FT1BYEACK`)・AIMD 輻輳制御 (`OpticalRateController`)
 - `ColorMultiplex.js` : RGB 3チャンネル QR 合成（CMY 減法混色 / RGB 加法混色）とブラインド 3x3 光学クロストーク補正色分離エンジン
+- `OpticalSimulator.js` : 光学チャネル劣化シミュレーター（射影角度歪み・ピンボケ・手ブレ・照明反射・ISO ノイズ・YUV 4:2:0）と最適ブロック容量ランキングエンジン
 - `Calculation.js` : Classic テキスト方式のチャンク分割・チェックサム・ACK 状態管理
 - `vendor/` : ローカル同梱の `qrcode.min.js` / `jsQR.min.js`（外部 CDN 不要）
 - `manifest.json` / `sw.js` / `icons/` : 完全オフライン動作・ホーム画面追加用 PWA アセット
-- `tests/fountain.test.js` / `tests/calculation.test.js` / `tests/color-multiplex.test.js` / `tests/python-fountain-interop.test.js` : Node 標準テストランナー (`node --test`) によるユニット＆JS ↔ Python 相互検証テスト群
+- `tests/` : Node 標準テストランナー (`node --test`) によるユニット・光学シミュレーション・JS ↔ Python 相互検証テスト群
 - `fountain_transport.py` : Python 標準ライブラリのみで動作する Fountain `FT1` エンジン（`FountainTransport.js` とビット完全互換）
 - `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Fountain `FT1` 任意バイナリ転送・Gzip・ダーク QR 反転認識・Classic 互換対応）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト

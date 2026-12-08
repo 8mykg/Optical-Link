@@ -19,6 +19,7 @@
     <script src="./Calculation.js"></script>
     <script src="./FountainTransport.js"></script>
     <script src="./ColorMultiplex.js"></script>
+    <script src="./OpticalSimulator.js"></script>
 
     <style>
         :root {
@@ -1404,6 +1405,205 @@
             color: var(--status-ok);
         }
 
+        /* Optical Channel Simulator */
+        .sim-presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        .sim-preset-btn {
+            height: 26px;
+            padding: 0 9px;
+            border-radius: 999px;
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
+            color: var(--text-secondary);
+            font-size: 11px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+
+        .sim-preset-btn:hover {
+            border-color: var(--text-muted);
+            color: var(--text);
+        }
+
+        .sim-preset-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--accent-text);
+        }
+
+        .sim-layout {
+            display: grid;
+            grid-template-columns: 156px minmax(0, 1fr);
+            gap: 12px;
+            align-items: start;
+        }
+
+        @media (max-width: 520px) {
+            .sim-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .sim-preview-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        #sim-preview-canvas {
+            width: 156px;
+            height: 156px;
+            border-radius: var(--radius-xs);
+            border: 1px solid var(--border-strong);
+            background: #ffffff;
+            display: block;
+        }
+
+        .sim-sliders {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .sim-slider-row {
+            display: grid;
+            grid-template-columns: 92px minmax(0, 1fr) 40px;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        .sim-slider-row input[type="range"] {
+            width: 100%;
+            margin: 0;
+            accent-color: var(--text);
+        }
+
+        .sim-slider-val {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            text-align: right;
+            color: var(--text);
+        }
+
+        .sim-options-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+            font-size: 11.5px;
+        }
+
+        .sim-options-row select {
+            height: 28px;
+            padding: 0 8px;
+            font-size: 11.5px;
+            width: auto;
+        }
+
+        .sim-decode-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            font-weight: 600;
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
+            color: var(--text-secondary);
+            white-space: nowrap;
+        }
+
+        .sim-decode-badge.is-ok {
+            border-color: rgba(5, 150, 105, 0.45);
+            background: rgba(5, 150, 105, 0.12);
+            color: var(--status-ok);
+        }
+
+        .sim-decode-badge.is-fail {
+            border-color: rgba(220, 38, 38, 0.45);
+            background: rgba(220, 38, 38, 0.1);
+            color: var(--status-danger);
+        }
+
+        .sim-results {
+            margin-top: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .sim-result-row {
+            display: grid;
+            grid-template-columns: 44px minmax(0, 1fr) 44px 72px 46px;
+            align-items: center;
+            gap: 6px;
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            color: var(--text-secondary);
+        }
+
+        .sim-result-row.is-best {
+            color: var(--text);
+            font-weight: 600;
+        }
+
+        .sim-bar-track {
+            height: 8px;
+            border-radius: 999px;
+            background: var(--surface-subtle);
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+
+        .sim-bar-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: var(--text-muted);
+            transition: width 0.2s ease;
+        }
+
+        .sim-result-row.is-best .sim-bar-fill {
+            background: var(--status-ok);
+        }
+
+        .sim-result-row.is-warn .sim-bar-fill {
+            background: var(--status-warn);
+        }
+
+        .sim-rec-bar {
+            margin-top: 10px;
+            padding: 9px 10px;
+            border-radius: var(--radius-xs);
+            border: 1px solid rgba(5, 150, 105, 0.4);
+            background: rgba(5, 150, 105, 0.08);
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            font-size: 11.5px;
+        }
+
+        .sim-rec-bar .btn {
+            height: 28px;
+            padding: 0 10px;
+            font-size: 11px;
+            width: auto;
+        }
+
         .chunk-cell.is-active {
             background: var(--text);
             border-color: var(--text);
@@ -2404,6 +2604,94 @@
                         </div>
                     </div>
 
+                    <div class="panel" id="sim-panel">
+                        <div class="panel-header">
+                            <h2 class="panel-title">光学チャネル・シミュレーター</h2>
+                            <span class="sim-decode-badge" id="sim-decode-badge">READY</span>
+                        </div>
+                        <div class="hint-text" style="margin-bottom:8px;">
+                            実機カメラなしでピンボケ・角度歪み・照明反射・ノイズ・手ブレを模擬し、実 jsQR で最適ブロック容量を計測します。
+                        </div>
+
+                        <div class="sim-presets" id="sim-presets">
+                            <button type="button" class="sim-preset-btn" data-preset="ideal" onclick="applySimPreset('ideal')">理想環境</button>
+                            <button type="button" class="sim-preset-btn active" data-preset="handheld" onclick="applySimPreset('handheld')">手持ち標準</button>
+                            <button type="button" class="sim-preset-btn" data-preset="dim_room" onclick="applySimPreset('dim_room')">暗所ノイズ</button>
+                            <button type="button" class="sim-preset-btn" data-preset="glare_angle" onclick="applySimPreset('glare_angle')">斜め+反射</button>
+                            <button type="button" class="sim-preset-btn" data-preset="harsh_blur" onclick="applySimPreset('harsh_blur')">ピンボケ過酷</button>
+                        </div>
+
+                        <div class="sim-layout">
+                            <div class="sim-preview-wrap">
+                                <canvas id="sim-preview-canvas" width="280" height="280" aria-label="光学劣化シミュレーションプレビュー"></canvas>
+                                <button type="button" class="icon-btn" style="height:26px; font-size:10.5px;" onclick="renderSimPreview(true)">別フレームで再試</button>
+                            </div>
+                            <div class="sim-sliders">
+                                <div class="sim-slider-row">
+                                    <label for="sim-blur">ピンボケ</label>
+                                    <input type="range" id="sim-blur" min="0" max="3.2" step="0.1" value="0.9" oninput="onSimSliderInput()">
+                                    <span class="sim-slider-val" id="sim-blur-val">0.9px</span>
+                                </div>
+                                <div class="sim-slider-row">
+                                    <label for="sim-tilt">角度歪み</label>
+                                    <input type="range" id="sim-tilt" min="0" max="26" step="1" value="10" oninput="onSimSliderInput()">
+                                    <span class="sim-slider-val" id="sim-tilt-val">10°</span>
+                                </div>
+                                <div class="sim-slider-row">
+                                    <label for="sim-glare">反射・ムラ</label>
+                                    <input type="range" id="sim-glare" min="0" max="70" step="2" value="18" oninput="onSimSliderInput()">
+                                    <span class="sim-slider-val" id="sim-glare-val">18%</span>
+                                </div>
+                                <div class="sim-slider-row">
+                                    <label for="sim-noise">ISO ノイズ</label>
+                                    <input type="range" id="sim-noise" min="0" max="32" step="1" value="7" oninput="onSimSliderInput()">
+                                    <span class="sim-slider-val" id="sim-noise-val">7</span>
+                                </div>
+                                <div class="sim-slider-row">
+                                    <label for="sim-shake">手ブレ</label>
+                                    <input type="range" id="sim-shake" min="0" max="6" step="0.5" value="1.5" oninput="onSimSliderInput()">
+                                    <span class="sim-slider-val" id="sim-shake-val">1.5px</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="sim-options-row">
+                            <label style="display:inline-flex; align-items:center; gap:5px; margin:0;">
+                                <span>確認ブロック</span>
+                                <select id="sim-preview-block" onchange="renderSimPreview(false)">
+                                    <option value="32">32 B</option>
+                                    <option value="48">48 B</option>
+                                    <option value="64">64 B</option>
+                                    <option value="120" selected>120 B</option>
+                                    <option value="180">180 B</option>
+                                    <option value="240">240 B</option>
+                                    <option value="320">320 B</option>
+                                    <option value="440">440 B</option>
+                                </select>
+                            </label>
+                            <label class="checkbox-row" style="margin:0;">
+                                <input type="checkbox" id="sim-dark-checkbox" onchange="renderSimPreview(false)">
+                                <span>ダーク QR</span>
+                            </label>
+                            <label class="checkbox-row" style="margin:0;">
+                                <input type="checkbox" id="sim-rgb-checkbox" onchange="renderSimPreview(false)">
+                                <span>RGB 3ch (実験)</span>
+                            </label>
+                        </div>
+
+                        <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+                            <button type="button" class="btn btn-primary" id="btn-sim-sweep" onclick="runSimSweep()" style="height:34px; font-size:12px;">
+                                全ブロック容量を自動スイープ計測 (32B〜440B)
+                            </button>
+                        </div>
+
+                        <div class="sim-results" id="sim-results-table"></div>
+                        <div class="sim-rec-bar" id="sim-rec-bar">
+                            <span id="sim-rec-text">-</span>
+                            <button type="button" class="btn btn-primary" id="btn-sim-apply" onclick="applySimRecommendedBlockSize()">送信設定へ適用</button>
+                        </div>
+                    </div>
+
                     <div class="panel" id="log-panel">
                         <div class="panel-header">
                             <h2 class="panel-title">System Log</h2>
@@ -3371,6 +3659,9 @@
             document.getElementById('pane-debug').style.display = isDebug ? 'flex' : 'none';
             if (isDebug && typeof drawPerfChart === 'function') {
                 requestAnimationFrame(drawPerfChart);
+            }
+            if (isDebug && typeof ensureSimInitialized === 'function') {
+                requestAnimationFrame(ensureSimInitialized);
             }
         }
 
@@ -8001,6 +8292,303 @@
             duplexHistoryObjectUrls = [];
             document.getElementById('duplex-history-list').innerHTML = '';
             document.getElementById('duplex-history-panel').style.display = 'none';
+        }
+
+        // --- Optical Channel Simulator (No-Camera Blur/Tilt/Glare/Noise Benchmark) ---
+        const simState = {
+            initialized: false,
+            seed: 2026,
+            sweeping: false,
+            recommendedBlockSize: null,
+            invBuf: null,
+            rgbBuffers: null
+        };
+
+        function getSimParams() {
+            return {
+                blur: parseFloat(document.getElementById('sim-blur')?.value || '0.9'),
+                tilt: parseFloat(document.getElementById('sim-tilt')?.value || '10'),
+                glare: parseFloat(document.getElementById('sim-glare')?.value || '18') / 100,
+                noise: parseFloat(document.getElementById('sim-noise')?.value || '7'),
+                shake: parseFloat(document.getElementById('sim-shake')?.value || '1.5'),
+                dark: Boolean(document.getElementById('sim-dark-checkbox')?.checked),
+                rgb: Boolean(document.getElementById('sim-rgb-checkbox')?.checked),
+                previewBlockSize: clampInt(document.getElementById('sim-preview-block')?.value, 32, 440, 120)
+            };
+        }
+
+        function syncSimSliderLabels() {
+            const p = getSimParams();
+            const setTxt = (id, t) => { const el = document.getElementById(id); if (el) el.innerText = t; };
+            setTxt('sim-blur-val', `${p.blur.toFixed(1)}px`);
+            setTxt('sim-tilt-val', `${Math.round(p.tilt)}°`);
+            setTxt('sim-glare-val', `${Math.round(p.glare * 100)}%`);
+            setTxt('sim-noise-val', `${Math.round(p.noise)}`);
+            setTxt('sim-shake-val', `${p.shake.toFixed(1)}px`);
+        }
+
+        function applySimPreset(presetId) {
+            if (typeof OpticalSimulator === 'undefined') return;
+            const preset = OpticalSimulator.PRESETS[presetId];
+            if (!preset) return;
+            document.getElementById('sim-blur').value = String(preset.blur);
+            document.getElementById('sim-tilt').value = String(preset.tilt);
+            document.getElementById('sim-glare').value = String(Math.round(preset.glare * 100));
+            document.getElementById('sim-noise').value = String(preset.noise);
+            document.getElementById('sim-shake').value = String(preset.shake);
+            document.querySelectorAll('#sim-presets .sim-preset-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-preset') === presetId);
+            });
+            syncSimSliderLabels();
+            renderSimPreview(false);
+        }
+
+        function onSimSliderInput() {
+            document.querySelectorAll('#sim-presets .sim-preset-btn').forEach(btn => btn.classList.remove('active'));
+            syncSimSliderLabels();
+            renderSimPreview(false);
+        }
+
+        function buildSimDropletPackets(blockSize, count, seedOffset) {
+            const sampleBytes = new Uint8Array(Math.max(blockSize * 4, 512));
+            for (let i = 0; i < sampleBytes.length; i++) {
+                sampleBytes[i] = (i * 41 + seedOffset * 17 + 7) & 0xff;
+            }
+            const enc = new FountainTransport.FountainEncoder(sampleBytes, {
+                blockSize: blockSize,
+                sessionId: `sm${blockSize}`
+            });
+            const pkts = [];
+            for (let i = 0; i < count; i++) {
+                pkts.push(enc.nextDroplet().packet);
+            }
+            return pkts;
+        }
+
+        function decodeSimulatedFrame(simRgba, width, height, { dark, rgb }) {
+            const t0 = performance.now();
+            if (rgb && typeof ColorMultiplex !== 'undefined') {
+                const cal = ColorMultiplex.estimateColorCalibration(simRgba, width, height, { centerFraction: 0.78 });
+                if (!cal.hasColorSignal) {
+                    return { hits: 0, total: 3, ms: performance.now() - t0 };
+                }
+                const sep = ColorMultiplex.extractRgbChannels(simRgba, width, height, {
+                    reuseBuffers: simState.rgbBuffers,
+                    calibration: cal,
+                    invertOutput: dark
+                });
+                simState.rgbBuffers = sep.channels;
+                let hits = 0;
+                for (let ch = 0; ch < 3; ch++) {
+                    const code = jsQR(sep.channels[ch], width, height, { inversionAttempts: 'dontInvert' });
+                    if (code && code.data && code.data.startsWith('FT1|')) hits += 1;
+                }
+                return { hits, total: 3, ms: performance.now() - t0 };
+            }
+
+            let code = null;
+            if (dark) {
+                if (!simState.invBuf || simState.invBuf.length !== simRgba.length) {
+                    simState.invBuf = new Uint8ClampedArray(simRgba.length);
+                }
+                const invData = buildDeBloomedInvertedRgba(simRgba, simState.invBuf);
+                code = jsQR(invData, width, height, { inversionAttempts: 'dontInvert' });
+            } else {
+                code = jsQR(simRgba, width, height, { inversionAttempts: 'dontInvert' });
+            }
+            return {
+                hits: (code && code.data && code.data.startsWith('FT1|')) ? 1 : 0,
+                total: 1,
+                ms: performance.now() - t0
+            };
+        }
+
+        function simulateSingleQrTrial(blockSize, params, seed, sizePx) {
+            const level = params.rgb
+                ? (blockSize <= 32 ? QRCode.CorrectLevel.Q : QRCode.CorrectLevel.M)
+                : QRCode.CorrectLevel.L;
+            const pkts = buildSimDropletPackets(blockSize, params.rgb ? 3 : 1, seed & 0xff);
+            const matrices = params.rgb
+                ? [getQrMatrix(pkts[0], level), getQrMatrix(pkts[1], level), getQrMatrix(pkts[2], level)]
+                : (() => { const m = getQrMatrix(pkts[0], level); return [m, m, m]; })();
+            if (!matrices[0]) return null;
+
+            const composed = ColorMultiplex.composeRgbQrRgba(matrices, sizePx, {
+                inverted: params.dark,
+                includeCalBar: params.rgb
+            });
+            const sim = OpticalSimulator.simulateOpticalCapture(composed.data, composed.width, composed.height, {
+                blur: params.blur,
+                tilt: params.tilt,
+                glare: params.glare,
+                noise: params.noise,
+                shake: params.shake,
+                chromaSubsample: params.rgb || params.blur > 0,
+                seed: seed
+            });
+            const dec = decodeSimulatedFrame(sim.data, sim.width, sim.height, { dark: params.dark, rgb: params.rgb });
+            return { sim, dec };
+        }
+
+        function renderSimPreview(advanceSeed = false) {
+            if (typeof OpticalSimulator === 'undefined' || typeof ColorMultiplex === 'undefined' || typeof QRCode === 'undefined') return;
+            if (advanceSeed) simState.seed = (simState.seed + 97) >>> 0;
+            syncSimSliderLabels();
+            const params = getSimParams();
+            const canvas = document.getElementById('sim-preview-canvas');
+            if (!canvas) return;
+
+            const trial = simulateSingleQrTrial(params.previewBlockSize, params, simState.seed, canvas.width);
+            if (!trial) return;
+
+            const ctx = canvas.getContext('2d');
+            ctx.putImageData(new ImageData(trial.sim.data, trial.sim.width, trial.sim.height), 0, 0);
+
+            const badge = document.getElementById('sim-decode-badge');
+            if (badge) {
+                badge.classList.remove('is-ok', 'is-fail');
+                const ok = trial.dec.hits > 0;
+                badge.classList.add(ok ? 'is-ok' : 'is-fail');
+                if (params.rgb) {
+                    badge.innerText = `${ok ? 'OK' : 'FAIL'} ${trial.dec.hits}/3ch · ${trial.dec.ms.toFixed(1)}ms`;
+                } else {
+                    badge.innerText = `${ok ? 'DECODED' : 'FAILED'} · ${trial.dec.ms.toFixed(1)}ms`;
+                }
+            }
+            simState.initialized = true;
+        }
+
+        function ensureSimInitialized() {
+            if (!simState.initialized) {
+                renderSimPreview(false);
+            }
+        }
+
+        async function runSimSweep() {
+            if (simState.sweeping || typeof OpticalSimulator === 'undefined') return;
+            simState.sweeping = true;
+            const btn = document.getElementById('btn-sim-sweep');
+            const tableEl = document.getElementById('sim-results-table');
+            const recBar = document.getElementById('sim-rec-bar');
+            const recText = document.getElementById('sim-rec-text');
+            if (btn) btn.disabled = true;
+            if (recBar) recBar.style.display = 'none';
+            if (tableEl) tableEl.innerHTML = '';
+
+            const params = getSimParams();
+            const fps = clampInt(document.getElementById('fps-input')?.value, 1, 30, 5);
+            const blockSizes = params.rgb ? [32, 48, 64, 120, 180] : [32, 48, 64, 120, 180, 240, 320, 440];
+            const trialsPerSize = 4;
+            const evalSizePx = 280;
+            const rawResults = [];
+
+            try {
+                for (let bi = 0; bi < blockSizes.length; bi++) {
+                    const bs = blockSizes[bi];
+                    if (btn) btn.innerText = `スイープ計測中 ${bs} B (${bi + 1}/${blockSizes.length})...`;
+                    await new Promise(r => setTimeout(r, 0));
+
+                    let totalHits = 0;
+                    let totalPossible = 0;
+                    let totalMs = 0;
+
+                    for (let t = 0; t < trialsPerSize; t++) {
+                        const seed = (simState.seed + bs * 31 + t * 131) >>> 0;
+                        const trial = simulateSingleQrTrial(bs, params, seed, evalSizePx);
+                        if (trial) {
+                            totalHits += trial.dec.hits;
+                            totalPossible += trial.dec.total;
+                            totalMs += trial.dec.ms;
+                        }
+                    }
+
+                    rawResults.push({
+                        blockSize: bs,
+                        trials: Math.max(1, totalPossible),
+                        decoded: totalHits,
+                        avgDecodeMs: totalMs / trialsPerSize
+                    });
+                }
+
+                const ranked = OpticalSimulator.rankBlockSizeResults(rawResults, {
+                    fps: fps,
+                    channels: params.rgb ? 3 : 1,
+                    minReliableRate: 0.7
+                });
+                const maxBps = Math.max(1, ranked.maxEffectiveBps);
+                simState.recommendedBlockSize = ranked.recommended ? ranked.recommended.blockSize : null;
+
+                if (tableEl) {
+                    tableEl.innerHTML = '';
+                    ranked.results.forEach(r => {
+                        const isBest = Boolean(ranked.recommended && ranked.recommended.blockSize === r.blockSize);
+                        const row = document.createElement('div');
+                        row.className = 'sim-result-row' + (isBest ? ' is-best' : (r.rate > 0 && !r.reliable ? ' is-warn' : ''));
+                        const barPct = Math.max(r.effectiveBps > 0 ? 4 : 0, Math.round((r.effectiveBps / maxBps) * 100));
+
+                        const colSize = document.createElement('span');
+                        colSize.textContent = `${r.blockSize}B`;
+                        const track = document.createElement('div');
+                        track.className = 'sim-bar-track';
+                        const fill = document.createElement('div');
+                        fill.className = 'sim-bar-fill';
+                        fill.style.width = `${barPct}%`;
+                        track.appendChild(fill);
+                        const colRate = document.createElement('span');
+                        colRate.style.textAlign = 'right';
+                        colRate.textContent = `${r.ratePct}%`;
+                        const colBps = document.createElement('span');
+                        colBps.style.textAlign = 'right';
+                        colBps.textContent = `${r.effectiveBps} B/s`;
+                        const colMs = document.createElement('span');
+                        colMs.style.textAlign = 'right';
+                        colMs.textContent = `${r.avgDecodeMs}ms`;
+
+                        row.appendChild(colSize);
+                        row.appendChild(track);
+                        row.appendChild(colRate);
+                        row.appendChild(colBps);
+                        row.appendChild(colMs);
+                        tableEl.appendChild(row);
+                    });
+                }
+
+                if (recBar && recText) {
+                    if (ranked.recommended) {
+                        const best = ranked.recommended;
+                        recText.textContent = `最適ブロック容量: ${best.blockSize} B（認識率 ${best.ratePct}% / 実効 ${best.effectiveBps} B/s @ ${fps} FPS）`;
+                        recBar.style.display = 'flex';
+                        document.getElementById('btn-sim-apply').style.display = 'inline-flex';
+                        log(`[SIM] スイープ完了 (${params.rgb ? 'RGB 3ch' : 'B&W'}${params.dark ? ' Dark' : ''}): 最適 ${best.blockSize}B (認識率 ${best.ratePct}% / 実効 ${best.effectiveBps} B/s)`);
+                    } else {
+                        recText.textContent = '全ブロック容量で認識できませんでした。劣化パラメータを弱めるか太ドットを確認してください。';
+                        recBar.style.display = 'flex';
+                        document.getElementById('btn-sim-apply').style.display = 'none';
+                    }
+                }
+                renderSimPreview(false);
+            } finally {
+                simState.sweeping = false;
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerText = '全ブロック容量を自動スイープ計測 (32B〜440B)';
+                }
+            }
+        }
+
+        function applySimRecommendedBlockSize() {
+            if (!simState.recommendedBlockSize) return;
+            const sel = document.getElementById('block-size-select');
+            if (sel) {
+                sel.value = String(simState.recommendedBlockSize);
+                refreshFileEstimate();
+                log(`[SIM] 最適ブロック容量 ${simState.recommendedBlockSize} B を送信設定へ適用しました`);
+                const applyBtn = document.getElementById('btn-sim-apply');
+                if (applyBtn) {
+                    applyBtn.innerText = `適用済 (${simState.recommendedBlockSize} B)`;
+                    setTimeout(() => { applyBtn.innerText = '送信設定へ適用'; }, 1800);
+                }
+            }
         }
 
         document.addEventListener('keydown', (e) => {
