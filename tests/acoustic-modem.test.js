@@ -220,3 +220,51 @@ test('AcousticModem decodes quiet distant microphone signal (-36 dB, ~50-100cm) 
   assert.equal(decoded.length, 1, `Failed to decode -35dB distant signal with 38% reverb: ${JSON.stringify(demod.getStats())}`);
   assert.deepEqual(decoded[0].payload, payload);
 });
+
+test('AcousticModem soft-decision CRC32 rescue recovers a frame with an impulsive symbol corruption in longrange 44ms mode', () => {
+  const sampleRate = 48000;
+  const payload = new Uint8Array(16);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 13 + 7) & 0xff;
+  const frame = AcousticModem.encodeAcousticDropletFrame({
+    sessionId: 'acbeef',
+    seq: 2,
+    K: 3,
+    totalBytes: 48,
+    payload
+  });
+  const mod = AcousticModem.modulateFrameToPcm(frame, {
+    sampleRate,
+    band: 'audible',
+    symbolMs: 44,
+    guardTail: 0.22,
+    gain: 0.55
+  });
+
+  // Add heavy 48% room echo + deliberately wipe out 1 entire data symbol with an interfering tone burst!
+  const echoDelay = Math.round(sampleRate * 0.022);
+  const corrupted = new Float32Array(mod.pcm.length + echoDelay);
+  for (let i = 0; i < corrupted.length; i++) {
+    let v = i < mod.pcm.length ? mod.pcm[i] : 0;
+    if (i >= echoDelay && i - echoDelay < mod.pcm.length) {
+      v += mod.pcm[i - echoDelay] * 0.48;
+    }
+    corrupted[i] = v * 0.05; // quiet distant level (~-26 dB)
+  }
+
+  // Corrupt data symbol #25 (inside payload) by overwriting it with a wrong-frequency tone burst
+  const symSamples = mod.symbolSamples;
+  const corruptStart = Math.round(sampleRate * 0.04) + (6 + 25) * symSamples;
+  for (let i = 0; i < symSamples && corruptStart + i < corrupted.length; i++) {
+    corrupted[corruptStart + i] += Math.sin((2 * Math.PI * 3000 * i) / sampleRate) * 0.09;
+  }
+
+  const demod = new AcousticModem.AcousticDemodulator({
+    sampleRate,
+    band: 'audible',
+    symbolMs: 44
+  });
+  const decoded = demod.pushSamples(corrupted);
+  assert.equal(decoded.length, 1, `Soft rescue failed: ${JSON.stringify(demod.getStats())}`);
+  assert.deepEqual(decoded[0].payload, payload);
+  assert.ok(demod.getStats().rescuedFrames >= 1, 'Expected soft-decision rescue counter to increment');
+});

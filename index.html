@@ -2543,15 +2543,17 @@
                             <div class="field">
                                 <label for="acoustic-band-select">周波数帯域</label>
                                 <select id="acoustic-band-select" onchange="updateAcousticUiLabels()">
-                                    <option value="audible" selected>可聴・安定帯域 (1.3–4.6 kHz / 全端末対応)</option>
-                                    <option value="ultrasonic">高域・静音帯域 (13.3–17.2 kHz / 端末依存)</option>
+                                    <option value="audible" selected>可聴・安定帯域 (1.3–4.6 kHz / 遠距離・全端末対応)</option>
+                                    <option value="ultrasonic">高域・静音帯域 (13.3–17.2 kHz / 近距離・直進性強)</option>
                                 </select>
+                                <div class="hint-text">距離を伸ばしたい場合は「可聴帯域」＋「遠距離・残響対策 (44ms)」を推奨（高域は 5–15cm の近距離向け）。</div>
                             </div>
 
                             <div class="field-row">
                                 <div class="field">
                                     <label for="acoustic-speed-select">変調速度</label>
                                     <select id="acoustic-speed-select" onchange="updateAcousticUiLabels()">
+                                        <option value="longrange">遠距離・残響対策 (44ms / 16B 短フレーム)</option>
                                         <option value="stable">安定 (32ms / 残響耐性高)</option>
                                         <option value="balanced" selected>標準 (24ms / バランス)</option>
                                         <option value="fast">高速 (18ms / 近距離向け)</option>
@@ -8865,11 +8867,13 @@
             const compress = Boolean(document.getElementById('acoustic-compress-checkbox')?.checked);
             const speedObj = (typeof AcousticModem !== 'undefined' && AcousticModem.SPEEDS[speedId])
                 ? AcousticModem.SPEEDS[speedId]
-                : { symbolMs: 24 };
+                : { symbolMs: 24, blockSize: 24, guardTail: 0.08 };
             return {
                 band: bandId,
                 speed: speedId,
                 symbolMs: speedObj.symbolMs,
+                blockSize: speedObj.blockSize || 24,
+                guardTail: speedObj.guardTail || 0,
                 gain: gainPct / 100,
                 compress: compress
             };
@@ -9311,7 +9315,7 @@
                 });
                 const sid = AcousticModem.createAcousticSessionId();
                 const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
-                    blockSize: 24,
+                    blockSize: cfg.blockSize,
                     sessionId: sid
                 });
 
@@ -9359,6 +9363,7 @@
                         sampleRate: ctx.sampleRate,
                         band: cfg.band,
                         symbolMs: cfg.symbolMs,
+                        guardTail: cfg.guardTail,
                         gain: cfg.gain
                     });
 
@@ -9466,7 +9471,7 @@
                         setAcousticStat('ac-stat-state', st.state === 'rx' ? 'RX LOCKED' : (st.state === 'preamble_a' ? 'SYNC...' : 'LISTENING'), st.state === 'rx');
                         setAcousticStat('ac-stat-snr', `${st.signalDb} dB / +${st.snrDb} dB`, st.snrDb >= 8);
                         setAcousticStat('ac-stat-freq', st.activeFreqHz ? `${Math.round(st.activeFreqHz)} Hz` : '- Hz', false);
-                        setAcousticStat('ac-stat-frames', `${st.decodedFrames} OK / ${st.crcFailures} ERR`, st.decodedFrames > 0);
+                        setAcousticStat('ac-stat-frames', `${st.decodedFrames} OK${st.rescuedFrames ? ` (${st.rescuedFrames}訂正)` : ''} / ${st.crcFailures} ERR`, st.decodedFrames > 0);
 
                         for (let i = 0; i < frames.length; i++) {
                             const f = frames[i];

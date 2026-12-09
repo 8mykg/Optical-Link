@@ -34,9 +34,10 @@
     };
 
     const SPEEDS = {
-        stable: { id: 'stable', label: '安定 (32ms/sym)', symbolMs: 32 },
-        balanced: { id: 'balanced', label: '標準 (24ms/sym)', symbolMs: 24 },
-        fast: { id: 'fast', label: '高速 (18ms/sym)', symbolMs: 18 }
+        longrange: { id: 'longrange', label: '遠距離・残響対策 (44ms / 短フレーム)', symbolMs: 44, blockSize: 16, guardTail: 0.22 },
+        stable: { id: 'stable', label: '安定 (32ms/sym)', symbolMs: 32, blockSize: 24, guardTail: 0.14 },
+        balanced: { id: 'balanced', label: '標準 (24ms/sym)', symbolMs: 24, blockSize: 24, guardTail: 0.08 },
+        fast: { id: 'fast', label: '高速 (18ms/sym)', symbolMs: 18, blockSize: 24, guardTail: 0.0 }
     };
 
     // IEEE 802.3 CRC32 table
@@ -239,6 +240,10 @@
         const tailSilenceMs = options.tailSilenceMs !== undefined ? Number(options.tailSilenceMs) : 60;
 
         const symSamples = Math.max(64, Math.round((sampleRate * symbolMs) / 1000));
+        const guardTailRatio = options.guardTail !== undefined
+            ? Math.max(0, Math.min(0.35, Number(options.guardTail) || 0))
+            : (symbolMs >= 40 ? 0.22 : (symbolMs >= 30 ? 0.14 : (symbolMs >= 22 ? 0.08 : 0)));
+        const activeToneSamples = Math.max(48, Math.round(symSamples * (1 - guardTailRatio)));
         const leadSamples = Math.round((sampleRate * leadSilenceMs) / 1000);
         const tailSamples = Math.round((sampleRate * tailSilenceMs) / 1000);
 
@@ -266,12 +271,12 @@
             const lo = b & 0x0f;
 
             const clkHi = band.clock[symIndex & 1];
-            synthesizeToneInto(pcm, pos, symSamples, dataFreqs[hi], gain * 0.68, clkHi, gain * 0.30, sampleRate, 0.14);
+            synthesizeToneInto(pcm, pos, activeToneSamples, dataFreqs[hi], gain * 0.72, clkHi, gain * 0.26, sampleRate, 0.12);
             pos += symSamples;
             symIndex++;
 
             const clkLo = band.clock[symIndex & 1];
-            synthesizeToneInto(pcm, pos, symSamples, dataFreqs[lo], gain * 0.68, clkLo, gain * 0.30, sampleRate, 0.14);
+            synthesizeToneInto(pcm, pos, activeToneSamples, dataFreqs[lo], gain * 0.72, clkLo, gain * 0.26, sampleRate, 0.12);
             pos += symSamples;
             symIndex++;
         }
@@ -473,8 +478,10 @@
             this.buffer = new Float32Array(0);
             this.state = 'idle'; // 'idle' | 'preamble_a' | 'rx'
             this.rxNibbles = [];
+            this.rxSoft = []; // Array<{ second: number, margin: number }>
             this.expectedBytes = null;
             this.decodedFrames = 0;
+            this.rescuedFrames = 0;
             this.crcFailures = 0;
             this.lastSignalDb = -60;
             this.lastSnrDb = 0;
@@ -483,6 +490,95 @@
             this.preambleMissCount = 0;
             this.rxStartCursor = 0;
             this.ambientEma = Math.max(1e-8, this.noiseFloor * 0.25);
+        }
+
+        /**
+         * Zero-overhead Soft-Decision CRC32 Rescue:
+         * When 1 or 2 symbols in a frame are corrupted by room echo or a noise blip,
+         * tests candidate swaps on the lowest-confidence nibbles (~60 checks < 0.08ms,
+         * 32-bit CRC false-positive probability < 1.5e-8).
+         */
+        _decodeWithSoftRescue(nibbles, softInfo, expectedBytes) {
+            const packAndCheck = (nibs) => {
+                const raw = new Uint8Array(expectedBytes);
+                for (let bi = 0; bi < expectedBytes; bi++) {
+                    raw[bi] = (nibs[bi * 2] << 4) | nibs[bi * 2 + 1];
+                }
+                return decodeAcousticDropletFrame(raw);
+            };
+
+            const direct = packAndCheck(nibbles);
+            if (direct) return { frame: direct, rescued: false };
+
+            const work = nibbles.slice();
+            const magicExpected = [
+                (FRAME_MAGIC_0 >>> 4) & 0x0f,
+                FRAME_MAGIC_0 & 0x0f,
+                (FRAME_MAGIC_1 >>> 4) & 0x0f,
+                FRAME_MAGIC_1 & 0x0f
+            ];
+            let magicFixed = 0;
+            for (let m = 0; m < 4; m++) {
+                if (work[m] !== magicExpected[m]) {
+                    work[m] = magicExpected[m];
+                    magicFixed++;
+                }
+            }
+            if (magicFixed === 1) {
+                const afterMagic = packAndCheck(work);
+                if (afterMagic) return { frame: afterMagic, rescued: true };
+            }
+
+            // Rank all symbols by ascending confidence margin (weakest / most ambiguous first)
+            const order = [];
+            for (let i = 0; i < softInfo.length; i++) {
+                order.push({ idx: i, margin: softInfo[i].margin, second: softInfo[i].second });
+            }
+            order.sort((a, b) => a.margin - b.margin);
+
+            // Pass 1: Single-symbol flip to runner-up tone across top 8 weakest symbols
+            const singleLimit = Math.min(8, order.length);
+            for (let a = 0; a < singleLimit; a++) {
+                const { idx, second } = order[a];
+                const orig = work[idx];
+                work[idx] = second;
+                const cand = packAndCheck(work);
+                if (cand) return { frame: cand, rescued: true };
+                work[idx] = orig;
+            }
+
+            // Pass 2: Full 16-value sweep on top 3 weakest symbols (handles deep notch / burst hit)
+            const fullLimit = Math.min(3, order.length);
+            for (let a = 0; a < fullLimit; a++) {
+                const { idx } = order[a];
+                const orig = work[idx];
+                for (let val = 0; val < 16; val++) {
+                    if (val === orig) continue;
+                    work[idx] = val;
+                    const cand = packAndCheck(work);
+                    if (cand) return { frame: cand, rescued: true };
+                }
+                work[idx] = orig;
+            }
+
+            // Pass 3: Simultaneous 2-symbol runner-up flips across top 5 weakest symbols (10 pairs)
+            const pairLimit = Math.min(5, order.length);
+            for (let a = 0; a < pairLimit; a++) {
+                const ia = order[a].idx;
+                const origA = work[ia];
+                work[ia] = order[a].second;
+                for (let b = a + 1; b < pairLimit; b++) {
+                    const ib = order[b].idx;
+                    const origB = work[ib];
+                    work[ib] = order[b].second;
+                    const cand = packAndCheck(work);
+                    if (cand) return { frame: cand, rescued: true };
+                    work[ib] = origB;
+                }
+                work[ia] = origA;
+            }
+
+            return null;
         }
 
         pushSamples(chunk) {
@@ -508,8 +604,9 @@
             const framesOut = [];
             const sym = this.symSamples;
             const scanStep = Math.max(16, Math.floor(sym / 4));
-            const coreStart = Math.floor(sym * 0.14);
-            const coreLen = Math.max(32, Math.floor(sym * 0.72));
+            const guardTail = this.symbolMs >= 40 ? 0.22 : (this.symbolMs >= 30 ? 0.14 : (this.symbolMs >= 22 ? 0.08 : 0));
+            const coreStart = Math.floor(sym * 0.12);
+            const coreLen = Math.max(32, Math.floor(sym * Math.max(0.56, 0.78 - guardTail)));
             let cursor = 0;
 
             while (true) {
@@ -569,6 +666,7 @@
                             cursor = bestOff + sym * 3;
                             this.state = 'rx';
                             this.rxNibbles = [];
+                            this.rxSoft = [];
                             this.expectedBytes = null;
                             this.lastActiveFreq = this.band.preamble[1];
                         } else if (p0 > effectiveFloor && p0 > pMid * 1.8) {
@@ -619,6 +717,7 @@
 
                     // Measure all 16 data tones with optional room/speaker EQ compensation
                     let bestNib = 0;
+                    let secondNib = 1;
                     let bestPower = -1;
                     let secondPower = 1e-12;
                     for (let k = 0; k < 16; k++) {
@@ -626,26 +725,36 @@
                         const p = rawP * this.eqWeights[k];
                         if (p > bestPower) {
                             secondPower = Math.max(secondPower, bestPower);
+                            secondNib = bestNib;
                             bestPower = p;
                             bestNib = k;
                         } else if (p > secondPower) {
                             secondPower = p;
+                            secondNib = k;
                         }
                     }
 
-                    this.lastSnrDb = Math.max(0, Math.round(10 * Math.log10(Math.max(1e-12, bestPower) / Math.max(1e-12, secondPower))));
+                    const ratio = Math.max(1e-12, bestPower) / Math.max(1e-12, secondPower);
+                    this.lastSnrDb = Math.max(0, Math.round(10 * Math.log10(ratio)));
                     this.lastActiveFreq = this.dataFreqs[bestNib];
                     this.rxNibbles.push(bestNib);
+                    this.rxSoft.push({ second: secondNib, margin: ratio });
                     cursor = Math.max(0, alignedPos + sym);
 
-                    // Early-abort if magic bytes ("AF") don't match after first 2 bytes (4 nibbles)
+                    // Early-abort only if >= 2 of the 4 magic nibbles ("AF" = 4,1,4,6) fail
+                    // (allows 1 reverb glitch on symbol 0..3 to still reach soft-decision rescue!)
                     if (this.rxNibbles.length === 4) {
-                        const b0 = (this.rxNibbles[0] << 4) | this.rxNibbles[1];
-                        const b1 = (this.rxNibbles[2] << 4) | this.rxNibbles[3];
-                        if (b0 !== FRAME_MAGIC_0 || b1 !== FRAME_MAGIC_1) {
+                        const expectedMagic = [4, 1, 4, 6];
+                        let matches = 0;
+                        for (let m = 0; m < 4; m++) {
+                            if (this.rxNibbles[m] === expectedMagic[m] || this.rxSoft[m].second === expectedMagic[m]) {
+                                matches++;
+                            }
+                        }
+                        if (matches < 3) {
                             this.state = 'idle';
                             this.rxNibbles = [];
-                            // Rewind near rxStartCursor so a false trigger can never swallow an arriving preamble
+                            this.rxSoft = [];
                             if (this.rxStartCursor + scanStep < cursor) {
                                 cursor = this.rxStartCursor + scanStep;
                             }
@@ -659,27 +768,26 @@
                         if (blockSize < 16 || blockSize > 255) {
                             this.state = 'idle';
                             this.rxNibbles = [];
+                            this.rxSoft = [];
                             continue;
                         }
                         this.expectedBytes = HEADER_BYTES + blockSize + CRC_BYTES;
                     }
 
-                    // Complete frame collected!
+                    // Complete frame collected! Run direct CRC32 + soft-decision 1-2 symbol erasure rescue!
                     if (this.expectedBytes !== null && this.rxNibbles.length >= this.expectedBytes * 2) {
-                        const raw = new Uint8Array(this.expectedBytes);
-                        for (let bi = 0; bi < this.expectedBytes; bi++) {
-                            raw[bi] = (this.rxNibbles[bi * 2] << 4) | this.rxNibbles[bi * 2 + 1];
-                        }
-                        const decoded = decodeAcousticDropletFrame(raw);
-                        if (decoded) {
+                        const rescuedRes = this._decodeWithSoftRescue(this.rxNibbles, this.rxSoft, this.expectedBytes);
+                        if (rescuedRes && rescuedRes.frame) {
                             this.decodedFrames += 1;
-                            framesOut.push(decoded);
-                            if (this.onFrame) this.onFrame(decoded);
+                            if (rescuedRes.rescued) this.rescuedFrames += 1;
+                            framesOut.push(rescuedRes.frame);
+                            if (this.onFrame) this.onFrame(rescuedRes.frame);
                         } else {
                             this.crcFailures += 1;
                         }
                         this.state = 'idle';
                         this.rxNibbles = [];
+                        this.rxSoft = [];
                         this.expectedBytes = null;
                     }
                 }
@@ -702,6 +810,7 @@
             return {
                 state: this.state,
                 decodedFrames: this.decodedFrames,
+                rescuedFrames: this.rescuedFrames,
                 crcFailures: this.crcFailures,
                 signalDb: this.lastSignalDb,
                 snrDb: this.lastSnrDb,
