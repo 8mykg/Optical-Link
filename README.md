@@ -71,6 +71,7 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Fountain `FT1` 任意バイナリ転送・Gzip・ダーク QR 反転認識・Classic 互換対応）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト
 - `TODO.md` : 今後の機能ロードマップ・改善メモ
+- `LICENSE` : MIT License 条文
 
 ## 起動と使い方
 
@@ -120,4 +121,8 @@ python3 -m py_compile fountain_transport.py Sender_QRCode.py Receiver_QRCode.py 
 
 ## ライセンス
 
-[MIT License](./LICENSE) (Copyright (c) 2026 tumayouzi) のもとで公開されています。詳細は [LICENSE](./LICENSE) を参照してください。
+このプロジェクトは **MIT License** の下で公開されています。詳細は [LICENSE](./LICENSE) を参照してください。
+
+### 同梱サードパーティライブラリ (`vendor/`)
+- `vendor/qrcode.min.js` (`qrcodejs`) — MIT License
+- `vendor/jsQR.min.js` (`jsQR` 1.4.0) — Apache License 2.0
