@@ -21,7 +21,6 @@
     <script src="./ColorMultiplex.js"></script>
     <script src="./OpticalSimulator.js"></script>
     <script src="./AcousticModem.js"></script>
-    <script src="./WebRtcTransport.js"></script>
 
     <style>
         :root {
@@ -1606,43 +1605,29 @@
             width: auto;
         }
 
-        /* Experimental Mode Row, Acoustic FSK Modem & WebRTC P2P Stage */
+        /* Experimental Mode Row & Acoustic FSK Modem Stage */
         .exp-mode-row {
             margin-top: 6px;
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+            display: flex;
             gap: 6px;
         }
 
-        @media (max-width: 480px) {
-            .exp-mode-row {
-                grid-template-columns: 1fr;
-            }
-        }
-
         .exp-mode-btn {
-            min-width: 0;
+            flex: 1 1 auto;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
+            gap: 7px;
             height: 34px;
-            padding: 0 8px;
+            padding: 0 10px;
             border-radius: var(--radius-sm);
             border: 1px dashed rgba(217, 119, 6, 0.55);
             background: rgba(217, 119, 6, 0.045);
             color: var(--text-secondary);
-            font-size: 11.5px;
+            font-size: 12px;
             font-weight: 500;
-            white-space: nowrap;
-            overflow: hidden;
             cursor: pointer;
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-        }
-
-        .exp-mode-btn span:not(.exp-badge) {
-            overflow: hidden;
-            text-overflow: ellipsis;
         }
 
         .exp-mode-btn:hover {
@@ -1656,122 +1641,6 @@
             background: rgba(217, 119, 6, 0.14);
             color: var(--text);
             font-weight: 600;
-        }
-
-        .webrtc-stage {
-            display: none;
-            flex-direction: column;
-            align-items: stretch;
-            justify-content: center;
-            gap: 12px;
-            width: 100%;
-            max-width: 560px;
-            padding: 12px;
-        }
-
-        .webrtc-stage.is-visible {
-            display: flex;
-        }
-
-        .webrtc-hero {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            padding: 14px 16px;
-            border-radius: var(--radius-md);
-            border: 1px solid var(--border-strong);
-            background: var(--surface);
-        }
-
-        .webrtc-hero.is-connected {
-            border-color: var(--status-ok);
-            background: var(--status-ok-bg);
-        }
-
-        .webrtc-hero-top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            flex-wrap: wrap;
-        }
-
-        .webrtc-status-title {
-            font-size: 13.5px;
-            font-weight: 600;
-            color: var(--text);
-        }
-
-        .webrtc-steps-strip {
-            display: grid;
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 6px;
-            margin-top: 4px;
-        }
-
-        @media (max-width: 520px) {
-            .webrtc-steps-strip {
-                grid-template-columns: 1fr;
-            }
-        }
-
-        .webrtc-step-chip {
-            padding: 7px 9px;
-            border-radius: var(--radius-xs);
-            border: 1px solid var(--border);
-            background: var(--bg);
-            font-size: 11px;
-            color: var(--text-muted);
-        }
-
-        .webrtc-step-chip strong {
-            display: block;
-            font-family: var(--font-mono);
-            font-size: 10px;
-            color: var(--text-secondary);
-            margin-bottom: 2px;
-        }
-
-        .webrtc-step-chip.is-active {
-            border-color: var(--status-warn);
-            color: var(--text);
-        }
-
-        .webrtc-step-chip.is-done {
-            border-color: var(--status-ok);
-            color: var(--status-ok);
-        }
-
-        .webrtc-signal-box {
-            margin-top: 10px;
-            padding: 10px;
-            border: 1px solid var(--border);
-            border-radius: var(--radius-sm);
-            background: var(--surface);
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
-
-        .webrtc-signal-row {
-            display: flex;
-            gap: 6px;
-            align-items: center;
-        }
-
-        .webrtc-signal-row input {
-            flex: 1 1 auto;
-            min-width: 0;
-            font-family: var(--font-mono);
-            font-size: 11px;
-        }
-
-        .webrtc-signal-row .btn {
-            width: auto;
-            height: 34px;
-            padding: 0 10px;
-            font-size: 11.5px;
-            white-space: nowrap;
         }
 
         .acoustic-stage {
@@ -2316,6 +2185,14 @@
                         </div>
                     </div>
                     <div class="acoustic-stage" id="acoustic-stage">
+                        <div class="peer-link-bar" id="acoustic-peer-bar" style="display:none; width:100%;" data-link-state="none">
+                            <span style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
+                                <span class="peer-dot"></span>
+                                <span id="ac-peer-link-text">SEARCHING (AUDIO)</span>
+                            </span>
+                            <span id="ac-peer-link-id" style="white-space:nowrap;">-</span>
+                            <span class="peer-safety-code" id="ac-peer-safety-code" style="display:none;"></span>
+                        </div>
                         <canvas id="acoustic-scope-canvas" width="600" height="220" aria-label="音響モデム周波数スペクトラム"></canvas>
                         <div class="acoustic-metrics">
                             <div class="acoustic-metric-pill"><span class="k">Modem State</span><span class="v" id="ac-stat-state">IDLE</span></div>
@@ -2324,30 +2201,6 @@
                             <div class="acoustic-metric-pill"><span class="k">Active Tone</span><span class="v" id="ac-stat-freq">- Hz</span></div>
                             <div class="acoustic-metric-pill"><span class="k">Frames</span><span class="v" id="ac-stat-frames">0 OK / 0 ERR</span></div>
                             <div class="acoustic-metric-pill"><span class="k">Rate</span><span class="v" id="ac-stat-rate">16-FSK</span></div>
-                        </div>
-                    </div>
-                    <div class="webrtc-stage" id="webrtc-stage">
-                        <div class="webrtc-hero" id="webrtc-hero">
-                            <div class="webrtc-hero-top">
-                                <span class="webrtc-status-title" id="wrtc-hero-title">サーバーレス WebRTC P2P 待機中</span>
-                                <span class="exp-badge" id="wrtc-hero-badge">EXPERIMENTAL</span>
-                            </div>
-                            <div class="hint-text" id="wrtc-hero-desc" style="margin-top:0;">
-                                シグナリングサーバーなしで QR コード 1 往復（Offer / Answer）のみ交換し、同一 LAN 内で直接 DTLS/SCTP 超高速 P2P 転送を行います。
-                            </div>
-                            <div class="webrtc-steps-strip">
-                                <div class="webrtc-step-chip" id="wrtc-step-1"><strong>STEP 1 · OFFER</strong>ホストが圧縮 QR 作成</div>
-                                <div class="webrtc-step-chip" id="wrtc-step-2"><strong>STEP 2 · ANSWER</strong>ゲスト読取→応答 QR</div>
-                                <div class="webrtc-step-chip" id="wrtc-step-3"><strong>STEP 3 · P2P</strong>DataChannel 超高速転送</div>
-                            </div>
-                        </div>
-                        <div class="acoustic-metrics">
-                            <div class="acoustic-metric-pill"><span class="k">P2P Link</span><span class="v" id="wrtc-stat-state">IDLE</span></div>
-                            <div class="acoustic-metric-pill"><span class="k">Role</span><span class="v" id="wrtc-stat-role">HOST</span></div>
-                            <div class="acoustic-metric-pill"><span class="k">ICE Diagnostic</span><span class="v" id="wrtc-stat-ice">未診断</span></div>
-                            <div class="acoustic-metric-pill"><span class="k">Signal QR Size</span><span class="v" id="wrtc-stat-qr">- chars</span></div>
-                            <div class="acoustic-metric-pill"><span class="k">Throughput</span><span class="v" id="wrtc-stat-rate">0 B/s</span></div>
-                            <div class="acoustic-metric-pill"><span class="k">RTT / CRC32</span><span class="v" id="wrtc-stat-rtt">-</span></div>
                         </div>
                     </div>
                     <canvas id="scan-canvas" style="display:none;"></canvas>
@@ -2486,19 +2339,8 @@
                                         <circle cx="6" cy="18" r="3"></circle>
                                         <circle cx="18" cy="16" r="3"></circle>
                                     </svg>
-                                    <span>音響モデム (FSK)</span>
-                                    <span class="exp-badge">EXP</span>
-                                </button>
-                                <button type="button" class="exp-mode-btn" id="btn-mode-webrtc" onclick="setMode('webrtc')">
-                                    <svg class="ico" viewBox="0 0 24 24">
-                                        <circle cx="6" cy="12" r="3"></circle>
-                                        <circle cx="18" cy="6" r="3"></circle>
-                                        <circle cx="18" cy="18" r="3"></circle>
-                                        <line x1="8.7" y1="10.7" x2="15.3" y2="7.3"></line>
-                                        <line x1="8.7" y1="13.3" x2="15.3" y2="16.7"></line>
-                                    </svg>
-                                    <span>WebRTC P2P (QR)</span>
-                                    <span class="exp-badge">EXP</span>
+                                    <span>音響モデム (FSK 音通信)</span>
+                                    <span class="exp-badge">EXPERIMENTAL</span>
                                 </button>
                             </div>
                         </div>
@@ -2700,9 +2542,52 @@
 
                             <div class="field">
                                 <label>音響モデム役割</label>
-                                <div class="segmented" id="acoustic-role-group">
-                                    <button type="button" class="seg-btn active" id="btn-acoustic-send" onclick="setAcousticRole('send')">送信 (スピーカー)</button>
+                                <div class="segmented segmented-3" id="acoustic-role-group">
+                                    <button type="button" class="seg-btn active" id="btn-acoustic-send" onclick="setAcousticRole('send')">送信 (音)</button>
                                     <button type="button" class="seg-btn" id="btn-acoustic-receive" onclick="setAcousticRole('receive')">受信 (マイク)</button>
+                                    <button type="button" class="seg-btn" id="btn-acoustic-duplex" onclick="setAcousticRole('duplex')">双方向 (ARQ)</button>
+                                </div>
+                            </div>
+
+                            <div id="acoustic-duplex-banner" style="display:none;" class="field">
+                                <label>音響双方向リンクの役割（半二重ターン制・自動送受信）</label>
+                                <div class="segmented" id="acoustic-duplex-role-group">
+                                    <button type="button" class="seg-btn active" id="btn-ac-duplex-sender" onclick="setAcousticDuplexRole('sender')">送信側 (相互認識で自動送信)</button>
+                                    <button type="button" class="seg-btn" id="btn-ac-duplex-receiver" onclick="setAcousticDuplexRole('receiver')">受信側 (自動受信・ACK応答)</button>
+                                </div>
+                                <div class="hint-text" id="acoustic-duplex-role-hint" style="margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                                    スピーカー再生中はマイクを自動ミュート（エコー遮断）し、2台が交互に音で相互認識・選択再送 ACK・CRC32 配送確認まで自動完了します。
+                                </div>
+                                <label class="checkbox-row" style="margin-top:8px;">
+                                    <input type="checkbox" id="acoustic-e2ee-checkbox" checked>
+                                    <span>E2EE 音響鍵交換を有効にする (ECDH P-256 33B圧縮鍵 + AES-256-GCM)</span>
+                                </label>
+                                <div class="hint-text" id="acoustic-e2ee-hint">P-256 公開鍵を 33B へ圧縮して音 PING で自動交換し、同一 8 桁照合コードと AES-256-GCM で暗号化します。</div>
+                                <label class="checkbox-row" style="margin-top:8px;">
+                                    <input type="checkbox" id="acoustic-auto-disconnect-checkbox" checked>
+                                    <span>送受信完了後に自動でリンクを終了する</span>
+                                </label>
+                            </div>
+
+                            <div id="acoustic-oneway-e2ee-group" style="margin-bottom:10px;">
+                                <label class="checkbox-row">
+                                    <input type="checkbox" id="acoustic-passphrase-checkbox" onchange="handleAcousticPassphraseToggle()">
+                                    <span>パスフレーズ暗号化 (PBKDF2 + AES-256-GCM)</span>
+                                </label>
+                                <div id="acoustic-passphrase-input-group" style="display:none; margin-top:6px;">
+                                    <div class="passphrase-row">
+                                        <input type="password" id="acoustic-send-passphrase-input" placeholder="音響暗号化パスフレーズを入力..." autocomplete="off">
+                                        <button type="button" class="icon-btn" style="height:36px;" onclick="togglePassphraseVisibility('acoustic-send-passphrase-input', this)">表示</button>
+                                    </div>
+                                    <div class="hint-text">ファイル名・中身を AES-256-GCM で暗号化して音送信します（受信側は事後入力でも復号可能）。</div>
+                                </div>
+                            </div>
+
+                            <div id="acoustic-recv-passphrase-group" class="field" style="display:none;">
+                                <label for="acoustic-recv-passphrase-input">復号パスフレーズ (暗号化音受信時・任意)</label>
+                                <div class="passphrase-row" style="margin-top:0;">
+                                    <input type="password" id="acoustic-recv-passphrase-input" placeholder="空欄でも受信後に復号入力できます" autocomplete="off">
+                                    <button type="button" class="icon-btn" style="height:36px;" onclick="togglePassphraseVisibility('acoustic-recv-passphrase-input', this)">表示</button>
                                 </div>
                             </div>
 
@@ -2748,58 +2633,6 @@
                                 </div>
                                 <div class="hint-text" id="acoustic-cal-hint" style="margin-top:6px;">
                                     送信側で「テスト音再生」を鳴らし、同時に受信側で「帯域＆SNR 計測」を押すと、端末の可聴／高域レスポンスと環境ノイズ床を実測して最適帯域を自動選択します。
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="section-webrtc-options" style="display:none;">
-                            <div class="exp-box" style="margin-top:0; margin-bottom:12px;">
-                                <div class="exp-header">
-                                    <strong style="font-size:12px; color:var(--text);">完全サーバーレス WebRTC DataChannel (QR 交換)</strong>
-                                    <span class="exp-badge">EXPERIMENTAL</span>
-                                </div>
-                                <div class="exp-warn-note">
-                                    実験的機能: シグナリングサーバーを使わず、圧縮 SDP (`WR1O` / `WR1A`) を QR で 1 往復交換して同一 Wi-Fi・テザリング LAN 内で超高速 P2P 転送（DTLS 暗号化 + SCTP 16KB チャンク）を行います。異なるネットワークや AP アイソレーション環境では接続できません。完全エアギャップ用途は光学 QR をご利用ください。
-                                </div>
-                            </div>
-
-                            <div class="exp-box" style="margin-top:0; margin-bottom:12px;">
-                                <div class="rgb-cal-row" style="margin-bottom:6px;">
-                                    <strong style="font-size:11.5px; color:var(--text);">ICE / LAN 接続診断キャリブレーション</strong>
-                                    <span class="rgb-cal-badge" id="webrtc-cal-badge">未診断</span>
-                                </div>
-                                <div class="rgb-cal-actions">
-                                    <button type="button" class="btn btn-secondary" id="btn-webrtc-diag" onclick="runWebRtcIceDiagnostic()">ネットワーク／ICE 診断実行</button>
-                                </div>
-                                <div class="hint-text" id="webrtc-cal-hint" style="margin-top:6px;">
-                                    ローカル `RTCPeerConnection` の ICE 候補（LAN IPv4 / mDNS / IPv6）を実測し、サーバーレス P2P 接続の可否を事前に確認します。
-                                </div>
-                            </div>
-
-                            <div class="field">
-                                <label>WebRTC 接続役割</label>
-                                <div class="segmented" id="webrtc-role-group">
-                                    <button type="button" class="seg-btn active" id="btn-webrtc-host" onclick="setWebRtcRole('host')">ホスト (Offer QR 作成)</button>
-                                    <button type="button" class="seg-btn" id="btn-webrtc-guest" onclick="setWebRtcRole('guest')">ゲスト (Offer 読取→Answer)</button>
-                                </div>
-                                <div class="hint-text" id="webrtc-role-hint">
-                                    ホストは圧縮 Offer QR (`WR1O`) を表示しながらゲストの Answer QR (`WR1A`) をカメラで読み取ります。接続後はどちらからでも超高速ファイル送信できます。
-                                </div>
-                            </div>
-
-                            <div class="webrtc-signal-box" id="webrtc-manual-box" style="display:none;">
-                                <div class="hint-text" style="margin-top:0; font-weight:600; color:var(--text-secondary);">手動シグナリングコード（カメラ不要・コピー＆ペースト代替）</div>
-                                <div id="webrtc-local-code-wrap" style="display:none;">
-                                    <div class="webrtc-signal-row">
-                                        <input type="text" id="webrtc-local-code" readonly placeholder="Offer / Answer コード生成中...">
-                                        <button type="button" class="btn btn-secondary" id="btn-webrtc-copy-code" onclick="copyWebRtcLocalCode()">コピー</button>
-                                    </div>
-                                </div>
-                                <div id="webrtc-remote-code-wrap" style="display:none;">
-                                    <div class="webrtc-signal-row">
-                                        <input type="text" id="webrtc-remote-code-input" placeholder="相手の WR1O|... または WR1A|... を貼り付け">
-                                        <button type="button" class="btn btn-primary" id="btn-webrtc-apply-code" onclick="applyWebRtcManualCode()">適用</button>
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -2917,13 +2750,6 @@
                                     <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
                                 </svg>
                                 <span id="btn-duplex-send-label">相互認識待ち (SEARCHING)</span>
-                            </button>
-                            <button type="button" class="btn btn-primary" id="btn-webrtc-send" onclick="sendWebRtcPayload()" style="display:none;" disabled>
-                                <svg class="ico" viewBox="0 0 24 24">
-                                    <line x1="22" y1="2" x2="11" y2="13"></line>
-                                    <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                                </svg>
-                                <span id="btn-webrtc-send-label">P2P 超高速送信 (DataChannel)</span>
                             </button>
                             <button type="button" class="btn" id="btn-duplex-cancel-tx" onclick="cancelDuplexSend()" style="display:none;">
                                 送信キャンセル (リンク維持)
@@ -3585,7 +3411,10 @@
             polarity: 'auto', // 'auto' | 'light' | 'dark'
             lastPreviewAt: 0,
             chartActive: false,
-            showPreview: true
+            showPreview: true,
+            channelHits: [0, 0, 0],
+            channelFrames: 0,
+            rescueHits: 0
         };
 
         function isRgbTxEnabled() {
@@ -3658,7 +3487,9 @@
                 badge.innerText = `計測中 ${rgbCalibrationState.samples.length}/${rgbCalibrationState.targetFrames}...`;
             } else if (rgbCalibrationState.lockedCal) {
                 badge.classList.add('is-calibrated');
-                badge.innerText = `CALIBRATED · 分離度 ${rgbCalibrationState.lockedCal.qualityScore}%`;
+                const cs = rgbCalibrationState.lockedCal.channelScores;
+                const chDetail = cs ? ` (R${cs.r} G${cs.g} B${cs.b})` : '';
+                badge.innerText = `CALIBRATED · 分離度 ${rgbCalibrationState.lockedCal.qualityScore}%${chDetail}`;
             } else {
                 badge.innerText = '未調整 (中央自動推定)';
             }
@@ -3697,6 +3528,9 @@
             rgbCalibrationState.lockedCal = null;
             rgbCalibrationState.capturing = false;
             rgbCalibrationState.samples = [];
+            rgbCalibrationState.channelHits = [0, 0, 0];
+            rgbCalibrationState.channelFrames = 0;
+            rgbCalibrationState.rescueHits = 0;
             setRgbPreviewVisible(true);
             updateRgbCalBadge();
             if (isRunning) {
@@ -3797,7 +3631,10 @@
                 const tag = document.getElementById(tagIds[ch]);
                 if (tag) {
                     const hit = Boolean(hitFlags && hitFlags[ch]);
-                    tag.innerText = `${labels[ch]} ch: ${hit ? 'OK' : '--'}`;
+                    const rateStr = rgbCalibrationState.channelFrames >= 3
+                        ? ` (${Math.round((rgbCalibrationState.channelHits[ch] / rgbCalibrationState.channelFrames) * 100)}%)`
+                        : '';
+                    tag.innerText = `${labels[ch]}: ${hit ? 'OK' : '--'}${rateStr}`;
                     tag.classList.toggle('is-hit', hit);
                 }
                 if (!c || !channels || !channels[ch]) continue;
@@ -4119,7 +3956,7 @@
 
         function setMode(mode) {
             currentMode = mode;
-            if (rgbCalibrationState.chartActive && (mode === 'receive' || mode === 'acoustic' || mode === 'webrtc')) {
+            if (rgbCalibrationState.chartActive && (mode === 'receive' || mode === 'acoustic')) {
                 hideRgbCalibrationChart({ restoreStage: true });
             }
             document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
@@ -4127,24 +3964,19 @@
             document.getElementById('btn-mode-duplex').classList.toggle('active', mode === 'duplex');
             const btnAcoustic = document.getElementById('btn-mode-acoustic');
             if (btnAcoustic) btnAcoustic.classList.toggle('active', mode === 'acoustic');
-            const btnWebRtc = document.getElementById('btn-mode-webrtc');
-            if (btnWebRtc) btnWebRtc.classList.toggle('active', mode === 'webrtc');
 
             const isSend = mode === 'send';
             const isRecv = mode === 'receive';
             const isDuplex = mode === 'duplex';
             const isAcoustic = mode === 'acoustic';
-            const isWebRtc = mode === 'webrtc';
 
             document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
             document.getElementById('auto-fps-group').style.display = isDuplex ? 'block' : 'none';
             const acousticOptions = document.getElementById('section-acoustic-options');
             if (acousticOptions) acousticOptions.style.display = isAcoustic ? 'block' : 'none';
-            const webrtcOptions = document.getElementById('section-webrtc-options');
-            if (webrtcOptions) webrtcOptions.style.display = isWebRtc ? 'block' : 'none';
 
             document.getElementById('section-sender-options').style.display =
-                (isSend || (isDuplex && duplexRole === 'sender') || (isAcoustic && acousticState.role === 'send') || isWebRtc)
+                (isSend || (isDuplex && duplexRole === 'sender') || (isAcoustic && (acousticState.role === 'send' || (acousticState.role === 'duplex' && acousticState.duplexRole === 'sender'))))
                     ? 'block' : 'none';
             const recvSection = document.getElementById('section-receiver-options');
             recvSection.style.display = (isRecv || isDuplex) ? 'block' : 'none';
@@ -4162,12 +3994,6 @@
                 if (classicProto) classicProto.style.display = 'none';
                 if (qrGridFpsRow) qrGridFpsRow.style.display = 'none';
                 setAcousticRole(acousticState.role);
-            } else if (isWebRtc) {
-                if (engineField) engineField.style.display = 'none';
-                if (fountainOpts) fountainOpts.style.display = 'none';
-                if (classicProto) classicProto.style.display = 'none';
-                if (qrGridFpsRow) qrGridFpsRow.style.display = 'none';
-                setWebRtcRole(webrtcState.role);
             } else if (isDuplex) {
                 document.getElementById('engine-select').value = 'fountain';
                 handleEngineChange();
@@ -4183,32 +4009,28 @@
                 document.getElementById('btn-start-label').innerText = '通信開始';
             }
 
-            document.getElementById('btn-stop-label').innerText = isWebRtc
-                ? 'WebRTC 切断'
-                : (isAcoustic ? '音響通信停止' : (isDuplex ? '強制切断' : '通信停止'));
-            document.getElementById('btn-demo-label').innerText = isWebRtc
-                ? 'WebRTC P2P ループバックデモ'
-                : (isAcoustic ? '音響ループバックデモ (実PCM)' : (isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ'));
+            document.getElementById('btn-stop-label').innerText = isAcoustic
+                ? '音響通信停止'
+                : (isDuplex ? '強制切断' : '通信停止');
+            document.getElementById('btn-demo-label').innerText = isAcoustic
+                ? (acousticState.role === 'duplex' ? '音響双方向 ARQ+E2EE デモ (実PCM)' : '音響ループバックデモ (実PCM)')
+                : (isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ');
 
             const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
             const recvPassGroup = document.getElementById('recv-passphrase-group');
             const recvRgbGroup = document.getElementById('recv-rgb-group');
             const camPreviewBtn = document.getElementById('btn-cam-preview');
             const qrThemeField = document.getElementById('qr-theme-field');
-            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (isDuplex || isAcoustic || isWebRtc) ? 'none' : 'block';
+            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (isDuplex || isAcoustic) ? 'none' : 'block';
             if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
             if (recvRgbGroup) recvRgbGroup.style.display = (isRecv || (isDuplex && duplexRole === 'receiver')) ? 'block' : 'none';
-            if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex || isWebRtc) ? 'inline-flex' : 'none';
+            if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
             if (qrThemeField) qrThemeField.style.display = (isRecv || isAcoustic) ? 'none' : 'block';
 
             const acousticStage = document.getElementById('acoustic-stage');
-            const webrtcStage = document.getElementById('webrtc-stage');
             const placeholder = document.getElementById('viewport-placeholder');
             if (acousticStage) {
                 acousticStage.classList.toggle('is-visible', isAcoustic);
-            }
-            if (webrtcStage) {
-                webrtcStage.classList.toggle('is-visible', isWebRtc);
             }
             if (isAcoustic) {
                 if (placeholder) placeholder.style.display = 'none';
@@ -4216,18 +4038,11 @@
                 document.getElementById('cam-col').classList.remove('is-visible');
                 updateAcousticUiLabels();
                 drawAcousticIdleScope();
-            } else if (isWebRtc) {
-                if (placeholder) placeholder.style.display = 'none';
-                if (!isRunning) {
-                    document.getElementById('qr-col').classList.remove('is-visible');
-                    document.getElementById('cam-col').classList.remove('is-visible');
-                    updateWebRtcStageUi();
-                }
             } else if (!isRunning && !rgbCalibrationState.chartActive) {
                 if (placeholder) placeholder.style.display = 'flex';
             }
 
-            if (isRecv || isDuplex || isWebRtc) loadCameras(false);
+            if (isRecv || isDuplex) loadCameras(true);
         }
 
         function setDataType(type) {
@@ -4585,12 +4400,11 @@
                 'btn-roi-full', 'btn-roi-auto', 'btn-roi-center',
                 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark',
                 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark',
-                'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle',
-                'webrtc-local-code', 'btn-webrtc-copy-code', 'webrtc-remote-code-input', 'btn-webrtc-apply-code'
+                'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle'
             ]);
             const inputs = document.querySelectorAll('#main-card input, #main-card select, #main-card textarea, #main-card button');
             inputs.forEach(el => {
-                if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx' || el.id === 'btn-duplex-bye' || el.id === 'btn-webrtc-send') return;
+                if (el.id === 'btn-stop' || el.id === 'btn-duplex-cancel-tx' || el.id === 'btn-duplex-bye') return;
                 if (liveToggleIds.has(el.id)) {
                     el.disabled = false;
                     return;
@@ -4673,6 +4487,9 @@
             const duplexCb = document.getElementById('duplex-e2ee-checkbox');
             const duplexHint = document.getElementById('duplex-e2ee-hint');
             const oneWayCb = document.getElementById('oneway-e2ee-checkbox');
+            const acE2eeCb = document.getElementById('acoustic-e2ee-checkbox');
+            const acE2eeHint = document.getElementById('acoustic-e2ee-hint');
+            const acPassCb = document.getElementById('acoustic-passphrase-checkbox');
 
             if (!supported) {
                 if (duplexCb) {
@@ -4686,8 +4503,20 @@
                     oneWayCb.checked = false;
                     oneWayCb.disabled = true;
                 }
+                if (acE2eeCb) {
+                    acE2eeCb.checked = false;
+                    acE2eeCb.disabled = true;
+                }
+                if (acE2eeHint) {
+                    acE2eeHint.innerText = 'Web Crypto API は HTTPS または localhost 環境でのみ利用できます（現在は平文モード）。';
+                }
+                if (acPassCb) {
+                    acPassCb.checked = false;
+                    acPassCb.disabled = true;
+                }
             }
             handleOneWayE2eeToggle();
+            handleAcousticPassphraseToggle();
         }
 
         function handleOneWayE2eeToggle() {
@@ -4730,7 +4559,9 @@
 
             if (unlockBox) unlockBox.style.display = 'flex';
             if (unlockInput) {
-                const prefilled = document.getElementById('recv-passphrase-input');
+                const prefilled = currentMode === 'acoustic'
+                    ? document.getElementById('acoustic-recv-passphrase-input')
+                    : document.getElementById('recv-passphrase-input');
                 unlockInput.value = prefilled ? prefilled.value : '';
             }
             if (unlockErr) {
@@ -5413,11 +5244,6 @@
             resetChunkWindow();
             setInspectorTab('debug');
 
-            if (currentMode === 'webrtc') {
-                await startWebRtcDemo();
-                return;
-            }
-
             if (currentMode === 'acoustic') {
                 await startAcousticDemo();
                 return;
@@ -6044,11 +5870,6 @@
             unlockAudioContext();
             clearDemoTimer();
 
-            if (currentMode === 'webrtc') {
-                await startWebRtcSession();
-                return;
-            }
-
             if (currentMode === 'acoustic') {
                 await startAcousticTransmission();
                 return;
@@ -6473,8 +6294,12 @@
                 buf: null
             };
             const rgbScanState = {
-                buffers: null
+                buffers: null,
+                enhanceBuf: null
             };
+            rgbCalibrationState.channelHits = [0, 0, 0];
+            rgbCalibrationState.channelFrames = 0;
+            rgbCalibrationState.rescueHits = 0;
 
             const loop = () => {
                 if (!isStillActive() || myToken !== transmissionToken) {
@@ -6547,10 +6372,23 @@
                                         const polys = [];
                                         const datas = [];
                                         const hitFlags = [false, false, false];
+                                        let rescuedInPass = 0;
                                         const invRgb = 1 / scaleRgb;
                                         for (let ch = 0; ch < 3; ch++) {
                                             if (!isStillActive() || myToken !== transmissionToken) break;
-                                            const code = jsQR(sep.channels[ch], dstW, dstH, { inversionAttempts: 'dontInvert' });
+                                            let code = jsQR(sep.channels[ch], dstW, dstH, { inversionAttempts: 'dontInvert' });
+                                            // Local illumination flattening / glare rescue when direct decode misses on a channel
+                                            if ((!code || !code.data) && typeof ColorMultiplex.enhanceChannelForQr === 'function') {
+                                                const enhanced = ColorMultiplex.enhanceChannelForQr(sep.channels[ch], dstW, dstH, {
+                                                    reuseBuffer: rgbScanState.enhanceBuf
+                                                });
+                                                rgbScanState.enhanceBuf = enhanced;
+                                                const rescued = jsQR(enhanced, dstW, dstH, { inversionAttempts: 'dontInvert' });
+                                                if (rescued && rescued.data) {
+                                                    code = rescued;
+                                                    rescuedInPass += 1;
+                                                }
+                                            }
                                             if (code && code.data) {
                                                 hitFlags[ch] = true;
                                                 datas.push(code.data);
@@ -6565,7 +6403,7 @@
                                                 }
                                             }
                                         }
-                                        return { sep, polys, datas, hitFlags, hits: datas.length };
+                                        return { sep, polys, datas, hitFlags, hits: datas.length, rescued: rescuedInPass };
                                     };
 
                                     let best = tryDecodePass(primaryInvert, true);
@@ -6580,6 +6418,13 @@
                                         if (rawPass.hits > 0) best = rawPass;
                                     }
 
+                                    if (best.hits > 0) {
+                                        rgbCalibrationState.channelFrames += 1;
+                                        for (let ch = 0; ch < 3; ch++) {
+                                            if (best.hitFlags[ch]) rgbCalibrationState.channelHits[ch] += 1;
+                                        }
+                                        if (best.rescued > 0) rgbCalibrationState.rescueHits += best.rescued;
+                                    }
                                     drawRgbChannelPreviews(best.sep.channels, dstW, dstH, best.hitFlags);
 
                                     if (best.hits > 0) {
@@ -6595,7 +6440,8 @@
                                         const scannerChip = document.getElementById('perf-scanner');
                                         if (scannerChip) {
                                             const calTag = rgbCalibrationState.lockedCal ? 'Cal' : (best.sep.usedUnmix ? 'Auto' : 'Raw');
-                                            scannerChip.innerText = `RGB 3ch (${best.hits}/3 · ${best.sep.invertedOutput ? 'Dark' : 'Light'} · ${calTag})`;
+                                            const fixTag = best.rescued > 0 ? ' · GlareFix' : '';
+                                            scannerChip.innerText = `RGB 3ch (${best.hits}/3 · ${best.sep.invertedOutput ? 'Dark' : 'Light'} · ${calTag}${fixTag})`;
                                         }
                                         updateAutoRoiFromPolygons(best.polys, video.videoWidth, video.videoHeight, Date.now());
                                         drawCameraTrackingOverlay(video);
@@ -6793,7 +6639,6 @@
             }
             stopOpticalScanLoop();
             stopAcousticEngine();
-            stopWebRtcEngine();
             clearDemoTimer();
             clearDuplexTimers();
 
@@ -6851,18 +6696,12 @@
             document.getElementById('duplex-qr-caption').style.display = 'none';
             document.getElementById('peer-link-bar').style.display = 'none';
             const isAcStop = currentMode === 'acoustic';
-            const isWrtcStop = currentMode === 'webrtc';
             const acStageStop = document.getElementById('acoustic-stage');
             if (acStageStop) acStageStop.classList.toggle('is-visible', isAcStop);
-            const wrtcStageStop = document.getElementById('webrtc-stage');
-            if (wrtcStageStop) wrtcStageStop.classList.toggle('is-visible', isWrtcStop);
-            document.getElementById('viewport-placeholder').style.display = (isAcStop || isWrtcStop) ? 'none' : 'flex';
+            document.getElementById('viewport-placeholder').style.display = isAcStop ? 'none' : 'flex';
             if (isAcStop && !preserveCompletion) {
                 setAcousticStat('ac-stat-state', 'IDLE', false);
                 drawAcousticIdleScope();
-            }
-            if (isWrtcStop && !preserveCompletion) {
-                updateWebRtcStageUi();
             }
 
             document.body.classList.remove('theater-mode');
@@ -6871,11 +6710,6 @@
 
             document.getElementById('btn-start').style.display = 'inline-flex';
             document.getElementById('btn-duplex-send').style.display = 'none';
-            const wrtcSendStop = document.getElementById('btn-webrtc-send');
-            if (wrtcSendStop) {
-                wrtcSendStop.style.display = 'none';
-                wrtcSendStop.disabled = true;
-            }
             document.getElementById('btn-duplex-cancel-tx').style.display = 'none';
             const byeBtnStop = document.getElementById('btn-duplex-bye');
             if (byeBtnStop) {
@@ -9109,9 +8943,10 @@
             }
         }
 
-        // --- Experimental Acoustic 16-FSK Modem Engine ---
+        // --- Experimental Acoustic 16-FSK Modem Engine (One-Way + Half-Duplex ARQ + E2EE) ---
         const acousticState = {
-            role: 'send', // 'send' | 'receive'
+            role: 'send', // 'send' | 'receive' | 'duplex'
+            duplexRole: 'sender', // 'sender' | 'receiver'
             ctx: null,
             analyser: null,
             micStream: null,
@@ -9130,8 +8965,102 @@
             calibrating: false,
             calFinishFn: null,
             probePlaying: false,
-            lastDemoToneHz: 0
+            lastDemoToneHz: 0,
+            duplex: {
+                active: false,
+                phase: 'idle', // 'idle' | 'searching' | 'tx_burst' | 'wait_ack' | 'rx_listen' | 'done'
+                peerId: null,
+                peerSeesMe: false,
+                peerHasMyKey: false,
+                e2eeEnabled: true,
+                localKeyPair: null,
+                sessionAesKey: null,
+                safetyCode: null,
+                txMuteUntil: 0,
+                arqSender: null,
+                txPacked: null,
+                txHistoryEntryId: null,
+                preloadedPayload: null,
+                quietGapTimer: null,
+                beaconTimer: null,
+                waitAckTimer: null,
+                rxSessionId: null,
+                rxDoneOuterCrc: null,
+                completedRxSessions: new Set(),
+                isSpeaking: false
+            }
         };
+
+        function handleAcousticPassphraseToggle() {
+            const cb = document.getElementById('acoustic-passphrase-checkbox');
+            const grp = document.getElementById('acoustic-passphrase-input-group');
+            if (grp) grp.style.display = (cb && cb.checked) ? 'block' : 'none';
+        }
+
+        function setAcousticDuplexRole(role) {
+            acousticState.duplexRole = role === 'receiver' ? 'receiver' : 'sender';
+            const isSender = acousticState.duplexRole === 'sender';
+            const btnS = document.getElementById('btn-ac-duplex-sender');
+            const btnR = document.getElementById('btn-ac-duplex-receiver');
+            if (btnS) btnS.classList.toggle('active', isSender);
+            if (btnR) btnR.classList.toggle('active', !isSender);
+            const hint = document.getElementById('acoustic-duplex-role-hint');
+            if (hint) {
+                hint.innerText = isSender
+                    ? '送信データを用意して開始します。2台が音で相互認識＋E2EE 鍵交換を終えた瞬間に、バースト送信→ACK待機→選択再送まで自動実行します。'
+                    : '受信待機として開始します。送信側と音で相互認識＋E2EE 鍵交換を行い、受信バーストごとに欠損 ACK・完了 CRC32 を自動で返答します。';
+            }
+            if (currentMode === 'acoustic' && acousticState.role === 'duplex') {
+                document.getElementById('section-sender-options').style.display = isSender ? 'block' : 'none';
+                document.getElementById('btn-start-label').innerText = isSender
+                    ? '音響双方向リンク開始 (自動送信)'
+                    : '音響双方向リンク開始 (受信待機)';
+            }
+        }
+
+        function updateAcousticPeerBar() {
+            const bar = document.getElementById('acoustic-peer-bar');
+            const textEl = document.getElementById('ac-peer-link-text');
+            const idEl = document.getElementById('ac-peer-link-id');
+            const safetyEl = document.getElementById('ac-peer-safety-code');
+            if (!bar) return;
+
+            const isDuplex = currentMode === 'acoustic' && acousticState.role === 'duplex';
+            bar.style.display = isDuplex ? 'flex' : 'none';
+            if (!isDuplex) return;
+
+            const d = acousticState.duplex;
+            let stateAttr = 'none';
+            let label = 'IDLE (AUDIO DUPLEX)';
+            if (d.active || d.phase === 'done') {
+                if (d.phase === 'done') {
+                    stateAttr = 'mutual';
+                    label = 'DELIVERED (AUDIO)';
+                } else if (d.peerId && d.peerSeesMe && (!d.e2eeEnabled || d.sessionAesKey)) {
+                    stateAttr = 'mutual';
+                    label = d.phase === 'tx_burst' ? 'MUTUAL (TX BURST)'
+                        : (d.phase === 'wait_ack' ? 'MUTUAL (WAIT ACK)' : 'MUTUAL LOCKED');
+                } else if (d.peerId) {
+                    stateAttr = 'oneway';
+                    label = 'ONE-WAY (KEY/ACK WAIT)';
+                } else {
+                    stateAttr = 'none';
+                    label = 'SEARCHING (AUDIO PING)';
+                }
+            }
+            bar.setAttribute('data-link-state', stateAttr);
+            if (textEl) textEl.innerText = label;
+            if (idEl) idEl.innerText = d.peerId ? `peer:${d.peerId}` : `me:${localPeerId}`;
+            if (safetyEl) {
+                if (d.safetyCode) {
+                    safetyEl.style.display = 'inline-flex';
+                    safetyEl.innerText = `E2EE ${d.safetyCode}`;
+                } else {
+                    safetyEl.style.display = 'none';
+                    safetyEl.innerText = '';
+                }
+            }
+        }
 
         function getAcousticSettings() {
             const bandId = (document.getElementById('acoustic-band-select')?.value) || 'audible';
@@ -9153,17 +9082,35 @@
         }
 
         function setAcousticRole(role) {
-            acousticState.role = role === 'receive' ? 'receive' : 'send';
+            acousticState.role = (role === 'receive' || role === 'duplex') ? role : 'send';
             const isSend = acousticState.role === 'send';
+            const isRecv = acousticState.role === 'receive';
+            const isDuplex = acousticState.role === 'duplex';
             const btnSend = document.getElementById('btn-acoustic-send');
             const btnRecv = document.getElementById('btn-acoustic-receive');
+            const btnDuplex = document.getElementById('btn-acoustic-duplex');
             if (btnSend) btnSend.classList.toggle('active', isSend);
-            if (btnRecv) btnRecv.classList.toggle('active', !isSend);
+            if (btnRecv) btnRecv.classList.toggle('active', isRecv);
+            if (btnDuplex) btnDuplex.classList.toggle('active', isDuplex);
+
+            const duplexBanner = document.getElementById('acoustic-duplex-banner');
+            if (duplexBanner) duplexBanner.style.display = isDuplex ? 'block' : 'none';
+            const oneWayE2ee = document.getElementById('acoustic-oneway-e2ee-group');
+            if (oneWayE2ee) oneWayE2ee.style.display = isSend ? 'block' : 'none';
+            const recvPass = document.getElementById('acoustic-recv-passphrase-group');
+            if (recvPass) recvPass.style.display = isRecv ? 'block' : 'none';
 
             if (currentMode === 'acoustic') {
-                document.getElementById('section-sender-options').style.display = isSend ? 'block' : 'none';
-                document.getElementById('btn-start-label').innerText = isSend ? '音で送信開始' : 'マイクで受信開始';
+                const showSender = isSend || (isDuplex && acousticState.duplexRole === 'sender');
+                document.getElementById('section-sender-options').style.display = showSender ? 'block' : 'none';
+                document.getElementById('btn-start-label').innerText = isDuplex
+                    ? (acousticState.duplexRole === 'sender' ? '音響双方向リンク開始 (自動送信)' : '音響双方向リンク開始 (受信待機)')
+                    : (isSend ? '音で送信開始' : 'マイクで受信開始');
+                document.getElementById('btn-demo-label').innerText = isDuplex
+                    ? '音響双方向 ARQ+E2EE デモ (実PCM)'
+                    : '音響ループバックデモ (実PCM)';
                 updateAcousticUiLabels();
+                updateAcousticPeerBar();
             }
         }
 
@@ -9325,6 +9272,28 @@
                 try { acousticState.ctx.close(); } catch (_) {}
                 acousticState.ctx = null;
             }
+            if (acousticState.duplex) {
+                const d = acousticState.duplex;
+                if (d.quietGapTimer !== null) { clearTimeout(d.quietGapTimer); d.quietGapTimer = null; }
+                if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
+                d.active = false;
+                d.phase = 'idle';
+                d.peerId = null;
+                d.peerSeesMe = false;
+                d.peerHasMyKey = false;
+                d.localKeyPair = null;
+                d.sessionAesKey = null;
+                d.safetyCode = null;
+                d.txMuteUntil = 0;
+                d.arqSender = null;
+                d.txPacked = null;
+                d.txHistoryEntryId = null;
+                d.preloadedPayload = null;
+                d.rxSessionId = null;
+                d.rxDoneOuterCrc = null;
+                d.isSpeaking = false;
+            }
             acousticState.analyser = null;
             acousticState.demod = null;
             acousticState.calibrating = false;
@@ -9334,6 +9303,7 @@
             if (playBtn) playBtn.innerText = 'テスト音再生 (送信側)';
             const measBtn = document.getElementById('btn-ac-cal-measure');
             if (measBtn) measBtn.innerText = '帯域＆SNR 計測 (受信側)';
+            updateAcousticPeerBar();
         }
 
         async function playAcousticCalibrationProbe() {
@@ -9385,10 +9355,10 @@
             src.connect(analyser);
             acousticState.activeSource = src;
 
-            document.getElementById('status-label').innerText = '16トーン 2帯域テスト音再生中 (約9秒・停止ボタンで終了)...';
+            document.getElementById('status-label').innerText = '16トーン 3帯域テスト音再生中 (約11秒・停止ボタンで終了)...';
             setAcousticStat('ac-stat-state', 'CAL PROBE', true);
             startAcousticScopeLoop();
-            log('[ACOUSTIC CAL] 16トーン 2帯域スイープ音を再生中（2ループ約9秒 / 可聴 1.88-4.28kHz -> 高域 14.06-16.76kHz）');
+            log('[ACOUSTIC CAL] 16トーン 3帯域スイープ音を再生中（2ループ約11秒 / 可聴 -> 中高域 -> 高域）');
 
             src.onended = () => {
                 stopAcousticEngine();
@@ -9558,12 +9528,23 @@
                 return;
             }
 
+            if (acousticState.role === 'duplex') {
+                await startAcousticDuplexSession();
+                return;
+            }
+
             if (acousticState.role === 'send') {
                 let payload;
                 try {
                     payload = await readCurrentSenderPayload();
                 } catch (err) {
                     alert(err.message);
+                    return;
+                }
+                const usePassE2ee = Boolean(document.getElementById('acoustic-passphrase-checkbox')?.checked) && FountainTransport.isCryptoSupported();
+                const sendPass = usePassE2ee ? (document.getElementById('acoustic-send-passphrase-input')?.value || '') : '';
+                if (usePassE2ee && !sendPass) {
+                    alert('パスフレーズ暗号化がオンになっています。暗号化パスフレーズを入力してください。');
                     return;
                 }
                 if (payload.bytes.length > 8192) {
@@ -9585,13 +9566,14 @@
                 document.getElementById('btn-stop').style.display = 'inline-flex';
                 document.getElementById('btn-stage-stop').style.display = 'inline-flex';
                 setFormDisabled(true);
-                setHeaderState('active', 'AUDIO TX');
+                setHeaderState('active', usePassE2ee ? 'E2EE AUDIO TX' : 'AUDIO TX');
 
                 const cfg = getAcousticSettings();
                 const packed = await FountainTransport.packEnvelope(payload.bytes, {
                     name: payload.name,
                     mime: payload.mime,
-                    compress: cfg.compress
+                    compress: cfg.compress,
+                    encryption: usePassE2ee ? { mode: 'passphrase', passphrase: sendPass } : null
                 });
                 const sid = AcousticModem.createAcousticSessionId();
                 const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
@@ -9619,7 +9601,7 @@
                 acousticState.analyser = analyser;
                 startAcousticScopeLoop();
 
-                log(`[ACOUSTIC TX] 音響送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / K=${encoder.K} / ${cfg.band} / ${cfg.symbolMs}ms)`);
+                log(`[ACOUSTIC TX] 音響送信開始: ${payload.name} (${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)}${packed.encrypted ? ' / E2EE AES-256-GCM' : ''} / K=${encoder.K} / ${cfg.band} / ${cfg.symbolMs}ms)`);
 
                 const playNextDroplet = () => {
                     if (!isRunning || myToken !== transmissionToken || !acousticState.ctx) return;
@@ -9757,6 +9739,7 @@
 
                         for (let i = 0; i < frames.length; i++) {
                             const f = frames[i];
+                            if (f.kind === 'control') continue;
                             const res = fountainDecoder.addPacket({
                                 sessionId: f.sessionId,
                                 seq: f.seq,
@@ -9774,11 +9757,16 @@
                                 if (res.isComplete) {
                                     stopTransmission({ preserveCompletion: true, finalHeaderText: 'DONE' });
                                     try {
-                                        const restored = await FountainTransport.unpackEnvelope(res.envelope);
-                                        lastFountainIntegrity = 'CRC32 OK';
+                                        const recvPass = document.getElementById('acoustic-recv-passphrase-input')?.value || '';
+                                        const restored = await FountainTransport.unpackEnvelope(res.envelope, {
+                                            passphrase: recvPass
+                                        });
+                                        lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
                                         playOpticalTone('done');
                                         recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
-                                        document.getElementById('status-label').innerText = '音響受信完了 (CRC32 Verified)';
+                                        document.getElementById('status-label').innerText = restored.encrypted
+                                            ? '音響受信・復号完了 (E2EE + CRC32 Verified)'
+                                            : '音響受信完了 (CRC32 Verified)';
                                         setAcousticStat('ac-stat-state', 'DONE (CRC OK)', true);
                                         renderRestoredResult({
                                             dataBytes: restored.data,
@@ -9787,10 +9775,25 @@
                                             compressed: restored.meta.compressed,
                                             savedRatio: 0,
                                             verified: restored.verified,
+                                            encrypted: restored.encrypted,
+                                            encryptionMode: restored.encryptionMode,
+                                            safetyCode: restored.safetyCode,
                                             elapsedMs: res.stats.elapsedMs
                                         });
                                     } catch (err) {
-                                        log(`[ERROR] 音響復号エラー: ${err.message}`);
+                                        if (err && (err.code === 'PASSPHRASE_REQUIRED' || err.code === 'DECRYPT_FAILED')) {
+                                            lastFountainIntegrity = 'E2EE LOCKED';
+                                            setAcousticStat('ac-stat-state', 'E2EE LOCKED', true);
+                                            document.getElementById('status-label').innerText = '暗号化データ音響受信完了 — パスフレーズを入力して復号してください';
+                                            showEncryptedUnlockPrompt({
+                                                envelope: res.envelope,
+                                                elapsedMs: res.stats.elapsedMs,
+                                                totalBytes: res.stats.totalBytes,
+                                                errorMessage: err.code === 'DECRYPT_FAILED' ? err.message : ''
+                                            });
+                                        } else {
+                                            log(`[ERROR] 音響復号エラー: ${err.message}`);
+                                        }
                                     }
                                     return;
                                 }
@@ -9804,8 +9807,786 @@
             }
         }
 
+        async function startAcousticDuplexSession() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('マイク API (getUserMedia) は HTTPS または localhost 環境でのみ利用できます。');
+                return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                alert('このブラウザは Web Audio API に対応していません。');
+                return;
+            }
+
+            const isSender = acousticState.duplexRole === 'sender';
+            let preloaded = null;
+            if (isSender) {
+                try {
+                    preloaded = await readCurrentSenderPayload();
+                } catch (err) {
+                    alert(err.message);
+                    return;
+                }
+                if (preloaded.bytes.length > 8192) {
+                    const ok = confirm(`選択されたデータは ${formatBytes(preloaded.bytes.length)} です。音響双方向通信は低速のため数分かかります。続行しますか？`);
+                    if (!ok) return;
+                }
+            }
+
+            stopAcousticEngine();
+            transmissionToken += 1;
+            const myToken = transmissionToken;
+            isRunning = true;
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'ready';
+            resetResultPanel();
+            resetChunkWindow();
+            setProgressEta('');
+            setProgressInstant(0, false);
+
+            const d = acousticState.duplex;
+            d.active = true;
+            d.phase = 'searching';
+            d.peerId = null;
+            d.peerSeesMe = false;
+            d.peerHasMyKey = false;
+            d.e2eeEnabled = Boolean(document.getElementById('acoustic-e2ee-checkbox')?.checked) && FountainTransport.isCryptoSupported();
+            d.localKeyPair = null;
+            d.sessionAesKey = null;
+            d.safetyCode = null;
+            d.txMuteUntil = 0;
+            d.arqSender = null;
+            d.txPacked = null;
+            d.txHistoryEntryId = null;
+            d.preloadedPayload = preloaded;
+            d.rxSessionId = null;
+            d.rxDoneOuterCrc = null;
+            d.completedRxSessions = new Set();
+            d.isSpeaking = false;
+
+            document.getElementById('btn-start').style.display = 'none';
+            document.getElementById('btn-stop').style.display = 'inline-flex';
+            document.getElementById('btn-stage-stop').style.display = 'inline-flex';
+            setFormDisabled(true);
+            setHeaderState('active', isSender ? 'AUDIO ARMED' : 'AUDIO LINK');
+            document.getElementById('status-label').innerText = '音響双方向リンク起動中（ECDH 鍵生成・マイク初期化）...';
+
+            if (d.e2eeEnabled) {
+                try {
+                    d.localKeyPair = await FountainTransport.generateEcdhKeyPair();
+                    log('[ACOUSTIC E2EE] エフェメラル ECDH P-256 鍵ペアを生成（33B 圧縮公開鍵で音鍵交換）');
+                } catch (err) {
+                    d.e2eeEnabled = false;
+                    log(`[WARN] 音響 E2EE 鍵生成をスキップしました: ${err.message}`);
+                }
+            }
+            if (!isRunning || myToken !== transmissionToken) return;
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: false,
+                        noiseSuppression: false,
+                        autoGainControl: false
+                    }
+                });
+                if (!isRunning || myToken !== transmissionToken) {
+                    stream.getTracks().forEach(t => t.stop());
+                    return;
+                }
+
+                const cfg = getAcousticSettings();
+                const ctx = new AudioCtx();
+                if (ctx.state === 'suspended') await ctx.resume();
+                const micSrc = ctx.createMediaStreamSource(stream);
+                const analyser = ctx.createAnalyser();
+                analyser.fftSize = 2048;
+                analyser.smoothingTimeConstant = 0.6;
+                const proc = ctx.createScriptProcessor(2048, 1, 1);
+                const mute = ctx.createGain();
+                mute.gain.value = 0;
+
+                micSrc.connect(analyser);
+                analyser.connect(proc);
+                proc.connect(mute);
+                mute.connect(ctx.destination);
+
+                const activeNoiseFloor = cfg.band === 'ultrasonic'
+                    ? (acousticState.calibratedUltrasonicNoise || acousticState.calibratedNoiseFloor)
+                    : (cfg.band === 'midhigh'
+                        ? (acousticState.calibratedMidhighNoise || acousticState.calibratedNoiseFloor)
+                        : (acousticState.calibratedAudibleNoise || acousticState.calibratedNoiseFloor));
+                const activeEq = cfg.band === 'ultrasonic'
+                    ? acousticState.calibratedUltrasonicEq
+                    : (cfg.band === 'midhigh' ? acousticState.calibratedMidhighEq : acousticState.calibratedAudibleEq);
+
+                const demod = new AcousticModem.AcousticDemodulator({
+                    sampleRate: ctx.sampleRate,
+                    band: cfg.band,
+                    symbolMs: cfg.symbolMs,
+                    noiseFloor: activeNoiseFloor,
+                    eqWeights: activeEq
+                });
+
+                acousticState.ctx = ctx;
+                acousticState.analyser = analyser;
+                acousticState.micStream = stream;
+                acousticState.processor = proc;
+                acousticState.demod = demod;
+                startAcousticScopeLoop();
+                updateAcousticPeerBar();
+
+                const playFrameWithBlanking = (frameBytes, stateLabel) => {
+                    return new Promise((resolve) => {
+                        if (!isRunning || myToken !== transmissionToken || !acousticState.ctx) {
+                            resolve(false);
+                            return;
+                        }
+                        const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                            sampleRate: ctx.sampleRate,
+                            band: cfg.band,
+                            symbolMs: cfg.symbolMs,
+                            guardTail: cfg.guardTail,
+                            gain: cfg.gain
+                        });
+                        d.isSpeaking = true;
+                        // Half-duplex echo-blanking: ignore own mic during speaker playback + 260ms room reverb tail
+                        d.txMuteUntil = performance.now() + mod.durationSec * 1000 + 260;
+                        demod.clearBuffer();
+
+                        const audioBuf = ctx.createBuffer(1, mod.pcm.length, ctx.sampleRate);
+                        audioBuf.copyToChannel(mod.pcm, 0);
+                        const src = ctx.createBufferSource();
+                        src.buffer = audioBuf;
+                        src.connect(ctx.destination);
+                        acousticState.activeSource = src;
+                        if (stateLabel) setAcousticStat('ac-stat-state', stateLabel, true);
+
+                        src.onended = () => {
+                            if (acousticState.activeSource === src) acousticState.activeSource = null;
+                            d.isSpeaking = false;
+                            d.txMuteUntil = performance.now() + 260;
+                            demod.clearBuffer();
+                            resolve(true);
+                        };
+                        src.start();
+                    });
+                };
+
+                const sendPingBeacon = async () => {
+                    if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching' || d.isSpeaking) return;
+                    const includeKey = Boolean(d.e2eeEnabled && d.localKeyPair && !d.peerHasMyKey);
+                    const pingFrame = AcousticModem.encodeAcousticControlFrame({
+                        ctrlType: 'PING',
+                        peerId: localPeerId,
+                        seenPeerId: d.peerId || '',
+                        isSenderRole: isSender,
+                        hasPeerKey: Boolean(d.sessionAesKey),
+                        pubKeyB64u: includeKey ? d.localKeyPair.publicKeyB64u : null
+                    });
+                    log(`[ACOUSTIC DUPLEX] PING 送信 (${pingFrame.length}B${includeKey ? ' + 33B P-256 鍵' : ''}${d.peerId ? ` -> seen:${d.peerId}` : ''})`);
+                    await playFrameWithBlanking(pingFrame, includeKey ? 'TX PING+KEY' : 'TX PING');
+                    scheduleNextBeacon();
+                };
+
+                const scheduleNextBeacon = (delayMs = null) => {
+                    if (d.beaconTimer !== null) {
+                        clearTimeout(d.beaconTimer);
+                        d.beaconTimer = null;
+                    }
+                    if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching') return;
+                    const wait = delayMs !== null ? delayMs : (1800 + Math.floor(Math.random() * 1400));
+                    d.beaconTimer = setTimeout(() => {
+                        d.beaconTimer = null;
+                        sendPingBeacon();
+                    }, wait);
+                };
+
+                const startTxBurst = async () => {
+                    if (!isRunning || myToken !== transmissionToken || !d.active || !d.arqSender || d.arqSender.delivered) return;
+                    if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
+                    d.phase = 'tx_burst';
+                    updateAcousticPeerBar();
+                    setHeaderState('active', d.safetyCode ? 'E2EE AUDIO TX' : 'AUDIO ARQ TX');
+
+                    const encoder = d.arqSender.encoder;
+                    const burstSize = Math.min(3, Math.max(1, encoder.K));
+                    for (let bi = 0; bi < burstSize; bi++) {
+                        if (!isRunning || myToken !== transmissionToken || !d.active || d.arqSender.delivered) return;
+                        const droplet = d.arqSender.nextDroplet();
+                        if (!droplet) break;
+                        const rawBlk = new Uint8Array(encoder.blockSize);
+                        for (let i = 0; i < droplet.indices.length; i++) {
+                            const b = encoder.blocks[droplet.indices[i]];
+                            for (let j = 0; j < rawBlk.length; j++) rawBlk[j] ^= b[j];
+                        }
+                        const frameBytes = AcousticModem.encodeAcousticDropletFrame({
+                            sessionId: encoder.sessionId,
+                            seq: droplet.seq,
+                            K: droplet.K,
+                            totalBytes: droplet.totalBytes,
+                            payload: rawBlk
+                        });
+                        const tag = droplet.isSelectiveRetry ? 'ARQ再送' : (droplet.isSystematic ? 'sys' : `LT d=${droplet.degree}`);
+                        document.getElementById('status-label').innerText =
+                            `音響双方向送信中 — seq #${droplet.seq} (${tag} / K=${encoder.K})`;
+                        setAcousticStat('ac-stat-frames', `${d.arqSender.sentCount} sent / retry ${d.arqSender.selectiveRetryCount}`, true);
+                        await playFrameWithBlanking(frameBytes, droplet.isSelectiveRetry ? 'TX RETRY' : 'TX BURST');
+                        if (bi + 1 < burstSize) {
+                            await new Promise(r => setTimeout(r, 110));
+                        }
+                    }
+
+                    if (!isRunning || myToken !== transmissionToken || !d.active || d.arqSender.delivered) return;
+                    d.phase = 'wait_ack';
+                    updateAcousticPeerBar();
+                    setAcousticStat('ac-stat-state', 'WAIT ACK', false);
+                    document.getElementById('status-label').innerText = '受信側からの音響 ACK 応答を待機中...';
+                    d.waitAckTimer = setTimeout(() => {
+                        d.waitAckTimer = null;
+                        if (isRunning && myToken === transmissionToken && d.active && d.phase === 'wait_ack') {
+                            log('[ACOUSTIC ARQ] ACK 応答待ちタイムアウト -> 次バースト送信へ継続');
+                            startTxBurst();
+                        }
+                    }, 3600);
+                };
+
+                const beginAutoSendAfterMutual = async () => {
+                    if (!isSender || !d.preloadedPayload || d.arqSender) return;
+                    const payload = d.preloadedPayload;
+                    const useEcdh = Boolean(d.e2eeEnabled && d.sessionAesKey);
+                    const packed = await FountainTransport.packEnvelope(payload.bytes, {
+                        name: payload.name,
+                        mime: payload.mime,
+                        compress: cfg.compress,
+                        encryption: useEcdh ? { mode: 'ecdh', aesKey: d.sessionAesKey, safetyCode: d.safetyCode } : null
+                    });
+                    if (!isRunning || myToken !== transmissionToken || !d.active) return;
+
+                    const sid = AcousticModem.createAcousticSessionId();
+                    const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                        blockSize: cfg.blockSize,
+                        sessionId: sid
+                    });
+                    d.txPacked = packed;
+                    d.arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 2 });
+                    d.txHistoryEntryId = appendDuplexHistory({
+                        direction: 'OUT',
+                        name: payload.name,
+                        mime: payload.mime,
+                        size: packed.originalSize,
+                        status: useEcdh ? `音響 ARQ+E2EE 送信中 (${d.safetyCode})` : '音響 ARQ 送信中...'
+                    });
+                    log(`[ACOUSTIC ARQ TX] 相互認識完了 -> 自動送信開始: ${payload.name} (${formatBytes(packed.wireSize)} / K=${encoder.K}${useEcdh ? ` / E2EE ${d.safetyCode}` : ''})`);
+                    setTimeout(() => { startTxBurst(); }, 420);
+                };
+
+                const sendReceiverAck = async (isDone, doneCrcHex = null) => {
+                    if (!isRunning || myToken !== transmissionToken || !d.active || d.isSpeaking) return;
+                    const stats = fountainDecoder.getStats();
+                    const sid = d.rxSessionId || fountainDecoder.sessionId;
+                    if (!sid) return;
+                    const ackFrame = AcousticModem.encodeAcousticControlFrame({
+                        ctrlType: 'ACK',
+                        sessionId: sid,
+                        isDone: Boolean(isDone),
+                        solvedCount: stats.solvedCount,
+                        K: stats.K || 1,
+                        dataCrc32Hex: doneCrcHex || '',
+                        missing: isDone ? [] : fountainDecoder.getConfirmedMissingIndices(6)
+                    });
+                    log(`[ACOUSTIC ARQ RX] ${isDone ? `ACK-DONE (CRC=${doneCrcHex})` : `ACK-P (${stats.solvedCount}/${stats.K})`} を音で返答`);
+                    await playFrameWithBlanking(ackFrame, isDone ? 'TX ACK-D' : 'TX ACK-P');
+                };
+
+                log(`[ACOUSTIC DUPLEX] 音響双方向リンク開始 (${isSender ? '送信側' : '受信側'} / ${cfg.band} / ${cfg.symbolMs}ms / E2EE=${d.e2eeEnabled ? 'ON' : 'OFF'})`);
+                document.getElementById('status-label').innerText = isSender
+                    ? '音響双方向: 相手と音で相互認識＋E2EE 鍵交換中...'
+                    : '音響双方向: 相手からの音 PING 待機中...';
+
+                // Stagger initial beacon so sender & receiver don't collide at t=0
+                scheduleNextBeacon(isSender ? 350 : 1900);
+
+                proc.onaudioprocess = async (ev) => {
+                    if (!isRunning || myToken !== transmissionToken || !d.active) return;
+                    if (d.isSpeaking || performance.now() < d.txMuteUntil) {
+                        return;
+                    }
+                    const pcm = ev.inputBuffer.getChannelData(0);
+                    const frames = demod.pushSamples(pcm);
+                    const st = demod.getStats();
+                    setAcousticStat('ac-stat-state', st.state === 'rx' ? 'RX LOCKED' : (st.state === 'preamble_a' ? 'SYNC...' : 'LISTENING'), st.state === 'rx');
+                    setAcousticStat('ac-stat-snr', `${st.signalDb} dB / +${st.snrDb} dB`, st.snrDb >= 8);
+                    setAcousticStat('ac-stat-freq', st.activeFreqHz ? `${Math.round(st.activeFreqHz)} Hz` : '- Hz', false);
+                    setAcousticStat('ac-stat-frames', `${st.decodedFrames} OK${st.rescuedFrames ? ` (${st.rescuedFrames}訂正)` : ''} / ${st.crcFailures} ERR`, st.decodedFrames > 0);
+
+                    for (let i = 0; i < frames.length; i++) {
+                        const f = frames[i];
+                        if (f.kind === 'control') {
+                            if (f.ctrlType === 'PING') {
+                                if (!f.peerId || f.peerId === localPeerId) continue;
+                                const isNewPeer = d.peerId !== f.peerId;
+                                d.peerId = f.peerId;
+                                if (f.seenPeerId === localPeerId) d.peerSeesMe = true;
+                                if (f.hasPeerKey) d.peerHasMyKey = true;
+
+                                if (d.e2eeEnabled && d.localKeyPair && f.pubKeyB64u && !d.sessionAesKey) {
+                                    try {
+                                        const derived = await FountainTransport.deriveEcdhSessionKey(d.localKeyPair, f.pubKeyB64u);
+                                        d.sessionAesKey = derived.aesKey;
+                                        d.safetyCode = derived.safetyCode;
+                                        log(`[ACOUSTIC E2EE] 音鍵交換完了 (ECDH P-256 -> AES-256-GCM / 照合コード: ${d.safetyCode})`);
+                                    } catch (err) {
+                                        log(`[ACOUSTIC E2EE ERROR] 鍵導出失敗: ${err.message}`);
+                                    }
+                                }
+                                updateAcousticPeerBar();
+
+                                const e2eeReady = !d.e2eeEnabled || Boolean(d.sessionAesKey);
+                                const needReply = isNewPeer || !f.seenPeerId || (d.e2eeEnabled && !f.hasPeerKey);
+                                if (needReply && d.phase === 'searching') {
+                                    scheduleNextBeacon(320);
+                                }
+                                if (d.peerId && d.peerSeesMe && e2eeReady && d.phase === 'searching') {
+                                    if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                                    playOpticalTone('link');
+                                    setHeaderState('active', 'AUDIO MUTUAL');
+                                    if (isSender) {
+                                        await beginAutoSendAfterMutual();
+                                    } else {
+                                        d.phase = 'rx_listen';
+                                        updateAcousticPeerBar();
+                                        document.getElementById('status-label').innerText =
+                                            `音響相互認識OK (${d.peerId}${d.safetyCode ? ` / E2EE ${d.safetyCode}` : ''}) — 受信待機中...`;
+                                    }
+                                }
+                            } else if (f.ctrlType === 'ACK' && isSender && d.arqSender) {
+                                const ackStr = FountainTransport.buildAckPacket(
+                                    f.sessionId,
+                                    f.isDone ? 'D' : 'P',
+                                    f.solvedCount,
+                                    f.K,
+                                    f.isDone ? { dataCrc32: f.dataCrc32Hex } : { missing: f.missing }
+                                );
+                                const evt = d.arqSender.handleAck(ackStr);
+                                if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
+                                if (evt && evt.event === 'delivered') {
+                                    d.phase = 'done';
+                                    updateAcousticPeerBar();
+                                    const finFrame = AcousticModem.encodeAcousticControlFrame({ ctrlType: 'FIN', sessionId: f.sessionId });
+                                    await playFrameWithBlanking(finFrame, 'TX FIN');
+                                    playOpticalTone('done');
+                                    markDuplexHistoryDelivered(d.txHistoryEntryId, f.dataCrc32Hex, d.arqSender.sentCount, d.arqSender.selectiveRetryCount);
+                                    setProgressInstant(100, true);
+                                    document.getElementById('status-label').innerText =
+                                        `音響双方向 配送完了 (CRC32 確認済 · 選択再送 ${d.arqSender.selectiveRetryCount}回)`;
+                                    log(`[ACOUSTIC ARQ] 配送確認完了 (CRC32=${f.dataCrc32Hex} / ${d.arqSender.sentCount} frames / 選択再送 ${d.arqSender.selectiveRetryCount}回)`);
+                                    if (document.getElementById('acoustic-auto-disconnect-checkbox')?.checked) {
+                                        stopTransmission({ preserveCompletion: true, finalHeaderText: 'DELIVERED' });
+                                    } else {
+                                        setHeaderState('done', 'DELIVERED');
+                                    }
+                                    return;
+                                } else if (evt) {
+                                    log(`[ACOUSTIC ARQ] ACK-P 受信 (${f.solvedCount}/${f.K} / 欠損=[${f.missing.map(x => x + 1).join(',') || 'なし'}]) -> 次バースト送信`);
+                                    setTimeout(() => { startTxBurst(); }, 280);
+                                }
+                            } else if (f.ctrlType === 'FIN' && !isSender) {
+                                d.phase = 'done';
+                                updateAcousticPeerBar();
+                                log('[ACOUSTIC ARQ RX] 送信側から FIN を受信 — 双方向セッション完了');
+                                if (document.getElementById('acoustic-auto-disconnect-checkbox')?.checked) {
+                                    stopTransmission({ preserveCompletion: true, finalHeaderText: 'DONE' });
+                                }
+                                return;
+                            }
+                            continue;
+                        }
+
+                        // Droplet frame received on Receiver side!
+                        if (isSender) continue;
+                        if (d.completedRxSessions.has(f.sessionId)) {
+                            if (d.rxDoneOuterCrc) {
+                                await sendReceiverAck(true, d.rxDoneOuterCrc);
+                            }
+                            continue;
+                        }
+                        if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                        d.phase = 'rx_listen';
+                        d.rxSessionId = f.sessionId;
+                        const res = fountainDecoder.addPacket({
+                            sessionId: f.sessionId,
+                            seq: f.seq,
+                            K: f.K,
+                            totalBytes: f.totalBytes,
+                            blockSize: f.blockSize,
+                            payload: f.payload,
+                            indices: FountainTransport.getDropletIndices(f.sessionId, f.seq, f.K)
+                        });
+                        if (res && res.accepted) {
+                            log(`[ACOUSTIC ARQ RX] droplet seq=#${f.seq} (${res.stats.solvedCount}/${res.stats.K})`);
+                            document.getElementById('status-label').innerText =
+                                `音響双方向受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks`;
+                            updateTransportStatus();
+
+                            if (d.quietGapTimer !== null) { clearTimeout(d.quietGapTimer); d.quietGapTimer = null; }
+
+                            if (res.isComplete) {
+                                d.completedRxSessions.add(f.sessionId);
+                                try {
+                                    const restored = await FountainTransport.unpackEnvelope(
+                                        res.envelope,
+                                        d.sessionAesKey ? { aesKey: d.sessionAesKey } : {}
+                                    );
+                                    const outerCrc = restored.outerCrc32 || restored.meta.crc32;
+                                    d.rxDoneOuterCrc = outerCrc;
+                                    lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
+                                    playOpticalTone('done');
+                                    recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
+                                    document.getElementById('status-label').innerText = restored.encrypted
+                                        ? `音響双方向 復号・復元完了 (E2EE ${restored.safetyCode || ''} + CRC32)`
+                                        : '音響双方向 復元完了 (CRC32 Verified)';
+                                    renderRestoredResult({
+                                        dataBytes: restored.data,
+                                        name: restored.meta.name,
+                                        mime: restored.meta.mime,
+                                        compressed: restored.meta.compressed,
+                                        savedRatio: 0,
+                                        verified: restored.verified,
+                                        encrypted: restored.encrypted,
+                                        encryptionMode: restored.encryptionMode,
+                                        safetyCode: restored.safetyCode || d.safetyCode,
+                                        elapsedMs: res.stats.elapsedMs
+                                    });
+                                    appendDuplexHistory({
+                                        direction: 'IN',
+                                        name: restored.meta.name,
+                                        mime: restored.meta.mime,
+                                        size: restored.data.length,
+                                        dataBytes: restored.data,
+                                        status: restored.encrypted ? `音響 E2EE+CRC32 (${d.safetyCode || 'GCM'})` : '音響 ARQ CRC32 OK'
+                                    });
+                                    await sendReceiverAck(true, outerCrc);
+                                } catch (err) {
+                                    log(`[ERROR] 音響双方向復号エラー: ${err.message}`);
+                                }
+                            } else {
+                                // Wait for quiet gap at end of sender burst (~680ms) then reply with compact ACK-P
+                                d.quietGapTimer = setTimeout(() => {
+                                    d.quietGapTimer = null;
+                                    sendReceiverAck(false);
+                                }, 680);
+                            }
+                        }
+                    }
+                };
+            } catch (err) {
+                stopTransmission();
+                alert('マイクの起動に失敗しました: ' + err.message);
+            }
+        }
+
+        async function startAcousticDuplexDemo() {
+            if (typeof AcousticModem === 'undefined') return;
+            stopAcousticEngine();
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            setProgressEta('');
+            setProgressInstant(0, false);
+
+            const cfg = getAcousticSettings();
+            const wantE2ee = Boolean(document.getElementById('acoustic-e2ee-checkbox')?.checked) && FountainTransport.isCryptoSupported();
+            const rawText = document.getElementById('text-input')?.value;
+            const demoText = (rawText && rawText.trim().length > 0 && rawText.length <= 240)
+                ? rawText
+                : 'Optical Link Acoustic Duplex ARQ + E2EE (33B P-256) 実PCM双方向デモ!';
+
+            const acStage = document.getElementById('acoustic-stage');
+            if (acStage) acStage.classList.add('is-visible');
+            document.getElementById('viewport-placeholder').style.display = 'none';
+            document.getElementById('qr-col').classList.remove('is-visible');
+            document.getElementById('cam-col').classList.remove('is-visible');
+
+            const panel = document.getElementById('demo-panel');
+            panel.style.display = 'block';
+            document.getElementById('demo-title').innerText = wantE2ee
+                ? `音響双方向 ARQ + E2EE デモ (実PCM 33B P-256鍵交換 + 選択再送)`
+                : `音響双方向 ARQ デモ (実PCM 半二重ターン制 + 選択再送)`;
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
+
+            const d = acousticState.duplex;
+            d.active = true;
+            d.phase = 'searching';
+            d.peerId = null;
+            d.peerSeesMe = false;
+            d.e2eeEnabled = wantE2ee;
+            d.safetyCode = null;
+            updateAcousticPeerBar();
+            setHeaderState('active', 'AUDIO ARQ DEMO');
+
+            const sampleRate = 48000;
+            const demodA = new AcousticModem.AcousticDemodulator({ sampleRate, band: cfg.band, symbolMs: cfg.symbolMs });
+            const demodB = new AcousticModem.AcousticDemodulator({ sampleRate, band: cfg.band, symbolMs: cfg.symbolMs });
+
+            let seed = 909;
+            const prng = () => {
+                seed = (seed + 0x6d2b79f5) >>> 0;
+                let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+            const sendOverNoisyRoom = (frameBytes, targetDemod) => {
+                const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                    sampleRate,
+                    band: cfg.band,
+                    symbolMs: cfg.symbolMs,
+                    guardTail: cfg.guardTail,
+                    gain: cfg.gain
+                });
+                const echoDelay = Math.round(sampleRate * 0.013);
+                const noisy = new Float32Array(mod.pcm.length);
+                for (let i = 0; i < noisy.length; i++) {
+                    let v = mod.pcm[i];
+                    if (i >= echoDelay) v += mod.pcm[i - echoDelay] * 0.18;
+                    v += (prng() + prng() - 1) * 0.03;
+                    noisy[i] = v;
+                }
+                const synthBins = new Uint8Array(1024);
+                const bandCfg = AcousticModem.BANDS[cfg.band] || AcousticModem.BANDS.audible;
+                for (let i = 0; i < synthBins.length; i++) synthBins[i] = 14 + Math.floor(prng() * 20);
+                const activeTone = bandCfg.dataBaseHz + (frameBytes[2] & 0x0f) * bandCfg.dataStepHz;
+                const peakBin = Math.min(synthBins.length - 1, Math.round((activeTone / (sampleRate * 0.5)) * synthBins.length));
+                for (let o = -3; o <= 3; o++) {
+                    if (peakBin + o >= 0 && peakBin + o < synthBins.length) synthBins[peakBin + o] = 230 - Math.abs(o) * 40;
+                }
+                drawAcousticSpectrumFrame(synthBins, sampleRate, activeTone);
+                return targetDemod.pushSamples(noisy);
+            };
+
+            let keyA = null, keyB = null, sessA = null, sessB = null;
+            if (wantE2ee) {
+                keyA = await FountainTransport.generateEcdhKeyPair();
+                keyB = await FountainTransport.generateEcdhKeyPair();
+            }
+
+            // Step 1: Real PCM PING (A -> B) with 33B compressed P-256 key
+            const pingA = AcousticModem.encodeAcousticControlFrame({
+                ctrlType: 'PING',
+                peerId: 'peerA1',
+                seenPeerId: '',
+                isSenderRole: true,
+                pubKeyB64u: keyA ? keyA.publicKeyB64u : null
+            });
+            const rxPingAtB = sendOverNoisyRoom(pingA, demodB);
+            if (!rxPingAtB.length || rxPingAtB[0].ctrlType !== 'PING') {
+                writeDemoLog('[ERROR] PING(A->B) の復調に失敗しました');
+                return;
+            }
+            if (wantE2ee && rxPingAtB[0].pubKeyB64u) {
+                sessB = await FountainTransport.deriveEcdhSessionKey(keyB, rxPingAtB[0].pubKeyB64u);
+            }
+            writeDemoLog(`[PING A->B] 実PCM復調 OK (${pingA.length}B${wantE2ee ? ' · 33B圧縮P-256公開鍵復元成功' : ''})`);
+
+            // Step 2: Real PCM PING reply (B -> A) with 33B compressed P-256 key
+            const pingB = AcousticModem.encodeAcousticControlFrame({
+                ctrlType: 'PING',
+                peerId: 'peerB2',
+                seenPeerId: 'peerA1',
+                hasPeerKey: Boolean(sessB),
+                pubKeyB64u: keyB ? keyB.publicKeyB64u : null
+            });
+            const rxPingAtA = sendOverNoisyRoom(pingB, demodA);
+            if (!rxPingAtA.length || rxPingAtA[0].ctrlType !== 'PING') {
+                writeDemoLog('[ERROR] PING(B->A) の復調に失敗しました');
+                return;
+            }
+            if (wantE2ee && rxPingAtA[0].pubKeyB64u) {
+                sessA = await FountainTransport.deriveEcdhSessionKey(keyA, rxPingAtA[0].pubKeyB64u);
+                d.safetyCode = sessA.safetyCode;
+            }
+            d.peerId = 'peerB2';
+            d.peerSeesMe = true;
+            d.phase = 'tx_burst';
+            updateAcousticPeerBar();
+            playOpticalTone('link');
+            writeDemoLog(`[PING B->A] 相互認識 MUTUAL LOCKED${sessA ? ` / E2EE 照合コード一致: ${sessA.safetyCode}` : ''}`);
+
+            const packed = await FountainTransport.packEnvelope(FountainTransport.utf8Encode(demoText), {
+                name: 'acoustic-duplex-demo.txt',
+                mime: 'text/plain;charset=utf-8',
+                compress: cfg.compress,
+                encryption: sessA ? { mode: 'ecdh', aesKey: sessA.aesKey, safetyCode: sessA.safetyCode } : null
+            });
+            const sid = AcousticModem.createAcousticSessionId();
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: cfg.blockSize,
+                sessionId: sid
+            });
+            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 1 });
+            const outEntryId = appendDuplexHistory({
+                direction: 'OUT',
+                name: 'acoustic-duplex-demo.txt',
+                mime: 'text/plain;charset=utf-8',
+                size: packed.originalSize,
+                status: sessA ? `音響 ARQ+E2EE Demo (${sessA.safetyCode})` : '音響 ARQ Demo'
+            });
+            writeDemoLog(`[PACK] ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} (${packed.compressed ? 'gzip' : 'raw'}${packed.encrypted ? ' + AES-256-GCM' : ''}) / K=${encoder.K}`);
+
+            let droppedSeq = encoder.K >= 2 ? 1 : -1;
+            let droppedCount = 0;
+
+            const refreshDemo = () => {
+                const rStats = fountainDecoder.getStats();
+                const sStats = arqSender.getStats();
+                document.getElementById('demo-sender-session').innerText = sStats.sessionId;
+                document.getElementById('demo-sender-packets').innerText = `${sStats.sentCount} sent (K=${sStats.K})`;
+                document.getElementById('demo-sender-retry').innerText = `選択再送 ${sStats.selectiveRetryCount} / drop ${droppedCount}`;
+                document.getElementById('demo-receiver-progress').innerText = `${rStats.solvedCount} / ${sStats.K}`;
+                document.getElementById('demo-receiver-missing').innerText = rStats.isComplete
+                    ? 'none'
+                    : (fountainDecoder.getConfirmedMissingIndices(6).map(i => i + 1).join(',') || 'none');
+                document.getElementById('demo-receiver-ack').innerText = sStats.delivered ? 'DONE + FIN' : `${sStats.ackCount} ACKs`;
+                updateTransportStatus();
+            };
+            refreshDemo();
+
+            let burstStep = 0;
+            demoTimer = setInterval(async () => {
+                if (arqSender.delivered) {
+                    clearDemoTimer();
+                    return;
+                }
+                const droplet = arqSender.nextDroplet();
+                if (!droplet) { clearDemoTimer(); return; }
+                burstStep += 1;
+
+                if (droplet.isSystematic && droplet.seq === droppedSeq) {
+                    droppedSeq = -1;
+                    droppedCount += 1;
+                    setAcousticStat('ac-stat-state', 'NOISE DROP', false);
+                    writeDemoLog(`[DROP] seq=#${droplet.seq} 周囲雑音によるフレーム欠損をシミュレート`);
+                } else {
+                    const rawBlk = new Uint8Array(encoder.blockSize);
+                    for (let i = 0; i < droplet.indices.length; i++) {
+                        const b = encoder.blocks[droplet.indices[i]];
+                        for (let j = 0; j < rawBlk.length; j++) rawBlk[j] ^= b[j];
+                    }
+                    const frameBytes = AcousticModem.encodeAcousticDropletFrame({
+                        sessionId: sid,
+                        seq: droplet.seq,
+                        K: droplet.K,
+                        totalBytes: droplet.totalBytes,
+                        payload: rawBlk
+                    });
+                    const rxFrames = sendOverNoisyRoom(frameBytes, demodB);
+                    for (const f of rxFrames) {
+                        if (f.kind === 'control') continue;
+                        const res = fountainDecoder.addPacket({
+                            sessionId: f.sessionId,
+                            seq: f.seq,
+                            K: f.K,
+                            totalBytes: f.totalBytes,
+                            blockSize: f.blockSize,
+                            payload: f.payload,
+                            indices: FountainTransport.getDropletIndices(f.sessionId, f.seq, f.K)
+                        });
+                        if (res && res.accepted) {
+                            const tag = droplet.isSelectiveRetry ? 'ARQ再送' : (droplet.isSystematic ? 'sys' : `LT d=${droplet.degree}`);
+                            writeDemoLog(`[PCM RX] ${tag} seq=#${f.seq} -> solved ${res.stats.solvedCount}/${encoder.K}`);
+                            setAcousticStat('ac-stat-state', droplet.isSelectiveRetry ? 'RX RETRY' : 'RX LOCKED', true);
+                        }
+                    }
+                }
+
+                // End of burst (every 2 frames or complete): Receiver sends real PCM ACK back to Sender!
+                if (fountainDecoder.isComplete()) {
+                    const restored = await FountainTransport.unpackEnvelope(
+                        fountainDecoder.assembledEnvelope,
+                        sessB ? { aesKey: sessB.aesKey } : {}
+                    );
+                    const outerCrc = restored.outerCrc32 || restored.meta.crc32;
+                    const ackDoneFrame = AcousticModem.encodeAcousticControlFrame({
+                        ctrlType: 'ACK',
+                        sessionId: sid,
+                        isDone: true,
+                        solvedCount: encoder.K,
+                        K: encoder.K,
+                        dataCrc32Hex: outerCrc
+                    });
+                    const rxAck = sendOverNoisyRoom(ackDoneFrame, demodA);
+                    if (rxAck.length && rxAck[0].ctrlType === 'ACK') {
+                        const ackStr = FountainTransport.buildAckPacket(sid, 'D', encoder.K, encoder.K, { dataCrc32: rxAck[0].dataCrc32Hex });
+                        const evt = arqSender.handleAck(ackStr);
+                        if (evt && evt.event === 'delivered') {
+                            clearDemoTimer();
+                            const finFrame = AcousticModem.encodeAcousticControlFrame({ ctrlType: 'FIN', sessionId: sid });
+                            sendOverNoisyRoom(finFrame, demodB);
+                            d.phase = 'done';
+                            updateAcousticPeerBar();
+                            lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 Confirmed';
+                            setHeaderState('done', 'DELIVERED');
+                            setAcousticStat('ac-stat-state', 'DELIVERED', true);
+                            playOpticalTone('done');
+                            const rStats = fountainDecoder.getStats();
+                            recordCompletedTransferTiming(rStats.totalBytes, rStats.elapsedMs);
+                            markDuplexHistoryDelivered(outEntryId, outerCrc, arqSender.sentCount, arqSender.selectiveRetryCount);
+                            appendDuplexHistory({
+                                direction: 'IN',
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                size: restored.data.length,
+                                dataBytes: restored.data,
+                                status: restored.encrypted ? `音響 E2EE+CRC32 (${sessB.safetyCode})` : '音響 ARQ CRC32 OK'
+                            });
+                            document.getElementById('status-label').innerText =
+                                `音響双方向 ARQ+E2EE デモ完了 (${sessB ? `E2EE ${sessB.safetyCode} · ` : ''}選択再送 ${arqSender.selectiveRetryCount}回)`;
+                            writeDemoLog(`[ACK-D & FIN] 実PCMで CRC32 配送確認 & ${restored.encrypted ? 'AES-256-GCM 復号' : '復元'}完了 (選択再送 ${arqSender.selectiveRetryCount}回)`);
+                            renderRestoredResult({
+                                dataBytes: restored.data,
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                compressed: restored.meta.compressed,
+                                savedRatio: packed.savedRatio,
+                                verified: restored.verified,
+                                encrypted: restored.encrypted,
+                                encryptionMode: restored.encryptionMode,
+                                safetyCode: restored.safetyCode || (sessB ? sessB.safetyCode : null),
+                                elapsedMs: rStats.elapsedMs
+                            });
+                        }
+                    }
+                } else if (burstStep % 2 === 0 && fountainDecoder.sessionId) {
+                    const missing = fountainDecoder.getConfirmedMissingIndices(6);
+                    const ackProgFrame = AcousticModem.encodeAcousticControlFrame({
+                        ctrlType: 'ACK',
+                        sessionId: sid,
+                        isDone: false,
+                        solvedCount: fountainDecoder.solved.size,
+                        K: encoder.K,
+                        missing
+                    });
+                    const rxAck = sendOverNoisyRoom(ackProgFrame, demodA);
+                    if (rxAck.length && rxAck[0].ctrlType === 'ACK') {
+                        const ackStr = FountainTransport.buildAckPacket(sid, 'P', rxAck[0].solvedCount, rxAck[0].K, { missing: rxAck[0].missing });
+                        arqSender.handleAck(ackStr);
+                        writeDemoLog(`[ACK-P B->A] 実PCM応答 (${ackProgFrame.length}B): solved=${rxAck[0].solvedCount}/${rxAck[0].K} 欠損=[${rxAck[0].missing.map(i => i + 1).join(',') || '-'}]`);
+                    }
+                }
+                refreshDemo();
+            }, 340);
+        }
+
         async function startAcousticDemo() {
             if (typeof AcousticModem === 'undefined') return;
+            if (acousticState.role === 'duplex') {
+                await startAcousticDuplexDemo();
+                return;
+            }
             stopAcousticEngine();
             activeTransportKind = 'fountain';
             fountainSender = null;
@@ -9845,7 +10626,8 @@
 
             const panel = document.getElementById('demo-panel');
             panel.style.display = 'block';
-            document.getElementById('demo-title').innerText = `音響ループバックデモ (16-FSK 実PCM · ${cfg.band === 'ultrasonic' ? '高域' : '可聴'} + 室内残響/雑音)`;
+            const bandNameJp = cfg.band === 'ultrasonic' ? '高域' : (cfg.band === 'midhigh' ? '中高域' : '可聴');
+            document.getElementById('demo-title').innerText = `音響ループバックデモ (16-FSK 実PCM · ${bandNameJp} + 室内残響/雑音)`;
             demoLogBuffer = [];
             document.getElementById('demo-log').textContent = '';
 
@@ -9979,979 +10761,6 @@
                 }
                 refreshDemo();
             }, 340);
-        }
-
-        // --- Experimental Serverless WebRTC P2P Engine (QR SDP Exchange + DataChannel) ---
-        const webrtcState = {
-            role: 'host', // 'host' | 'guest'
-            phase: 'idle', // 'idle' | 'gathering' | 'host_wait_answer' | 'guest_scan_offer' | 'guest_show_answer' | 'connected'
-            pc: null,
-            dc: null,
-            receiver: null,
-            pingTimer: null,
-            lastRttMs: null,
-            localSignalCode: '',
-            remoteApplied: false,
-            sending: false,
-            pendingAck: null,
-            diagResult: null,
-            demoPcs: []
-        };
-
-        function setWebRtcStat(id, text, isOk = false) {
-            const el = document.getElementById(id);
-            if (!el) return;
-            el.innerText = text;
-            el.classList.toggle('is-ok', Boolean(isOk));
-        }
-
-        function setWebRtcRole(role) {
-            webrtcState.role = role === 'guest' ? 'guest' : 'host';
-            const isHost = webrtcState.role === 'host';
-            const btnHost = document.getElementById('btn-webrtc-host');
-            const btnGuest = document.getElementById('btn-webrtc-guest');
-            if (btnHost) btnHost.classList.toggle('active', isHost);
-            if (btnGuest) btnGuest.classList.toggle('active', !isHost);
-            const hint = document.getElementById('webrtc-role-hint');
-            if (hint) {
-                hint.innerText = isHost
-                    ? 'ホストは圧縮 Offer QR (WR1O) を表示しながらゲストの Answer QR (WR1A) をカメラで読み取ります。接続後はどちらからでも超高速ファイル送信できます。'
-                    : 'ゲストはホストの Offer QR (WR1O) をカメラで読み取り（またはコード貼付）、生成された Answer QR (WR1A) をホストに見せて P2P 接続します。';
-            }
-            if (currentMode === 'webrtc') {
-                document.getElementById('btn-start-label').innerText = isHost
-                    ? 'Offer QR 作成＆接続開始'
-                    : 'Offer QR 読取開始 (ゲスト)';
-                setWebRtcStat('wrtc-stat-role', isHost ? 'HOST' : 'GUEST', false);
-            }
-        }
-
-        function updateWebRtcStageUi() {
-            const hero = document.getElementById('webrtc-hero');
-            const title = document.getElementById('wrtc-hero-title');
-            const desc = document.getElementById('wrtc-hero-desc');
-            const badge = document.getElementById('wrtc-hero-badge');
-            const s1 = document.getElementById('wrtc-step-1');
-            const s2 = document.getElementById('wrtc-step-2');
-            const s3 = document.getElementById('wrtc-step-3');
-            if (!hero) return;
-
-            const phase = webrtcState.phase;
-            const isConnected = phase === 'connected';
-            hero.classList.toggle('is-connected', isConnected);
-            [s1, s2, s3].forEach(el => {
-                if (el) el.classList.remove('is-active', 'is-done');
-            });
-
-            if (isConnected) {
-                if (title) title.innerText = 'WebRTC P2P 接続確立 (DTLS/SCTP Direct)';
-                if (desc) desc.innerText = 'サーバーレス P2P DataChannel が開通しました。テキスト・画像・大容量ファイルを下の「P2P 超高速送信」から双方向転送できます。';
-                if (badge) badge.innerText = 'CONNECTED';
-                if (s1) s1.classList.add('is-done');
-                if (s2) s2.classList.add('is-done');
-                if (s3) s3.classList.add('is-done');
-                setWebRtcStat('wrtc-stat-state', 'OPEN (P2P)', true);
-            } else if (phase === 'host_wait_answer') {
-                if (title) title.innerText = 'Offer QR 表示中 — ゲストの Answer QR をスキャンしてください';
-                if (desc) desc.innerText = 'ゲスト側でこの QR を読み取り、返ってきた Answer QR (WR1A) をカメラに向けるか、右の手動コード欄に貼り付けてください。';
-                if (badge) badge.innerText = 'WAIT ANSWER';
-                if (s1) s1.classList.add('is-done');
-                if (s2) s2.classList.add('is-active');
-                setWebRtcStat('wrtc-stat-state', 'WAIT ANSWER', false);
-            } else if (phase === 'guest_scan_offer') {
-                if (title) title.innerText = 'ホストの Offer QR (WR1O) をカメラで読み取ってください';
-                if (desc) desc.innerText = 'ホスト側画面の QR をカメラでスキャンするか、右の手動コード欄に WR1O|... を貼り付けて適用してください。';
-                if (badge) badge.innerText = 'SCAN OFFER';
-                if (s1) s1.classList.add('is-active');
-                setWebRtcStat('wrtc-stat-state', 'SCAN OFFER', false);
-            } else if (phase === 'guest_show_answer') {
-                if (title) title.innerText = 'Answer QR 表示中 — ホストにこの QR を読み取らせてください';
-                if (desc) desc.innerText = 'ホストが Answer QR (WR1A) を読み取ると自動的に DTLS/SCTP P2P 接続が開通します。';
-                if (badge) badge.innerText = 'SHOW ANSWER';
-                if (s1) s1.classList.add('is-done');
-                if (s2) s2.classList.add('is-active');
-                setWebRtcStat('wrtc-stat-state', 'WAIT PEER', false);
-            } else if (phase === 'gathering') {
-                if (title) title.innerText = 'ローカル ICE 候補を収集中...';
-                if (desc) desc.innerText = '同一 LAN 内の直接接続候補を収集し、単一 QR に収まる圧縮 SDP を生成しています。';
-                if (badge) badge.innerText = 'ICE GATHER';
-                if (s1) s1.classList.add('is-active');
-                setWebRtcStat('wrtc-stat-state', 'GATHERING', false);
-            } else {
-                if (title) title.innerText = 'サーバーレス WebRTC P2P 待機中';
-                if (desc) desc.innerText = 'シグナリングサーバーなしで QR コード 1 往復（Offer / Answer）のみ交換し、同一 LAN 内で直接 DTLS/SCTP 超高速 P2P 転送を行います。';
-                if (badge) badge.innerText = 'EXPERIMENTAL';
-                setWebRtcStat('wrtc-stat-state', 'IDLE', false);
-            }
-
-            setWebRtcStat('wrtc-stat-role', webrtcState.role === 'host' ? 'HOST' : 'GUEST', false);
-            if (webrtcState.diagResult) {
-                const d = webrtcState.diagResult;
-                setWebRtcStat('wrtc-stat-ice', d.lanReady ? `${d.status.toUpperCase()} (${d.totalUdp} UDP)` : 'NO LAN ICE', d.lanReady);
-            }
-        }
-
-        function stopWebRtcEngine() {
-            if (webrtcState.pingTimer !== null) {
-                clearInterval(webrtcState.pingTimer);
-                webrtcState.pingTimer = null;
-            }
-            if (webrtcState.pendingAck && webrtcState.pendingAck.reject) {
-                try { webrtcState.pendingAck.reject(new Error('WebRTC 接続が切断されました')); } catch (_) { }
-            }
-            webrtcState.pendingAck = null;
-            if (webrtcState.dc) {
-                try { webrtcState.dc.onopen = null; webrtcState.dc.onmessage = null; webrtcState.dc.onclose = null; webrtcState.dc.close(); } catch (_) { }
-                webrtcState.dc = null;
-            }
-            if (webrtcState.pc) {
-                try { webrtcState.pc.onicecandidate = null; webrtcState.pc.ondatachannel = null; webrtcState.pc.onconnectionstatechange = null; webrtcState.pc.close(); } catch (_) { }
-                webrtcState.pc = null;
-            }
-            if (Array.isArray(webrtcState.demoPcs) && webrtcState.demoPcs.length > 0) {
-                webrtcState.demoPcs.forEach(p => { try { p.close(); } catch (_) { } });
-                webrtcState.demoPcs = [];
-            }
-            webrtcState.phase = 'idle';
-            webrtcState.receiver = null;
-            webrtcState.lastRttMs = null;
-            webrtcState.localSignalCode = '';
-            webrtcState.remoteApplied = false;
-            webrtcState.sending = false;
-
-            const manualBox = document.getElementById('webrtc-manual-box');
-            if (manualBox) manualBox.style.display = 'none';
-            const localWrap = document.getElementById('webrtc-local-code-wrap');
-            if (localWrap) localWrap.style.display = 'none';
-            const remoteWrap = document.getElementById('webrtc-remote-code-wrap');
-            if (remoteWrap) remoteWrap.style.display = 'none';
-            const localInput = document.getElementById('webrtc-local-code');
-            if (localInput) localInput.value = '';
-            const remoteInput = document.getElementById('webrtc-remote-code-input');
-            if (remoteInput) remoteInput.value = '';
-            const sendBtn = document.getElementById('btn-webrtc-send');
-            if (sendBtn) {
-                sendBtn.style.display = 'none';
-                sendBtn.disabled = true;
-            }
-        }
-
-        function waitForIceGathering(pc, timeoutMs = 2200) {
-            return new Promise((resolve) => {
-                if (!pc || pc.iceGatheringState === 'complete') {
-                    resolve();
-                    return;
-                }
-                let settled = false;
-                let quietTimer = null;
-                let hasCandidate = false;
-                const done = () => {
-                    if (settled) return;
-                    settled = true;
-                    clearTimeout(hardTimer);
-                    clearTimeout(quietTimer);
-                    pc.removeEventListener('icegatheringstatechange', onState);
-                    pc.removeEventListener('icecandidate', onCand);
-                    resolve();
-                };
-                const onState = () => {
-                    if (pc.iceGatheringState === 'complete') done();
-                };
-                const onCand = (ev) => {
-                    if (!ev.candidate) {
-                        done();
-                    } else if (ev.candidate.candidate) {
-                        hasCandidate = true;
-                        clearTimeout(quietTimer);
-                        quietTimer = setTimeout(done, 450);
-                    }
-                };
-                const hardTimer = setTimeout(done, timeoutMs);
-                pc.addEventListener('icegatheringstatechange', onState);
-                pc.addEventListener('icecandidate', onCand);
-                if (hasCandidate) quietTimer = setTimeout(done, 450);
-            });
-        }
-
-        async function runWebRtcIceDiagnostic() {
-            if (typeof RTCPeerConnection === 'undefined' || typeof WebRtcTransport === 'undefined') {
-                alert('このブラウザ環境は WebRTC (RTCPeerConnection) に対応していません。');
-                return;
-            }
-            const btn = document.getElementById('btn-webrtc-diag');
-            const badge = document.getElementById('webrtc-cal-badge');
-            const hint = document.getElementById('webrtc-cal-hint');
-            if (btn) btn.disabled = true;
-            if (badge) {
-                badge.classList.remove('is-calibrated');
-                badge.classList.add('is-capturing');
-                badge.innerText = 'ICE 診断中...';
-            }
-
-            let tempPc = null;
-            try {
-                tempPc = new RTCPeerConnection({ iceServers: [] });
-                tempPc.createDataChannel('diag');
-                const gathered = [];
-                tempPc.addEventListener('icecandidate', (ev) => {
-                    if (ev.candidate && ev.candidate.candidate) {
-                        gathered.push(ev.candidate.candidate);
-                    }
-                });
-                const offer = await tempPc.createOffer();
-                await tempPc.setLocalDescription(offer);
-                await waitForIceGathering(tempPc, 1600);
-
-                // Also parse any candidates embedded in localDescription.sdp
-                if (tempPc.localDescription && tempPc.localDescription.sdp) {
-                    const sdpLines = tempPc.localDescription.sdp.split(/\r?\n/).filter(l => l.startsWith('a=candidate:'));
-                    sdpLines.forEach(l => gathered.push(l));
-                }
-
-                const diag = WebRtcTransport.analyzeIceCandidates(gathered);
-                webrtcState.diagResult = diag;
-
-                if (badge) {
-                    badge.classList.remove('is-capturing');
-                    badge.classList.toggle('is-calibrated', diag.lanReady);
-                    badge.innerText = diag.lanReady
-                        ? (diag.ipv4HostCount > 0 ? `LAN Direct OK (IPv4 ${diag.ipv4HostCount}件)` : `LAN OK (mDNS/IPv6 ${diag.totalUdp}件)`)
-                        : (diag.loopbackCount > 0 ? 'ローカルのみ (Wi-Fi未接続)' : 'ICE 候補なし');
-                }
-                if (hint) {
-                    const samples = diag.sampleIps.length ? ` [例: ${diag.sampleIps.slice(0, 2).join(', ')}]` : '';
-                    hint.innerText = `${diag.summary}${samples} — ${diag.advice}`;
-                }
-                setWebRtcStat('wrtc-stat-ice', diag.lanReady ? `OK (${diag.totalUdp} UDP)` : 'LIMITED', diag.lanReady);
-                log(`[WEBRTC DIAG] ${diag.summary}`);
-            } catch (err) {
-                if (badge) {
-                    badge.classList.remove('is-capturing');
-                    badge.innerText = '診断失敗';
-                }
-                if (hint) hint.innerText = `ICE 診断エラー: ${err.message}`;
-                log(`[WEBRTC DIAG ERROR] ${err.message}`);
-            } finally {
-                if (tempPc) {
-                    try { tempPc.close(); } catch (_) { }
-                }
-                if (btn) btn.disabled = false;
-            }
-        }
-
-        function renderWebRtcSignalQr(code, captionText) {
-            const canvas = document.getElementById('send-canvas');
-            const container = document.getElementById('qrcode-temp-container');
-            const caption = document.getElementById('duplex-qr-caption');
-            canvas.width = 512;
-            canvas.height = 512;
-            canvas.style.display = 'block';
-            const ctx = canvas.getContext('2d');
-            drawSingleQr(ctx, container, code, 0, 0, 512, QRCode.CorrectLevel.L);
-            if (caption) {
-                caption.style.display = 'block';
-                caption.setAttribute('data-kind', 'ping');
-                caption.innerText = captionText;
-            }
-            document.getElementById('qr-col').classList.add('is-visible');
-            webrtcState.localSignalCode = code;
-            const localInput = document.getElementById('webrtc-local-code');
-            const localWrap = document.getElementById('webrtc-local-code-wrap');
-            if (localInput) localInput.value = code;
-            if (localWrap) localWrap.style.display = 'block';
-            setWebRtcStat('wrtc-stat-qr', `${code.length} chars (1 QR)`, true);
-        }
-
-        async function copyWebRtcLocalCode() {
-            const code = webrtcState.localSignalCode;
-            const btn = document.getElementById('btn-webrtc-copy-code');
-            if (!code || !navigator.clipboard) return;
-            try {
-                await navigator.clipboard.writeText(code);
-                if (btn) {
-                    btn.innerText = 'コピー済';
-                    setTimeout(() => { btn.innerText = 'コピー'; }, 1400);
-                }
-            } catch (_) {
-                // ignore
-            }
-        }
-
-        function unlockWebRtcPayloadInputs(unlocked) {
-            const inputs = document.querySelectorAll('#section-sender-options input, #section-sender-options select, #section-sender-options textarea, #section-sender-options button');
-            inputs.forEach(el => { el.disabled = !unlocked; });
-            const sendBtn = document.getElementById('btn-webrtc-send');
-            if (sendBtn) {
-                sendBtn.style.display = unlocked ? 'inline-flex' : 'none';
-                sendBtn.disabled = !unlocked || webrtcState.sending;
-                const label = document.getElementById('btn-webrtc-send-label');
-                if (label) label.innerText = webrtcState.sending ? 'P2P 送信中...' : 'P2P 超高速送信 (DataChannel)';
-            }
-        }
-
-        function attachWebRtcDataChannel(dc, myToken) {
-            webrtcState.dc = dc;
-            dc.binaryType = 'arraybuffer';
-            dc.bufferedAmountLowThreshold = WebRtcTransport.BUFFERED_LOW_THRESHOLD;
-            webrtcState.receiver = new WebRtcTransport.WebRtcFileReceiver();
-
-            dc.onopen = () => {
-                if (myToken !== transmissionToken || !isRunning) return;
-                webrtcState.phase = 'connected';
-                // Stop camera & hide handshake QR to save CPU/battery once P2P link is open
-                stopOpticalScanLoop();
-                if (videoStream) {
-                    videoStream.getTracks().forEach(t => t.stop());
-                    videoStream = null;
-                }
-                const video = document.getElementById('receive-video');
-                if (video) video.srcObject = null;
-                document.getElementById('video-box').style.display = 'none';
-                document.getElementById('qr-col').classList.remove('is-visible');
-                document.getElementById('cam-col').classList.remove('is-visible');
-                document.getElementById('viewport-stage').classList.remove('is-duplex');
-                document.getElementById('duplex-qr-caption').style.display = 'none';
-                const wrtcStage = document.getElementById('webrtc-stage');
-                if (wrtcStage) wrtcStage.classList.add('is-visible');
-                const manualBox = document.getElementById('webrtc-manual-box');
-                if (manualBox) manualBox.style.display = 'none';
-
-                setHeaderState('done', 'P2P OPEN');
-                document.getElementById('status-label').innerText = 'WebRTC P2P 接続完了 — 超高速送受信できます';
-                playOpticalTone('link');
-                updateWebRtcStageUi();
-                unlockWebRtcPayloadInputs(true);
-                log('[WEBRTC] DataChannel 開通 (DTLS/SCTP Direct P2P) — 双方向でファイル/テキストを送受信できます');
-
-                // Periodic lightweight RTT ping
-                const sendPing = () => {
-                    if (webrtcState.dc && webrtcState.dc.readyState === 'open') {
-                        try { webrtcState.dc.send(JSON.stringify({ t: 'ping', ts: Date.now() })); } catch (_) { }
-                    }
-                };
-                sendPing();
-                webrtcState.pingTimer = setInterval(sendPing, 3500);
-            };
-
-            dc.onmessage = (ev) => {
-                if (myToken !== transmissionToken || !webrtcState.receiver) return;
-                const evt = webrtcState.receiver.handleMessage(ev.data, Date.now());
-                if (!evt || evt.event === 'ignored') return;
-
-                if (evt.event === 'ping' && evt.pongPacket) {
-                    try { dc.send(evt.pongPacket); } catch (_) { }
-                    return;
-                }
-                if (evt.event === 'pong') {
-                    webrtcState.lastRttMs = evt.rttMs;
-                    setWebRtcStat('wrtc-stat-rtt', `RTT ${evt.rttMs} ms`, true);
-                    return;
-                }
-                if (evt.event === 'ack') {
-                    if (webrtcState.pendingAck && webrtcState.pendingAck.id === evt.id) {
-                        webrtcState.pendingAck.resolve(evt);
-                        webrtcState.pendingAck = null;
-                    }
-                    return;
-                }
-                if (evt.event === 'meta') {
-                    resetResultPanel();
-                    setProgressInstant(0, false);
-                    setProgressEta('');
-                    setHeaderState('active', 'P2P RX');
-                    document.getElementById('status-label').innerText = `WebRTC 受信中: ${evt.meta.name} (${formatBytes(evt.meta.size)})`;
-                    log(`[WEBRTC RX] 受信開始: ${evt.meta.name} (${formatBytes(evt.meta.size)} / CRC32=${evt.meta.crc32})`);
-                    return;
-                }
-                if (evt.event === 'progress') {
-                    const pct = Math.min(99, Math.round(evt.ratio * 100));
-                    const fill = document.getElementById('progress-fill');
-                    if (fill) {
-                        fill.style.width = `${pct}%`;
-                        fill.classList.remove('is-complete');
-                    }
-                    document.getElementById('progress-percent').innerText = `${pct}%`;
-                    setWebRtcStat('wrtc-stat-rate', `${formatBytes(evt.speedBps)}/s`, true);
-                    return;
-                }
-                if (evt.event === 'complete') {
-                    try { dc.send(evt.ackPacket); } catch (_) { }
-                    setProgressInstant(100, evt.crcOk);
-                    const elapsedMs = Math.max(1, Math.round(evt.elapsedSec * 1000));
-                    recordCompletedTransferTiming(evt.size, elapsedMs);
-                    setWebRtcStat('wrtc-stat-rate', `${formatBytes(evt.speedBps)}/s`, true);
-                    setWebRtcStat('wrtc-stat-rtt', evt.crcOk ? 'CRC32 OK' : 'CRC32 ERR', evt.crcOk);
-                    setHeaderState('done', 'P2P OPEN');
-                    playOpticalTone('done');
-                    document.getElementById('status-label').innerText = evt.crcOk
-                        ? `WebRTC 受信完了 (CRC32 Verified) — ${evt.name} (${formatBytes(evt.size)})`
-                        : `WebRTC 受信完了 (CRC32 不一致) — ${evt.name}`;
-                    log(`[WEBRTC RX] 受信完了: ${evt.name} (${formatBytes(evt.size)} / ${formatBytes(evt.speedBps)}/s / CRC32=${evt.crcOk ? 'OK' : 'NG'})`);
-                    renderRestoredResult({
-                        dataBytes: evt.bytes,
-                        text: evt.text !== null ? evt.text : undefined,
-                        name: evt.name,
-                        mime: evt.mime,
-                        compressed: false,
-                        savedRatio: 0,
-                        verified: evt.crcOk,
-                        elapsedMs
-                    });
-                    appendDuplexHistory({
-                        direction: 'IN',
-                        name: evt.name,
-                        mime: evt.mime,
-                        size: evt.size,
-                        dataBytes: evt.bytes,
-                        status: evt.crcOk ? `WebRTC P2P (${formatBytes(evt.speedBps)}/s · CRC32 OK)` : 'WebRTC P2P (CRC32 ERR)'
-                    });
-                }
-            };
-
-            dc.onclose = () => {
-                if (myToken !== transmissionToken) return;
-                if (webrtcState.phase === 'connected') {
-                    log('[WEBRTC] DataChannel が閉じられました');
-                    stopTransmission();
-                }
-            };
-        }
-
-        async function handleWebRtcScannedCode(rawText, myToken) {
-            if (!isRunning || myToken !== transmissionToken || webrtcState.remoteApplied) return;
-            if (typeof WebRtcTransport === 'undefined') return;
-            const trimmed = String(rawText || '').trim();
-            if (!trimmed.startsWith('WR1O|') && !trimmed.startsWith('WR1A|')) return;
-
-            const decoded = WebRtcTransport.decodeSignalPacket(trimmed);
-            if (!decoded.ok) {
-                log(`[WEBRTC] シグナリング読取エラー: ${decoded.error}`);
-                return;
-            }
-
-            if (webrtcState.role === 'host') {
-                if (decoded.type !== 'answer') return;
-                webrtcState.remoteApplied = true;
-                log(`[WEBRTC HOST] Answer QR (WR1A) 読取成功 (候補 ${decoded.candidateCount} 件) — P2P 接続確立中...`);
-                document.getElementById('status-label').innerText = 'Answer 適用済み — P2P 接続確立中...';
-                try {
-                    await webrtcState.pc.setRemoteDescription({ type: 'answer', sdp: decoded.sdp });
-                } catch (err) {
-                    webrtcState.remoteApplied = false;
-                    log(`[WEBRTC ERROR] Answer 適用失敗: ${err.message}`);
-                }
-            } else {
-                if (decoded.type !== 'offer') return;
-                webrtcState.remoteApplied = true;
-                stopOpticalScanLoop();
-                if (videoStream) {
-                    videoStream.getTracks().forEach(t => t.stop());
-                    videoStream = null;
-                }
-                const video = document.getElementById('receive-video');
-                if (video) video.srcObject = null;
-                document.getElementById('video-box').style.display = 'none';
-                document.getElementById('cam-col').classList.remove('is-visible');
-
-                log(`[WEBRTC GUEST] Offer QR (WR1O) 読取成功 (候補 ${decoded.candidateCount} 件) — Answer QR を生成中...`);
-                document.getElementById('status-label').innerText = 'Offer 読取完了 — Answer QR (WR1A) 生成中...';
-
-                try {
-                    const pc = new RTCPeerConnection({ iceServers: [] });
-                    webrtcState.pc = pc;
-                    pc.ondatachannel = (ev) => {
-                        attachWebRtcDataChannel(ev.channel, myToken);
-                    };
-                    pc.onconnectionstatechange = () => {
-                        if (pc.connectionState === 'failed') {
-                            log('[WEBRTC] ICE/DTLS 接続に失敗しました（同一 Wi-Fi/LAN か確認してください）');
-                            setWebRtcStat('wrtc-stat-state', 'FAILED', false);
-                        }
-                    };
-                    await pc.setRemoteDescription({ type: 'offer', sdp: decoded.sdp });
-                    const answer = await pc.createAnswer();
-                    await pc.setLocalDescription(answer);
-                    await waitForIceGathering(pc, 2200);
-
-                    if (!isRunning || myToken !== transmissionToken) return;
-                    const answerCode = WebRtcTransport.encodeSignalPacket(pc.localDescription.sdp, 'answer');
-                    webrtcState.phase = 'guest_show_answer';
-                    document.getElementById('viewport-stage').classList.remove('is-duplex');
-                    const wrtcStage = document.getElementById('webrtc-stage');
-                    if (wrtcStage) wrtcStage.classList.remove('is-visible');
-                    renderWebRtcSignalQr(answerCode, `WEBRTC ANSWER (WR1A · ${answerCode.length}ch)`);
-                    const remoteWrap = document.getElementById('webrtc-remote-code-wrap');
-                    if (remoteWrap) remoteWrap.style.display = 'none';
-                    updateWebRtcStageUi();
-                    setHeaderState('active', 'ANSWER QR');
-                    document.getElementById('status-label').innerText = 'Answer QR 表示中 — ホスト側カメラで読み取らせてください';
-                    log(`[WEBRTC GUEST] Answer QR 生成完了 (${answerCode.length} 文字) — ホストへ見せてください`);
-                } catch (err) {
-                    webrtcState.remoteApplied = false;
-                    log(`[WEBRTC ERROR] Answer 作成失敗: ${err.message}`);
-                }
-            }
-        }
-
-        async function applyWebRtcManualCode() {
-            const input = document.getElementById('webrtc-remote-code-input');
-            const code = input ? input.value.trim() : '';
-            if (!code) {
-                alert('相手からコピーした WR1O|... または WR1A|... コードを貼り付けてください。');
-                return;
-            }
-            const check = WebRtcTransport.decodeSignalPacket(code);
-            if (!check.ok) {
-                alert(check.error);
-                return;
-            }
-            if (webrtcState.role === 'host' && check.type !== 'answer') {
-                alert('ホスト側はゲストの Answer コード (WR1A|...) を貼り付けてください。');
-                return;
-            }
-            if (webrtcState.role === 'guest' && check.type !== 'offer') {
-                alert('ゲスト側はホストの Offer コード (WR1O|...) を貼り付けてください。');
-                return;
-            }
-            await handleWebRtcScannedCode(code, transmissionToken);
-        }
-
-        async function startWebRtcCameraScanner(myToken) {
-            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                log('[WEBRTC] カメラ API が利用できない環境です。手動シグナリングコード欄をご利用ください。');
-                return false;
-            }
-            const cameraId = document.getElementById('camera-select').value;
-            const video = document.getElementById('receive-video');
-            const scanCanvas = document.getElementById('scan-canvas');
-            const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
-            try {
-                const stream = await acquireCameraStream(cameraId, webrtcState.role === 'host' ? 'user' : 'environment');
-                if (myToken !== transmissionToken || !isRunning) {
-                    stream.getTracks().forEach(t => t.stop());
-                    return false;
-                }
-                videoStream = stream;
-                video.srcObject = stream;
-                document.getElementById('cam-col').classList.add('is-visible');
-                document.getElementById('video-box').style.display = 'block';
-                startOpticalScanLoop({
-                    video,
-                    scanCanvas,
-                    scanCtx,
-                    myToken,
-                    getMaxCodes: () => 1,
-                    onDecoded: (txt) => { handleWebRtcScannedCode(txt, myToken); },
-                    isStillActive: () => isRunning && !webrtcState.remoteApplied
-                });
-                return true;
-            } catch (err) {
-                log(`[WEBRTC] カメラ起動をスキップしました (${err.message}) — 手動コード貼付で接続できます`);
-                return false;
-            }
-        }
-
-        async function startWebRtcSession() {
-            if (typeof RTCPeerConnection === 'undefined' || typeof WebRtcTransport === 'undefined') {
-                alert('このブラウザは WebRTC に対応していません。');
-                return;
-            }
-            stopWebRtcEngine();
-            transmissionToken += 1;
-            const myToken = transmissionToken;
-            isRunning = true;
-            webrtcState.remoteApplied = false;
-            resetResultPanel();
-            setProgressEta('');
-            setProgressInstant(0, false);
-
-            document.getElementById('viewport-placeholder').style.display = 'none';
-            document.getElementById('btn-start').style.display = 'none';
-            document.getElementById('btn-stop').style.display = 'inline-flex';
-            document.getElementById('btn-stage-stop').style.display = 'inline-flex';
-            setFormDisabled(true);
-
-            const manualBox = document.getElementById('webrtc-manual-box');
-            const remoteWrap = document.getElementById('webrtc-remote-code-wrap');
-            if (manualBox) manualBox.style.display = 'flex';
-            if (remoteWrap) remoteWrap.style.display = 'block';
-
-            if (webrtcState.role === 'host') {
-                webrtcState.phase = 'gathering';
-                updateWebRtcStageUi();
-                setHeaderState('active', 'ICE GATHER');
-                document.getElementById('status-label').innerText = 'ホスト: ICE 候補収集中...';
-
-                // Start camera first so browser unlocks LAN IPv4 host candidates (mDNS privacy lift)
-                await startWebRtcCameraScanner(myToken);
-                if (!isRunning || myToken !== transmissionToken) return;
-
-                try {
-                    const pc = new RTCPeerConnection({ iceServers: [] });
-                    webrtcState.pc = pc;
-                    const dc = pc.createDataChannel('optical-link-p2p', { ordered: true });
-                    attachWebRtcDataChannel(dc, myToken);
-                    pc.onconnectionstatechange = () => {
-                        if (pc.connectionState === 'failed') {
-                            log('[WEBRTC] ICE/DTLS 接続に失敗しました（同一 Wi-Fi/LAN か確認してください）');
-                            setWebRtcStat('wrtc-stat-state', 'FAILED', false);
-                        }
-                    };
-                    const offer = await pc.createOffer();
-                    await pc.setLocalDescription(offer);
-                    await waitForIceGathering(pc, 2200);
-                    if (!isRunning || myToken !== transmissionToken) return;
-
-                    const offerCode = WebRtcTransport.encodeSignalPacket(pc.localDescription.sdp, 'offer');
-                    webrtcState.phase = 'host_wait_answer';
-                    const wrtcStage = document.getElementById('webrtc-stage');
-                    if (wrtcStage) wrtcStage.classList.remove('is-visible');
-                    if (videoStream) {
-                        document.getElementById('viewport-stage').classList.add('is-duplex');
-                    }
-                    renderWebRtcSignalQr(offerCode, `WEBRTC OFFER (WR1O · ${offerCode.length}ch)`);
-                    updateWebRtcStageUi();
-                    setHeaderState('active', 'OFFER QR');
-                    document.getElementById('status-label').innerText = 'Offer QR 表示中 — ゲストの Answer QR をカメラで読取してください';
-                    log(`[WEBRTC HOST] Offer QR 生成完了 (${offerCode.length} 文字) — ゲスト側で読み取り、Answer QR を返してください`);
-                } catch (err) {
-                    alert('Offer QR 生成に失敗しました: ' + err.message);
-                    stopTransmission();
-                }
-            } else {
-                webrtcState.phase = 'guest_scan_offer';
-                const wrtcStage = document.getElementById('webrtc-stage');
-                if (wrtcStage) wrtcStage.classList.remove('is-visible');
-                document.getElementById('qr-col').classList.remove('is-visible');
-                setHeaderState('active', 'SCAN OFFER');
-                document.getElementById('status-label').innerText = 'ゲスト: ホストの Offer QR (WR1O) にカメラを向けてください';
-                updateWebRtcStageUi();
-                const camOk = await startWebRtcCameraScanner(myToken);
-                if (!camOk && wrtcStage) {
-                    wrtcStage.classList.add('is-visible');
-                }
-            }
-        }
-
-        async function sendWebRtcPayload() {
-            const dc = webrtcState.dc;
-            if (!dc || dc.readyState !== 'open' || webrtcState.sending) return;
-
-            let payload;
-            try {
-                payload = await readCurrentSenderPayload();
-            } catch (err) {
-                alert(err.message);
-                return;
-            }
-
-            webrtcState.sending = true;
-            unlockWebRtcPayloadInputs(true);
-            setHeaderState('active', 'P2P TX');
-            setProgressInstant(0, false);
-            setProgressEta('');
-
-            const bytes = payload.bytes;
-            const kind = dataType === 'file' ? 'file' : 'text';
-            const meta = WebRtcTransport.createTransferMeta(bytes, {
-                kind,
-                name: payload.name,
-                mime: payload.mime
-            });
-
-            const outEntryId = appendDuplexHistory({
-                direction: 'OUT',
-                name: meta.name,
-                mime: meta.mime,
-                size: meta.size,
-                status: 'WebRTC P2P 送信中...'
-            });
-
-            const startedAt = Date.now();
-            document.getElementById('status-label').innerText = `WebRTC P2P 送信中: ${meta.name} (${formatBytes(meta.size)})`;
-            log(`[WEBRTC TX] 送信開始: ${meta.name} (${formatBytes(meta.size)} / CRC32=${meta.crc32})`);
-
-            const ackPromise = new Promise((resolve, reject) => {
-                const timer = setTimeout(() => {
-                    if (webrtcState.pendingAck && webrtcState.pendingAck.id === meta.id) {
-                        webrtcState.pendingAck = null;
-                        reject(new Error('受信 ACK タイムアウト'));
-                    }
-                }, 15000);
-                webrtcState.pendingAck = {
-                    id: meta.id,
-                    resolve: (val) => { clearTimeout(timer); resolve(val); },
-                    reject: (err) => { clearTimeout(timer); reject(err); }
-                };
-            });
-
-            try {
-                dc.send(JSON.stringify(meta));
-                const chunkSize = WebRtcTransport.CHUNK_SIZE;
-                for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-                    if (dc.readyState !== 'open') throw new Error('送信中に DataChannel が切断されました');
-                    if (dc.bufferedAmount > WebRtcTransport.MAX_BUFFERED_AMOUNT) {
-                        await new Promise((resolve) => {
-                            const onLow = () => {
-                                dc.removeEventListener('bufferedamountlow', onLow);
-                                resolve();
-                            };
-                            dc.addEventListener('bufferedamountlow', onLow);
-                            setTimeout(onLow, 150);
-                        });
-                    }
-                    const end = Math.min(bytes.length, offset + chunkSize);
-                    dc.send(bytes.slice(offset, end));
-
-                    const pct = Math.min(99, Math.round((end / Math.max(1, bytes.length)) * 100));
-                    const fill = document.getElementById('progress-fill');
-                    if (fill) fill.style.width = `${pct}%`;
-                    document.getElementById('progress-percent').innerText = `${pct}%`;
-                    const elapsedMs = Math.max(1, Date.now() - startedAt);
-                    const bps = (end * 1000) / elapsedMs;
-                    setWebRtcStat('wrtc-stat-rate', `${formatBytes(bps)}/s`, true);
-                    updateLiveEta({ totalBytes: bytes.length, completedBytes: end, elapsedMs });
-                }
-
-                dc.send(JSON.stringify({ t: 'done', id: meta.id, crc32: meta.crc32, size: meta.size }));
-                const ack = await ackPromise;
-                const elapsedMs = Math.max(1, Date.now() - startedAt);
-                const bps = Math.round((bytes.length * 1000) / elapsedMs);
-                setProgressInstant(100, ack.ok);
-                recordCompletedTransferTiming(bytes.length, elapsedMs);
-                setWebRtcStat('wrtc-stat-rate', `${formatBytes(bps)}/s`, true);
-                setWebRtcStat('wrtc-stat-rtt', ack.ok ? 'CRC32 OK' : 'CRC32 ERR', ack.ok);
-                setHeaderState('done', 'P2P OPEN');
-                playOpticalTone('done');
-                document.getElementById('status-label').innerText = ack.ok
-                    ? `WebRTC P2P 送信完了 (CRC32 確認済 · ${formatBytes(bps)}/s)`
-                    : 'WebRTC P2P 送信完了 (受信側 CRC32 不一致)';
-                log(`[WEBRTC TX] 配送完了: ${meta.name} (${formatBytes(bytes.length)} / ${formatDurationSec(elapsedMs / 1000)} / 平均 ${formatBytes(bps)}/s / CRC32=${ack.ok ? 'OK' : 'NG'})`);
-                if (ack.ok) {
-                    markDuplexHistoryDelivered(outEntryId, meta.crc32, Math.ceil(bytes.length / chunkSize), 0);
-                }
-            } catch (err) {
-                log(`[WEBRTC TX ERROR] ${err.message}`);
-                alert('WebRTC 送信エラー: ' + err.message);
-                setHeaderState('done', 'P2P OPEN');
-            } finally {
-                webrtcState.sending = false;
-                if (webrtcState.dc && webrtcState.dc.readyState === 'open') {
-                    unlockWebRtcPayloadInputs(true);
-                }
-            }
-        }
-
-        async function startWebRtcDemo() {
-            if (typeof RTCPeerConnection === 'undefined' || typeof WebRtcTransport === 'undefined') {
-                alert('このブラウザは WebRTC に対応していません。');
-                return;
-            }
-            stopWebRtcEngine();
-            resetResultPanel();
-            setProgressEta('');
-            setProgressInstant(0, false);
-
-            const panel = document.getElementById('demo-panel');
-            panel.style.display = 'block';
-            document.getElementById('demo-title').innerText = 'WebRTC P2P ループバックデモ (実 RTCPeerConnection + 圧縮 QR SDP)';
-            demoLogBuffer = [];
-            document.getElementById('demo-log').textContent = '';
-
-            document.getElementById('viewport-placeholder').style.display = 'none';
-            document.getElementById('cam-col').classList.remove('is-visible');
-            document.getElementById('viewport-stage').classList.remove('is-duplex');
-            const wrtcStage = document.getElementById('webrtc-stage');
-            if (wrtcStage) wrtcStage.classList.add('is-visible');
-
-            setHeaderState('active', 'P2P DEMO');
-            webrtcState.phase = 'gathering';
-            updateWebRtcStageUi();
-
-            let demoPayload;
-            try {
-                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
-                    const p = await readCurrentSenderPayload();
-                    demoPayload = { bytes: p.bytes, kind: 'file', name: p.name, mime: p.mime };
-                } else {
-                    const baseText = (document.getElementById('text-input')?.value || 'Hello Serverless WebRTC P2P!').trim();
-                    const chunkLine = `${baseText} | Optical Link Serverless WebRTC DataChannel 16KB-chunk CRC32 verification.\n`;
-                    const repeatCount = Math.max(1, Math.ceil(65536 / chunkLine.length));
-                    const bigText = chunkLine.repeat(repeatCount);
-                    demoPayload = {
-                        bytes: FountainTransport.utf8Encode(bigText),
-                        kind: 'text',
-                        name: 'webrtc-p2p-demo-64kb.txt',
-                        mime: 'text/plain;charset=utf-8'
-                    };
-                }
-            } catch (err) {
-                alert(err.message);
-                return;
-            }
-
-            let pcHost = null;
-            let pcGuest = null;
-            try {
-                pcHost = new RTCPeerConnection({ iceServers: [] });
-                pcGuest = new RTCPeerConnection({ iceServers: [] });
-                webrtcState.demoPcs = [pcHost, pcGuest];
-
-                const dcHost = pcHost.createDataChannel('optical-link-demo', { ordered: true });
-                dcHost.binaryType = 'arraybuffer';
-                dcHost.bufferedAmountLowThreshold = WebRtcTransport.BUFFERED_LOW_THRESHOLD;
-
-                const receiver = new WebRtcTransport.WebRtcFileReceiver();
-                let dcGuest = null;
-                const channelOpenPromise = new Promise((resolve, reject) => {
-                    const timer = setTimeout(() => reject(new Error('ローカル WebRTC DataChannel 確立タイムアウト')), 8000);
-                    let hostReady = false;
-                    let guestReady = false;
-                    const check = () => {
-                        if (hostReady && guestReady) {
-                            clearTimeout(timer);
-                            resolve();
-                        }
-                    };
-                    dcHost.onopen = () => { hostReady = true; check(); };
-                    pcGuest.ondatachannel = (ev) => {
-                        dcGuest = ev.channel;
-                        dcGuest.binaryType = 'arraybuffer';
-                        dcGuest.onopen = () => { guestReady = true; check(); };
-                    };
-                });
-
-                writeDemoLog('[STEP 1] Host RTCPeerConnection 作成 & Offer ICE 候補収集中...');
-                const offer = await pcHost.createOffer();
-                await pcHost.setLocalDescription(offer);
-                await waitForIceGathering(pcHost, 1800);
-
-                const rawOfferLen = pcHost.localDescription.sdp.length;
-                const offerCode = WebRtcTransport.encodeSignalPacket(pcHost.localDescription.sdp, 'offer');
-                const decodedOffer = WebRtcTransport.decodeSignalPacket(offerCode);
-                if (!decodedOffer.ok) throw new Error(decodedOffer.error);
-
-                // Show actual compact WR1O QR code on the left canvas so user sees how compact it is!
-                renderWebRtcSignalQr(offerCode, `DEMO OFFER QR (WR1O · ${offerCode.length}ch)`);
-                writeDemoLog(`[QR OFFER] 元SDP ${rawOfferLen}B -> 圧縮 WR1O ${offerCode.length}B (-${Math.round((1 - offerCode.length / rawOfferLen) * 100)}% / ICE候補 ${decodedOffer.candidateCount}件)`);
-
-                document.getElementById('demo-sender-session').innerText = 'WR1O/WR1A';
-                document.getElementById('demo-sender-packets').innerText = `${offerCode.length} chars (1 QR)`;
-                document.getElementById('demo-sender-retry').innerText = `ICE ${decodedOffer.candidateCount} cand`;
-
-                writeDemoLog('[STEP 2] Guest が WR1O を展開・適用し Answer QR (WR1A) を生成中...');
-                await pcGuest.setRemoteDescription({ type: 'offer', sdp: decodedOffer.sdp });
-                const answer = await pcGuest.createAnswer();
-                await pcGuest.setLocalDescription(answer);
-                await waitForIceGathering(pcGuest, 1800);
-
-                const answerCode = WebRtcTransport.encodeSignalPacket(pcGuest.localDescription.sdp, 'answer');
-                const decodedAnswer = WebRtcTransport.decodeSignalPacket(answerCode);
-                if (!decodedAnswer.ok) throw new Error(decodedAnswer.error);
-                writeDemoLog(`[QR ANSWER] 圧縮 WR1A ${answerCode.length}B (ICE候補 ${decodedAnswer.candidateCount}件) -> Host へ適用`);
-
-                await pcHost.setRemoteDescription({ type: 'answer', sdp: decodedAnswer.sdp });
-                await channelOpenPromise;
-
-                document.getElementById('qr-col').classList.remove('is-visible');
-                document.getElementById('duplex-qr-caption').style.display = 'none';
-                webrtcState.phase = 'connected';
-                updateWebRtcStageUi();
-                writeDemoLog('[STEP 3] 実 DTLS/SCTP RTCDataChannel 開通! 64KB+ バイナリ転送を開始...');
-
-                // Measure real RTT via ping/pong
-                const pingStart = performance.now();
-                const rttMs = await new Promise((resolve) => {
-                    const onGuestMsg = (ev) => {
-                        const r = receiver.handleMessage(ev.data, Date.now());
-                        if (r.event === 'ping' && r.pongPacket) dcGuest.send(r.pongPacket);
-                    };
-                    const onHostMsg = (ev) => {
-                        if (typeof ev.data === 'string' && ev.data.includes('"pong"')) {
-                            dcGuest.removeEventListener('message', onGuestMsg);
-                            dcHost.removeEventListener('message', onHostMsg);
-                            resolve(Math.max(0.1, performance.now() - pingStart));
-                        }
-                    };
-                    dcGuest.addEventListener('message', onGuestMsg);
-                    dcHost.addEventListener('message', onHostMsg);
-                    dcHost.send(JSON.stringify({ t: 'ping', ts: Date.now() }));
-                });
-                setWebRtcStat('wrtc-stat-rtt', `RTT ${rttMs.toFixed(1)} ms`, true);
-
-                // Stream payload across the real RTCDataChannel
-                const meta = WebRtcTransport.createTransferMeta(demoPayload.bytes, {
-                    kind: demoPayload.kind,
-                    name: demoPayload.name,
-                    mime: demoPayload.mime
-                });
-                const totalChunks = Math.max(1, Math.ceil(demoPayload.bytes.length / WebRtcTransport.CHUNK_SIZE));
-                const txStart = performance.now();
-
-                const completedEvent = await new Promise((resolve, reject) => {
-                    const timeout = setTimeout(() => reject(new Error('P2P 転送タイムアウト')), 10000);
-                    dcGuest.onmessage = (ev) => {
-                        const evt = receiver.handleMessage(ev.data, Date.now());
-                        if (evt.event === 'progress') {
-                            const pct = Math.min(99, Math.round(evt.ratio * 100));
-                            document.getElementById('progress-fill').style.width = `${pct}%`;
-                            document.getElementById('progress-percent').innerText = `${pct}%`;
-                        } else if (evt.event === 'complete') {
-                            clearTimeout(timeout);
-                            dcGuest.send(evt.ackPacket);
-                            resolve(evt);
-                        }
-                    };
-
-                    (async () => {
-                        dcHost.send(JSON.stringify(meta));
-                        for (let offset = 0; offset < demoPayload.bytes.length; offset += WebRtcTransport.CHUNK_SIZE) {
-                            if (dcHost.bufferedAmount > WebRtcTransport.MAX_BUFFERED_AMOUNT) {
-                                await new Promise(r => setTimeout(r, 10));
-                            }
-                            const end = Math.min(demoPayload.bytes.length, offset + WebRtcTransport.CHUNK_SIZE);
-                            dcHost.send(demoPayload.bytes.slice(offset, end));
-                        }
-                        dcHost.send(JSON.stringify({ t: 'done', id: meta.id, crc32: meta.crc32, size: meta.size }));
-                    })().catch(reject);
-                });
-
-                const elapsedMs = Math.max(1, performance.now() - txStart);
-                const bps = (completedEvent.size * 1000) / elapsedMs;
-
-                setProgressInstant(100, completedEvent.crcOk);
-                recordCompletedTransferTiming(completedEvent.size, elapsedMs);
-                setWebRtcStat('wrtc-stat-rate', `${formatBytes(bps)}/s`, true);
-                setWebRtcStat('wrtc-stat-rtt', `RTT ${rttMs.toFixed(1)}ms · CRC OK`, completedEvent.crcOk);
-                setHeaderState('done', 'DONE');
-                playOpticalTone('done');
-
-                document.getElementById('demo-receiver-progress').innerText = `${totalChunks} / ${totalChunks} chunks`;
-                document.getElementById('demo-receiver-missing').innerText = '0 lost (SCTP)';
-                document.getElementById('demo-receiver-ack').innerText = completedEvent.crcOk ? 'CRC32 OK' : 'CRC32 ERR';
-                document.getElementById('status-label').innerText =
-                    `WebRTC P2P デモ完了 (CRC32 Verified · ${formatBytes(bps)}/s)`;
-
-                writeDemoLog(`[DONE] 実 RTCDataChannel 転送完了: ${completedEvent.name} (${formatBytes(completedEvent.size)} / ${elapsedMs.toFixed(1)}ms / ${formatBytes(bps)}/s / RTT ${rttMs.toFixed(1)}ms / CRC32 Verified)`);
-                renderRestoredResult({
-                    dataBytes: completedEvent.bytes,
-                    text: completedEvent.text !== null ? completedEvent.text : undefined,
-                    name: completedEvent.name,
-                    mime: completedEvent.mime,
-                    compressed: false,
-                    savedRatio: 0,
-                    verified: completedEvent.crcOk,
-                    elapsedMs
-                });
-            } catch (err) {
-                writeDemoLog(`[ERROR] WebRTC デモ失敗: ${err.message}`);
-                setHeaderState('idle', 'ERROR');
-                document.getElementById('status-label').innerText = `WebRTC デモ失敗: ${err.message}`;
-            } finally {
-                if (pcHost) try { pcHost.close(); } catch (_) { }
-                if (pcGuest) try { pcGuest.close(); } catch (_) { }
-                webrtcState.demoPcs = [];
-            }
         }
 
         document.addEventListener('keydown', (e) => {

@@ -238,4 +238,32 @@ test('8-patch Calibration Chart + mergeCalibrations locks accurate unmixing and 
     decoded.push(res.data);
   }
   assert.deepEqual(decoded, [p0, p1, p2]);
+  assert.ok(lockedCal.channelScores && lockedCal.channelScores.r >= 40 && lockedCal.channelScores.g >= 40 && lockedCal.channelScores.b >= 40);
+});
+
+test('ColorMultiplex.enhanceChannelForQr rescues a low-contrast glare-washed channel for jsQR', () => {
+  const text = 'FT1|glare1|0|1|32|32|AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=|12345678';
+  const m = makeQrMatrix(text);
+  const qr = ColorMultiplex.composeRgbQrRgba([m, m, m], 320, { inverted: false, includeCalBar: false });
+  const W = qr.width;
+  const H = qr.height;
+
+  // Apply severe diagonal lighting glare + low-contrast compression (simulates washed-out Blue channel on tilted phone)
+  const washed = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const idx = (y * W + x) * 4;
+      const base = qr.data[idx] > 128 ? 1 : 0;
+      const glare = 60 + ((x + y) / (W + H)) * 165; // strong 60..225 diagonal lighting ramp
+      const v = Math.max(0, Math.min(255, Math.round(glare + (base ? 14 : -14))));
+      washed[idx] = v;
+      washed[idx + 1] = v;
+      washed[idx + 2] = v;
+      washed[idx + 3] = 255;
+    }
+  }
+
+  const enhanced = ColorMultiplex.enhanceChannelForQr(washed, W, H);
+  const res = jsQR(enhanced, W, H, { inversionAttempts: 'dontInvert' });
+  assert.ok(res && res.data === text, 'enhanceChannelForQr should recover QR despite steep glare ramp & low contrast');
 });

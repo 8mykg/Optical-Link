@@ -309,13 +309,19 @@
             cR[2], cG[2], cB[2]
         ];
 
-        // Compute diagonal purity (channel separation score 0..100)
+        // Compute per-channel diagonal purity (0..100 each) & overall channel separation score
+        const toScore = (diag) => Math.max(0, Math.min(100, Math.round(((diag - 0.333) / 0.667) * 100)));
         const rDiag = cR[0] > 0 ? cR[0] / Math.max(1, Math.abs(cR[0]) + Math.abs(cR[1]) + Math.abs(cR[2])) : 0;
         const gDiag = cG[1] > 0 ? cG[1] / Math.max(1, Math.abs(cG[0]) + Math.abs(cG[1]) + Math.abs(cG[2])) : 0;
         const bDiag = cB[2] > 0 ? cB[2] / Math.max(1, Math.abs(cB[0]) + Math.abs(cB[1]) + Math.abs(cB[2])) : 0;
+        const channelScores = {
+            r: toScore(rDiag),
+            g: toScore(gDiag),
+            b: toScore(bDiag)
+        };
         const rawPurity = (rDiag + gDiag + bDiag) / 3;
         // Ideal pure RGB has rawPurity = 1.0; uniform gray has 0.333
-        const qualityScore = Math.max(0, Math.min(100, Math.round(((rawPurity - 0.333) / 0.667) * 100)));
+        const qualityScore = toScore(rawPurity);
 
         // Try exact inverse first; if off-diagonal gain would amplify noise > 3.6x, progressively blend M toward diag(M)
         let invM = null;
@@ -367,7 +373,7 @@
             }
         }
 
-        return { invMatrix: invM, qualityScore: qualityScore };
+        return { invMatrix: invM, qualityScore: qualityScore, channelScores: channelScores };
     }
 
     /**
@@ -516,6 +522,7 @@
             basis: { cR, cG, cB },
             invMatrix: built.invMatrix,
             qualityScore: built.qualityScore,
+            channelScores: built.channelScores,
             isDarkDominant: darkPixCount > sampleCount * 0.55,
             samples: { rN, gN, bN }
         };
@@ -560,6 +567,7 @@
             basis: { cR, cG, cB },
             invMatrix: built.invMatrix,
             qualityScore: built.qualityScore,
+            channelScores: built.channelScores,
             isDarkDominant: darkVotes > valid.length * 0.5
         };
     }
@@ -660,13 +668,74 @@
         };
     }
 
+    /**
+     * Fast O(W*H) Integral-Image Local Illumination Flattening & Adaptive Contrast Rescue
+     * for a single separated grayscale RGBA channel.
+     * Cancels uneven room glare, screen viewing-angle vignetting, and low-contrast Blue/Red channels
+     * so jsQR / BarcodeDetector can lock onto finder patterns cleanly.
+     */
+    function enhanceChannelForQr(rgba, width, height, options = {}) {
+        const w = Math.max(1, Math.floor(width));
+        const h = Math.max(1, Math.floor(height));
+        const len = w * h * 4;
+        const out = (options.reuseBuffer && options.reuseBuffer.length === len)
+            ? options.reuseBuffer
+            : new Uint8ClampedArray(len);
+        const radius = Math.max(8, Math.min(40, Math.floor(options.radius || (Math.min(w, h) / 13))));
+        const gain = Math.max(1.2, Math.min(5.0, Number(options.gain) || 2.8));
+
+        // 2D summed-area table (stride = w + 1)
+        const stride = w + 1;
+        const sat = new Uint32Array(stride * (h + 1));
+        for (let y = 0; y < h; y++) {
+            let rowSum = 0;
+            const satRow = (y + 1) * stride;
+            const satPrev = y * stride;
+            const pixRow = y * w;
+            for (let x = 0; x < w; x++) {
+                rowSum += rgba[(pixRow + x) * 4];
+                sat[satRow + x + 1] = sat[satPrev + x + 1] + rowSum;
+            }
+        }
+
+        for (let y = 0; y < h; y++) {
+            const y0 = y > radius ? y - radius : 0;
+            const y1 = (y + radius + 1) < h ? (y + radius + 1) : h;
+            const dy = y1 - y0;
+            const r0 = y0 * stride;
+            const r1 = y1 * stride;
+            const pixRow = y * w;
+
+            for (let x = 0; x < w; x++) {
+                const x0 = x > radius ? x - radius : 0;
+                const x1 = (x + radius + 1) < w ? (x + radius + 1) : w;
+                const area = dy * (x1 - x0);
+                const sum = sat[r1 + x1] - sat[r0 + x1] - sat[r1 + x0] + sat[r0 + x0];
+                const localMean = sum / area;
+
+                const idx = (pixRow + x) * 4;
+                const val = rgba[idx];
+                let v = Math.round(128 + (val - localMean) * gain);
+                if (v < 0) v = 0;
+                else if (v > 255) v = 255;
+
+                out[idx] = v;
+                out[idx + 1] = v;
+                out[idx + 2] = v;
+                out[idx + 3] = 255;
+            }
+        }
+        return out;
+    }
+
     const ColorMultiplex = {
         invert3x3: invert3x3,
         composeRgbQrRgba: composeRgbQrRgba,
         renderCalibrationChartRgba: renderCalibrationChartRgba,
         estimateColorCalibration: estimateColorCalibration,
         mergeCalibrations: mergeCalibrations,
-        extractRgbChannels: extractRgbChannels
+        extractRgbChannels: extractRgbChannels,
+        enhanceChannelForQr: enhanceChannelForQr
     };
 
     if (typeof module !== 'undefined' && module.exports) {

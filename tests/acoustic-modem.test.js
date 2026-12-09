@@ -296,3 +296,171 @@ test('AcousticModem midhigh band (5.8-9.7 kHz) decodes cleanly under room noise 
   assert.equal(out.length, 1);
   assert.deepEqual(out[0].payload, payload);
 });
+
+test('AcousticModem 33-byte P-256 point compression round-trips cleanly with real WebCrypto ECDH & AES-256-GCM', async () => {
+  const keyA = await Fountain.generateEcdhKeyPair();
+  const keyB = await Fountain.generateEcdhKeyPair();
+
+  const compA = AcousticModem.compressP256PublicKeyB64u(keyA.publicKeyB64u);
+  const compB = AcousticModem.compressP256PublicKeyB64u(keyB.publicKeyB64u);
+  assert.equal(compA.length, 33);
+  assert.equal(compB.length, 33);
+
+  const restoredA = AcousticModem.decompressP256PublicKeyToB64u(compA);
+  const restoredB = AcousticModem.decompressP256PublicKeyToB64u(compB);
+  assert.equal(restoredA, keyA.publicKeyB64u);
+  assert.equal(restoredB, keyB.publicKeyB64u);
+
+  const sessA = await Fountain.deriveEcdhSessionKey(keyA, restoredB);
+  const sessB = await Fountain.deriveEcdhSessionKey(keyB, restoredA);
+  assert.equal(sessA.safetyCode, sessB.safetyCode);
+});
+
+test('AcousticModem Duplex ARQ + 33B ECDH E2EE transfers encrypted payload end-to-end over noisy reverberant PCM', async () => {
+  const sampleRate = 48000;
+  const demodA = new AcousticModem.AcousticDemodulator({ sampleRate, band: 'audible', symbolMs: 24 });
+  const demodB = new AcousticModem.AcousticDemodulator({ sampleRate, band: 'audible', symbolMs: 24 });
+
+  const txOverRoom = (frameBytes, rxDemod, seed) => {
+    const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+      sampleRate,
+      band: 'audible',
+      symbolMs: 24,
+      gain: 0.55
+    });
+    const noisy = simulateRoomAudio(mod.pcm, sampleRate, {
+      noiseAmp: 0.025,
+      echoGain: 0.18,
+      clockDrift: 0.0002,
+      seed
+    });
+    return rxDemod.pushSamples(noisy);
+  };
+
+  // 1. Acoustic ECDH handshake via compact 54-byte PING control frames
+  const keyA = await Fountain.generateEcdhKeyPair();
+  const keyB = await Fountain.generateEcdhKeyPair();
+
+  const pingA = AcousticModem.encodeAcousticControlFrame({
+    ctrlType: 'PING',
+    peerId: 'host01',
+    seenPeerId: '',
+    isSenderRole: true,
+    pubKeyB64u: keyA.publicKeyB64u
+  });
+  assert.equal(pingA.length, 54);
+  const rxPingB = txOverRoom(pingA, demodB, 101);
+  assert.equal(rxPingB.length, 1);
+  assert.equal(rxPingB[0].kind, 'control');
+  assert.equal(rxPingB[0].ctrlType, 'PING');
+  assert.equal(rxPingB[0].peerId, 'host01');
+  assert.equal(rxPingB[0].pubKeyB64u, keyA.publicKeyB64u);
+
+  const sessB = await Fountain.deriveEcdhSessionKey(keyB, rxPingB[0].pubKeyB64u);
+
+  const pingB = AcousticModem.encodeAcousticControlFrame({
+    ctrlType: 'PING',
+    peerId: 'peer02',
+    seenPeerId: 'host01',
+    hasPeerKey: true,
+    pubKeyB64u: keyB.publicKeyB64u
+  });
+  const rxPingA = txOverRoom(pingB, demodA, 202);
+  assert.equal(rxPingA.length, 1);
+  assert.equal(rxPingA[0].seenPeerId, 'host01');
+  assert.equal(rxPingA[0].hasPeerKey, true);
+  const sessA = await Fountain.deriveEcdhSessionKey(keyA, rxPingA[0].pubKeyB64u);
+  assert.equal(sessA.safetyCode, sessB.safetyCode);
+
+  // 2. Encrypt payload with AES-256-GCM, drop seq #1, recover via Acoustic ACK-P selective repeat -> ACK-D -> FIN
+  const secretText = 'Acoustic Duplex E2EE Secret Message — 音だけで鍵交換・選択再送・暗号化完了!';
+  const packed = await Fountain.packEnvelope(Fountain.utf8Encode(secretText), {
+    name: 'secret-audio.txt',
+    mime: 'text/plain;charset=utf-8',
+    compress: false,
+    encryption: { mode: 'ecdh', aesKey: sessA.aesKey, safetyCode: sessA.safetyCode }
+  });
+  const sid = AcousticModem.createAcousticSessionId();
+  const encoder = new Fountain.FountainEncoder(packed.envelope, { blockSize: 24, sessionId: sid });
+  const arqSender = new Fountain.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 1 });
+  const decoder = new Fountain.FountainDecoder();
+
+  let droppedOnce = false;
+  for (let round = 0; round < 30 && !arqSender.delivered; round++) {
+    // Burst of 2 droplets
+    for (let b = 0; b < 2 && !decoder.isComplete(); b++) {
+      const d = arqSender.nextDroplet();
+      if (!droppedOnce && d.isSystematic && d.seq === 1) {
+        droppedOnce = true;
+        continue; // Simulate packet lost in room noise
+      }
+      const rawBlk = new Uint8Array(encoder.blockSize);
+      for (let i = 0; i < d.indices.length; i++) {
+        const blk = encoder.blocks[d.indices[i]];
+        for (let j = 0; j < rawBlk.length; j++) rawBlk[j] ^= blk[j];
+      }
+      const frame = AcousticModem.encodeAcousticDropletFrame({
+        sessionId: sid,
+        seq: d.seq,
+        K: d.K,
+        totalBytes: d.totalBytes,
+        payload: rawBlk
+      });
+      const rx = txOverRoom(frame, demodB, 300 + round * 10 + b);
+      assert.equal(rx.length, 1);
+      decoder.addPacket({
+        sessionId: rx[0].sessionId,
+        seq: rx[0].seq,
+        K: rx[0].K,
+        totalBytes: rx[0].totalBytes,
+        blockSize: rx[0].blockSize,
+        payload: rx[0].payload,
+        indices: Fountain.getDropletIndices(rx[0].sessionId, rx[0].seq, rx[0].K)
+      });
+    }
+
+    if (decoder.isComplete()) {
+      const restored = await Fountain.unpackEnvelope(decoder.assembledEnvelope, { aesKey: sessB.aesKey });
+      assert.equal(restored.encrypted, true);
+      assert.equal(restored.verified, true);
+      assert.equal(Fountain.utf8Decode(restored.data), secretText);
+
+      const ackDone = AcousticModem.encodeAcousticControlFrame({
+        ctrlType: 'ACK',
+        sessionId: sid,
+        isDone: true,
+        solvedCount: encoder.K,
+        K: encoder.K,
+        dataCrc32Hex: restored.outerCrc32
+      });
+      const rxAckD = txOverRoom(ackDone, demodA, 900);
+      assert.equal(rxAckD.length, 1);
+      assert.equal(rxAckD[0].isDone, true);
+      const evt = arqSender.handleAck(Fountain.buildAckPacket(sid, 'D', encoder.K, encoder.K, { dataCrc32: rxAckD[0].dataCrc32Hex }));
+      assert.equal(evt.event, 'delivered');
+
+      const finFrame = AcousticModem.encodeAcousticControlFrame({ ctrlType: 'FIN', sessionId: sid });
+      const rxFin = txOverRoom(finFrame, demodB, 901);
+      assert.equal(rxFin.length, 1);
+      assert.equal(rxFin[0].ctrlType, 'FIN');
+    } else {
+      const missing = decoder.getConfirmedMissingIndices(6);
+      const ackProg = AcousticModem.encodeAcousticControlFrame({
+        ctrlType: 'ACK',
+        sessionId: sid,
+        isDone: false,
+        solvedCount: decoder.solved.size,
+        K: encoder.K,
+        missing
+      });
+      const rxAckP = txOverRoom(ackProg, demodA, 700 + round);
+      assert.equal(rxAckP.length, 1);
+      assert.equal(rxAckP[0].ctrlType, 'ACK');
+      assert.equal(rxAckP[0].isDone, false);
+      arqSender.handleAck(Fountain.buildAckPacket(sid, 'P', rxAckP[0].solvedCount, rxAckP[0].K, { missing: rxAckP[0].missing }));
+    }
+  }
+
+  assert.equal(arqSender.delivered, true);
+  assert.ok(arqSender.selectiveRetryCount >= 1, 'Expected selective retransmission of dropped block #2');
+});
