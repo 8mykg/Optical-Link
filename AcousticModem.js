@@ -23,6 +23,14 @@
             dataBaseHz: 1880,
             dataStepHz: 160
         },
+        midhigh: {
+            id: 'midhigh',
+            label: '中高域・控えめ (5.8–9.7 kHz)',
+            preamble: [5840, 9680],
+            clock: [6080, 6280],
+            dataBaseHz: 6560,
+            dataStepHz: 180
+        },
         ultrasonic: {
             id: 'ultrasonic',
             label: '高域・静音 (13.3–17.2 kHz)',
@@ -292,32 +300,42 @@
     }
 
     /**
-     * Synthesize a dual-band stepped 16-tone calibration probe (~5.4 seconds):
-     * - 0.50s quiet ambient floor reference
-     * - 2.10s Audible band 16-tone stepped sweep (measures exact per-tone room/speaker EQ!)
-     * - 0.35s quiet gap
-     * - 2.10s Near-Ultrasonic band 16-tone stepped sweep
-     * - 0.35s quiet tail
-     * Long enough for relaxed 2-device operation while giving exact per-tone EQ & SNR per band.
+     * Synthesize a 3-band stepped 16-tone calibration probe (~5.4 seconds):
+     * - 0.45s quiet ambient floor reference
+     * - 1.44s Audible band 16-tone stepped sweep (90ms/tone)
+     * - 0.25s gap
+     * - 1.44s Mid-High band 16-tone stepped sweep (6.5–9.3 kHz)
+     * - 0.25s gap
+     * - 1.44s Near-Ultrasonic band 16-tone stepped sweep (14.0–16.8 kHz)
+     * - 0.25s quiet tail
      */
     function modulateCalibrationSweepPcm(options = {}) {
         const sampleRate = Math.max(16000, Math.floor(Number(options.sampleRate) || 48000));
         const gain = Math.max(0.05, Math.min(0.85, Number(options.gain) || 0.55));
         const seg = (sec) => Math.round(sampleRate * sec);
 
-        const toneSamples = seg(0.11); // 110ms per tone step (16 tones = 1.76s + preamble/clock = 2.09s)
-        const sQuiet1 = seg(0.50);
-        const sGap = seg(0.35);
-        const sQuiet2 = seg(0.35);
+        const toneSamples = seg(0.09);
+        const sQuiet1 = seg(0.45);
+        const sGap = seg(0.25);
+        const sQuiet2 = seg(0.25);
 
         const audFreqs = Array.from(getDataFrequencies(BANDS.audible));
+        const midFreqs = Array.from(getDataFrequencies(BANDS.midhigh));
         const ultFreqs = Array.from(getDataFrequencies(BANDS.ultrasonic));
-        const total = sQuiet1 + (audFreqs.length * toneSamples) + sGap + (ultFreqs.length * toneSamples) + sQuiet2;
+        const total = sQuiet1
+            + (audFreqs.length * toneSamples) + sGap
+            + (midFreqs.length * toneSamples) + sGap
+            + (ultFreqs.length * toneSamples) + sQuiet2;
         const pcm = new Float32Array(total);
 
         let pos = sQuiet1;
         for (let i = 0; i < audFreqs.length; i++) {
             synthesizeToneInto(pcm, pos, toneSamples, audFreqs[i], gain * 0.85, 0, 0, sampleRate, 0.12);
+            pos += toneSamples;
+        }
+        pos += sGap;
+        for (let i = 0; i < midFreqs.length; i++) {
+            synthesizeToneInto(pcm, pos, toneSamples, midFreqs[i], gain * 0.85, 0, 0, sampleRate, 0.12);
             pos += toneSamples;
         }
         pos += sGap;
@@ -334,16 +352,17 @@
     }
 
     /**
-     * Analyze recorded calibration PCM (typically 6 seconds) to estimate:
-     * - Per-band ambient noise floor (10th percentile, safe against reverb!)
-     * - Per-band SNR (dB) and relative ultrasonic response
-     * - 16-tone equalization weights (`audibleEq`, `ultrasonicEq`) to flatten speaker/mic/room comb notches!
+     * Analyze recorded calibration PCM (typically 6 seconds) across all 3 bands (Audible / Mid-High / Ultrasonic):
+     * - Per-band ambient noise floor (10th percentile)
+     * - Per-band SNR (dB) and relative response vs Audible
+     * - 16-tone equalization weights per band (`audibleEq`, `midhighEq`, `ultrasonicEq`)
      */
     function analyzeBandCalibration(pcmSamples, sampleRate) {
         const fs = Math.max(16000, Math.floor(Number(sampleRate) || 48000));
-        const winSize = Math.max(256, Math.round(fs * 0.045)); // 45ms windows
+        const winSize = Math.max(256, Math.round(fs * 0.045));
         const step = Math.max(128, Math.floor(winSize * 0.5));
         const audFreqs = getDataFrequencies(BANDS.audible);
+        const midFreqs = getDataFrequencies(BANDS.midhigh);
         const ultFreqs = getDataFrequencies(BANDS.ultrasonic);
 
         let sumSq = 0;
@@ -354,25 +373,29 @@
         const rmsDb = Math.round(20 * Math.log10(Math.max(1e-6, rms)));
 
         const audToneMax = new Float64Array(16);
+        const midToneMax = new Float64Array(16);
         const ultToneMax = new Float64Array(16);
         const audFrameMax = [];
+        const midFrameMax = [];
         const ultFrameMax = [];
 
         for (let pos = 0; pos + winSize <= pcmSamples.length; pos += step) {
-            let maxA = 0;
+            let maxA = 0, maxM = 0, maxU = 0;
             for (let k = 0; k < 16; k++) {
-                const p = goertzelPower(pcmSamples, pos, winSize, audFreqs[k], fs);
-                if (p > audToneMax[k]) audToneMax[k] = p;
-                if (p > maxA) maxA = p;
+                const pa = goertzelPower(pcmSamples, pos, winSize, audFreqs[k], fs);
+                if (pa > audToneMax[k]) audToneMax[k] = pa;
+                if (pa > maxA) maxA = pa;
+
+                const pm = goertzelPower(pcmSamples, pos, winSize, midFreqs[k], fs);
+                if (pm > midToneMax[k]) midToneMax[k] = pm;
+                if (pm > maxM) maxM = pm;
+
+                const pu = goertzelPower(pcmSamples, pos, winSize, ultFreqs[k], fs);
+                if (pu > ultToneMax[k]) ultToneMax[k] = pu;
+                if (pu > maxU) maxU = pu;
             }
             audFrameMax.push(maxA);
-
-            let maxU = 0;
-            for (let k = 0; k < 16; k++) {
-                const p = goertzelPower(pcmSamples, pos, winSize, ultFreqs[k], fs);
-                if (p > ultToneMax[k]) ultToneMax[k] = p;
-                if (p > maxU) maxU = p;
-            }
+            midFrameMax.push(maxM);
             ultFrameMax.push(maxU);
         }
 
@@ -383,26 +406,31 @@
             return Math.max(1e-11, sorted[idx]);
         };
 
-        // 10th percentile accurately captures true quiet room floor even when probe occupies >50% of recording
         const audNoise = percentile(audFrameMax, 0.10);
         const audPeak = percentile(audFrameMax, 0.94);
+        const midNoise = percentile(midFrameMax, 0.10);
+        const midPeak = percentile(midFrameMax, 0.94);
         const ultNoise = percentile(ultFrameMax, 0.10);
         const ultPeak = percentile(ultFrameMax, 0.94);
 
         const audibleSnrDb = Math.max(0, Math.round(10 * Math.log10(audPeak / audNoise)));
+        const midhighSnrDb = Math.max(0, Math.round(10 * Math.log10(midPeak / midNoise)));
         const ultrasonicSnrDb = Math.max(0, Math.round(10 * Math.log10(ultPeak / ultNoise)));
         const ultrasonicRelativeDb = Math.round(10 * Math.log10(ultPeak / Math.max(1e-11, audPeak)));
+
         const audibleOk = audibleSnrDb >= 8 && audPeak > 2e-8;
+        const midhighOk = midhighSnrDb >= 8 && midPeak > 2e-8 && midPeak >= audPeak * 0.20;
         const ultrasonicOk = ultrasonicSnrDb >= 8 && ultPeak > 2e-8 && ultPeak >= audPeak * 0.15;
 
         let recommendedBand = 'audible';
         if (ultrasonicOk && ultrasonicSnrDb >= 14) {
             recommendedBand = 'ultrasonic';
+        } else if (midhighOk && midhighSnrDb >= 14 && midPeak >= audPeak * 0.35) {
+            recommendedBand = 'midhigh';
         } else if (audibleOk) {
             recommendedBand = 'audible';
         }
 
-        // Compute clamped 16-tone EQ inverse-power multipliers (0.35x .. 3.5x) to compensate room/speaker notches
         const buildEq = (toneMaxArr, noiseVal) => {
             const eq = new Float32Array(16);
             const sorted = Array.from(toneMaxArr).sort((a, b) => a - b);
@@ -419,20 +447,27 @@
         };
 
         const audibleNoiseFloor = Math.max(1e-8, Math.min(2e-4, audNoise * 2.5));
+        const midhighNoiseFloor = Math.max(1e-8, Math.min(2e-4, midNoise * 2.5));
         const ultrasonicNoiseFloor = Math.max(1e-8, Math.min(2e-4, ultNoise * 2.5));
 
         return {
             rmsDb: rmsDb,
             audibleSnrDb: audibleSnrDb,
+            midhighSnrDb: midhighSnrDb,
             ultrasonicSnrDb: ultrasonicSnrDb,
             ultrasonicRelativeDb: ultrasonicRelativeDb,
             audibleOk: audibleOk,
+            midhighOk: midhighOk,
             ultrasonicOk: ultrasonicOk,
             recommendedBand: recommendedBand,
-            noiseFloor: recommendedBand === 'ultrasonic' ? ultrasonicNoiseFloor : audibleNoiseFloor,
+            noiseFloor: recommendedBand === 'ultrasonic'
+                ? ultrasonicNoiseFloor
+                : (recommendedBand === 'midhigh' ? midhighNoiseFloor : audibleNoiseFloor),
             audibleNoiseFloor: audibleNoiseFloor,
+            midhighNoiseFloor: midhighNoiseFloor,
             ultrasonicNoiseFloor: ultrasonicNoiseFloor,
             audibleEq: buildEq(audToneMax, audNoise),
+            midhighEq: buildEq(midToneMax, midNoise),
             ultrasonicEq: buildEq(ultToneMax, ultNoise)
         };
     }

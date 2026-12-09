@@ -268,3 +268,31 @@ test('AcousticModem soft-decision CRC32 rescue recovers a frame with an impulsiv
   assert.deepEqual(decoded[0].payload, payload);
   assert.ok(demod.getStats().rescuedFrames >= 1, 'Expected soft-decision rescue counter to increment');
 });
+
+test('AcousticModem midhigh band (5.8-9.7 kHz) decodes cleanly under room noise and echo', () => {
+  const sampleRate = 48000;
+  const payload = new Uint8Array(24);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 23 + 9) & 0xff;
+  const frame = AcousticModem.encodeAcousticDropletFrame({
+    sessionId: 'ac6096',
+    seq: 0,
+    K: 1,
+    totalBytes: 24,
+    payload
+  });
+  const mod = AcousticModem.modulateFrameToPcm(frame, {
+    sampleRate,
+    band: 'midhigh',
+    symbolMs: 24,
+    gain: 0.55
+  });
+  const noisy = simulateRoomAudio(mod.pcm, sampleRate, {
+    noiseAmp: 0.03,
+    echoGain: 0.18,
+    clockDrift: 0.0002
+  });
+  const demod = new AcousticModem.AcousticDemodulator({ sampleRate, band: 'midhigh', symbolMs: 24 });
+  const out = demod.pushSamples(noisy);
+  assert.equal(out.length, 1);
+  assert.deepEqual(out[0].payload, payload);
+});
