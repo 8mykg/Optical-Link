@@ -464,3 +464,55 @@ test('AcousticModem Duplex ARQ + 33B ECDH E2EE transfers encrypted payload end-t
   assert.equal(arqSender.delivered, true);
   assert.ok(arqSender.selectiveRetryCount >= 1, 'Expected selective retransmission of dropped block #2');
 });
+
+test('AcousticModem preserves requestAck (EOB) flag on droplets and rescues corrupted 54B PING+KEY control frame', async () => {
+  const sampleRate = 48000;
+  const payload = new Uint8Array(24);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 11 + 5) & 0xff;
+
+  // 1. Verify EOB (requestAck) flag round-trips cleanly over PCM without altering blockSize
+  const dNoAck = AcousticModem.encodeAcousticDropletFrame({ sessionId: 'ac1234', seq: 0, K: 2, totalBytes: 48, requestAck: false, payload });
+  const dWithAck = AcousticModem.encodeAcousticDropletFrame({ sessionId: 'ac1234', seq: 1, K: 2, totalBytes: 48, requestAck: true, payload });
+  const mod0 = AcousticModem.modulateFrameToPcm(dNoAck, { sampleRate, band: 'audible', symbolMs: 24, gain: 0.55 });
+  const mod1 = AcousticModem.modulateFrameToPcm(dWithAck, { sampleRate, band: 'audible', symbolMs: 24, gain: 0.55 });
+  const combined = new Float32Array(mod0.pcm.length + mod1.pcm.length);
+  combined.set(mod0.pcm, 0);
+  combined.set(mod1.pcm, mod0.pcm.length);
+
+  const demod = new AcousticModem.AcousticDemodulator({ sampleRate, band: 'audible', symbolMs: 24 });
+  const rx = demod.pushSamples(combined);
+  assert.equal(rx.length, 2);
+  assert.equal(rx[0].blockSize, 24);
+  assert.equal(rx[0].requestAck, false);
+  assert.equal(rx[1].blockSize, 24);
+  assert.equal(rx[1].requestAck, true);
+
+  // 2. Corrupt 1 symbol inside a 54-byte PING+33B-P256-key control frame and confirm soft-decision rescue recovers it!
+  const key = await Fountain.generateEcdhKeyPair();
+  const pingFrame = AcousticModem.encodeAcousticControlFrame({
+    ctrlType: 'PING',
+    peerId: 'host99',
+    seenPeerId: '',
+    isSenderRole: true,
+    pubKeyB64u: key.publicKeyB64u
+  });
+  const modPing = AcousticModem.modulateFrameToPcm(pingFrame, { sampleRate, band: 'audible', symbolMs: 32, gain: 0.55 });
+  const corrupted = new Float32Array(modPing.pcm);
+  const targetNibbleIdx = 40;
+  const origNibble = (targetNibbleIdx % 2 === 0)
+    ? ((pingFrame[targetNibbleIdx >> 1] >>> 4) & 0x0f)
+    : (pingFrame[targetNibbleIdx >> 1] & 0x0f);
+  const wrongNibble = (origNibble + 5) & 0x0f;
+  const wrongFreq = AcousticModem.BANDS.audible.dataBaseHz + wrongNibble * AcousticModem.BANDS.audible.dataStepHz;
+  const corruptOff = Math.round(sampleRate * 0.04) + (6 + targetNibbleIdx) * modPing.symbolSamples;
+  for (let i = 0; i < modPing.symbolSamples && corruptOff + i < corrupted.length; i++) {
+    // Inject a guaranteed wrong-frequency tone stronger than the original symbol
+    corrupted[corruptOff + i] += Math.sin((2 * Math.PI * wrongFreq * i) / sampleRate) * 0.65;
+  }
+  const demodCtrl = new AcousticModem.AcousticDemodulator({ sampleRate, band: 'audible', symbolMs: 32 });
+  const rescuedPing = demodCtrl.pushSamples(corrupted);
+  assert.equal(rescuedPing.length, 1);
+  assert.equal(rescuedPing[0].ctrlType, 'PING');
+  assert.equal(rescuedPing[0].pubKeyB64u, key.publicKeyB64u);
+  assert.ok(demodCtrl.getStats().rescuedFrames >= 1);
+});

@@ -1605,42 +1605,94 @@
             width: auto;
         }
 
-        /* Experimental Mode Row & Acoustic FSK Modem Stage */
-        .exp-mode-row {
-            margin-top: 6px;
+        /* Unified Mode Switchboard & Single Duplex Button */
+        .mode-switchboard {
             display: flex;
+            flex-direction: column;
             gap: 6px;
+            padding: 6px;
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
         }
 
-        .exp-mode-btn {
-            flex: 1 1 auto;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 7px;
-            height: 34px;
-            padding: 0 10px;
+        .mode-switchboard .segmented {
+            background: var(--bg);
+        }
+
+        .mode-switchboard .seg-btn {
+            min-height: 36px;
+            font-size: 12.5px;
+            padding: 0 8px;
+        }
+
+        .mode-switchboard .seg-btn.is-exp .exp-badge {
+            font-size: 9px;
+            padding: 1px 4px;
+            margin-left: 2px;
+        }
+
+        .mode-switchboard .seg-btn.is-exp.active {
+            background: rgba(217, 119, 6, 0.16);
+            color: var(--text);
+            box-shadow: inset 0 0 0 1px rgba(217, 119, 6, 0.55);
+        }
+
+        .duplex-toggle-btn {
+            margin-top: 8px;
+            width: 100%;
+            height: 38px;
+            padding: 0 12px;
             border-radius: var(--radius-sm);
-            border: 1px dashed rgba(217, 119, 6, 0.55);
-            background: rgba(217, 119, 6, 0.045);
+            border: 1px solid var(--border-strong);
+            background: var(--surface);
             color: var(--text-secondary);
-            font-size: 12px;
+            font-size: 12.5px;
             font-weight: 500;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
             cursor: pointer;
             transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
         }
 
-        .exp-mode-btn:hover {
-            border-color: var(--status-warn);
+        .duplex-toggle-btn:hover:not(:disabled) {
+            border-color: var(--text-muted);
             color: var(--text);
         }
 
-        .exp-mode-btn.active {
-            border-style: solid;
-            border-color: var(--status-warn);
-            background: rgba(217, 119, 6, 0.14);
+        .duplex-toggle-btn.active {
+            border-color: var(--status-ok);
+            background: var(--status-ok-bg);
             color: var(--text);
             font-weight: 600;
+        }
+
+        .duplex-toggle-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            min-width: 0;
+        }
+
+        .duplex-toggle-pill {
+            font-family: var(--font-mono);
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            padding: 2px 8px;
+            border-radius: 999px;
+            border: 1px solid var(--border-strong);
+            background: var(--bg);
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .duplex-toggle-btn.active .duplex-toggle-pill {
+            border-color: var(--status-ok);
+            background: var(--status-ok);
+            color: #ffffff;
         }
 
         .acoustic-stage {
@@ -2308,54 +2360,69 @@
                         </div>
 
                         <div class="field">
-                            <label>通信モード</label>
-                            <div class="segmented segmented-3">
-                                <button type="button" class="seg-btn active" id="btn-mode-send" onclick="setMode('send')">
-                                    <svg class="ico" viewBox="0 0 24 24">
-                                        <path d="M12 19V5"></path>
-                                        <path d="m5 12 7-7 7 7"></path>
-                                    </svg>
-                                    送信
-                                </button>
-                                <button type="button" class="seg-btn" id="btn-mode-receive" onclick="setMode('receive')">
-                                    <svg class="ico" viewBox="0 0 24 24">
-                                        <path d="M12 5v14"></path>
-                                        <path d="m19 12-7 7-7-7"></path>
-                                    </svg>
-                                    受信
-                                </button>
-                                <button type="button" class="seg-btn" id="btn-mode-duplex" onclick="setMode('duplex')">
+                            <label>通信方式・役割</label>
+                            <div class="mode-switchboard">
+                                <div class="segmented segmented-3" id="transport-medium-group" role="group" aria-label="通信方式">
+                                    <button type="button" class="seg-btn active" id="btn-medium-qr" onclick="setTransportMedium('qr')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                                            <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                                            <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                                            <path d="M14 14h3v3h-3z"></path>
+                                            <path d="M19 19h2v2h-2z"></path>
+                                        </svg>
+                                        <span>QRコード</span>
+                                    </button>
+                                    <button type="button" class="seg-btn is-exp" id="btn-medium-color" onclick="setTransportMedium('color_qr')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <circle cx="12" cy="8.5" r="4.5"></circle>
+                                            <circle cx="8.5" cy="14.5" r="4.5"></circle>
+                                            <circle cx="15.5" cy="14.5" r="4.5"></circle>
+                                        </svg>
+                                        <span>カラーQR</span>
+                                        <span class="exp-badge">EXP</span>
+                                    </button>
+                                    <button type="button" class="seg-btn is-exp" id="btn-medium-acoustic" onclick="setTransportMedium('acoustic')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <path d="M9 18V5l12-2v13"></path>
+                                            <circle cx="6" cy="18" r="3"></circle>
+                                            <circle cx="18" cy="16" r="3"></circle>
+                                        </svg>
+                                        <span>音通信</span>
+                                        <span class="exp-badge">EXP</span>
+                                    </button>
+                                </div>
+                                <div class="segmented" id="transfer-role-group" role="group" aria-label="送受信の役割">
+                                    <button type="button" class="seg-btn active" id="btn-role-send" onclick="setTransferRole('send')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <path d="M12 19V5"></path>
+                                            <path d="m5 12 7-7 7 7"></path>
+                                        </svg>
+                                        <span>送信側</span>
+                                    </button>
+                                    <button type="button" class="seg-btn" id="btn-role-receive" onclick="setTransferRole('receive')">
+                                        <svg class="ico" viewBox="0 0 24 24">
+                                            <path d="M12 5v14"></path>
+                                            <path d="m19 12-7 7-7-7"></path>
+                                        </svg>
+                                        <span>受信側</span>
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="button" class="duplex-toggle-btn" id="btn-duplex-toggle" onclick="toggleDuplexMode()" aria-pressed="false">
+                                <span class="duplex-toggle-left">
                                     <svg class="ico" viewBox="0 0 24 24">
                                         <path d="M7 16V4m0 0-4 4m4-4 4 4"></path>
                                         <path d="M17 8v12m0 0 4-4m-4 4-4-4"></path>
                                     </svg>
-                                    双方向 (ARQ)
-                                </button>
-                            </div>
-                            <div class="exp-mode-row">
-                                <button type="button" class="exp-mode-btn" id="btn-mode-acoustic" onclick="setMode('acoustic')">
-                                    <svg class="ico" viewBox="0 0 24 24">
-                                        <path d="M9 18V5l12-2v13"></path>
-                                        <circle cx="6" cy="18" r="3"></circle>
-                                        <circle cx="18" cy="16" r="3"></circle>
-                                    </svg>
-                                    <span>音響モデム (FSK 音通信)</span>
-                                    <span class="exp-badge">EXPERIMENTAL</span>
-                                </button>
-                            </div>
+                                    <span id="duplex-toggle-label">双方向モード (ARQ 選択再送 + E2EE 鍵交換)</span>
+                                </span>
+                                <span class="duplex-toggle-pill" id="duplex-toggle-pill">OFF</span>
+                            </button>
                         </div>
 
                         <div id="duplex-info-banner" style="display:none;" class="field">
-                            <label>双方向リンク開始時の役割（通信中は操作不要）</label>
-                            <div class="segmented" id="duplex-role-group">
-                                <button type="button" class="seg-btn active" id="btn-duplex-role-sender" onclick="setDuplexRole('sender')">
-                                    送信側 (相互認識で自動送信)
-                                </button>
-                                <button type="button" class="seg-btn" id="btn-duplex-role-receiver" onclick="setDuplexRole('receiver')">
-                                    受信側 (自動受信・ACK応答)
-                                </button>
-                            </div>
-                            <div class="hint-text" id="duplex-role-hint" style="margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                            <div class="hint-text" id="duplex-role-hint" style="margin-top:0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
                                 送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。
                             </div>
                             <label class="checkbox-row" style="margin-top:8px;">
@@ -2457,18 +2524,15 @@
                                     <span>Gzip 自動圧縮を有効にする（小さくなる場合のみ適用）</span>
                                 </label>
 
-                                <div class="exp-box" id="rgb-tx-box">
+                                <div class="exp-box" id="rgb-tx-box" style="display:none;">
                                     <div class="exp-header">
-                                        <label class="checkbox-row" style="margin:0;">
-                                            <input type="checkbox" id="rgb-multiplex-checkbox" onchange="handleTxRgbToggle()">
-                                            <span>RGB カラー多重送信 (3ch 合成)</span>
-                                        </label>
+                                        <strong style="font-size:12px; color:var(--text);">RGB カラー多重送信 (3ch 合成)</strong>
                                         <span class="exp-badge">EXPERIMENTAL</span>
                                     </div>
                                     <div class="exp-warn-note">
-                                        実験的機能: カメラの色解像度（YUV 4:2:0）・画面色域・照明に強く依存するため、通常の白黒 QR より読み取り精度が不安定になります。実用転送は標準（白黒）モードを推奨します。
+                                        実験的機能: カメラの色解像度（YUV 4:2:0）・画面色域・照明に強く依存するため、通常の白黒 QR より読み取り精度が不安定になります。実用転送は標準の「QRコード」モードを推奨します。
                                     </div>
-                                    <div class="rgb-subpanel" id="rgb-tx-suboptions" style="display:none;">
+                                    <div class="rgb-subpanel" id="rgb-tx-suboptions" style="display:flex;">
                                         <div class="field" style="margin:0;">
                                             <label for="rgb-density-select">RGB 専用ドット太さ・誤り訂正</label>
                                             <select id="rgb-density-select" onchange="refreshFileEstimate()">
@@ -2540,23 +2604,9 @@
                                 </div>
                             </div>
 
-                            <div class="field">
-                                <label>音響モデム役割</label>
-                                <div class="segmented segmented-3" id="acoustic-role-group">
-                                    <button type="button" class="seg-btn active" id="btn-acoustic-send" onclick="setAcousticRole('send')">送信 (音)</button>
-                                    <button type="button" class="seg-btn" id="btn-acoustic-receive" onclick="setAcousticRole('receive')">受信 (マイク)</button>
-                                    <button type="button" class="seg-btn" id="btn-acoustic-duplex" onclick="setAcousticRole('duplex')">双方向 (ARQ)</button>
-                                </div>
-                            </div>
-
                             <div id="acoustic-duplex-banner" style="display:none;" class="field">
-                                <label>音響双方向リンクの役割（半二重ターン制・自動送受信）</label>
-                                <div class="segmented" id="acoustic-duplex-role-group">
-                                    <button type="button" class="seg-btn active" id="btn-ac-duplex-sender" onclick="setAcousticDuplexRole('sender')">送信側 (相互認識で自動送信)</button>
-                                    <button type="button" class="seg-btn" id="btn-ac-duplex-receiver" onclick="setAcousticDuplexRole('receiver')">受信側 (自動受信・ACK応答)</button>
-                                </div>
-                                <div class="hint-text" id="acoustic-duplex-role-hint" style="margin-top:8px; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
-                                    スピーカー再生中はマイクを自動ミュート（エコー遮断）し、2台が交互に音で相互認識・選択再送 ACK・CRC32 配送確認まで自動完了します。
+                                <div class="hint-text" id="acoustic-duplex-role-hint" style="margin-top:0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
+                                    送信側が PING で開始し、受信側が応答する無衝突ターン制（スピーカー再生中エコー遮断付き）で、相互認識・選択再送 ACK・CRC32 配送確認まで自動完了します。
                                 </div>
                                 <label class="checkbox-row" style="margin-top:8px;">
                                     <input type="checkbox" id="acoustic-e2ee-checkbox" checked>
@@ -2671,18 +2721,15 @@
                                 </div>
                             </div>
 
-                            <div class="exp-box" id="recv-rgb-group" style="margin-bottom:14px;">
+                            <div class="exp-box" id="recv-rgb-group" style="display:none; margin-bottom:14px;">
                                 <div class="exp-header">
-                                    <label class="checkbox-row" style="margin:0;">
-                                        <input type="checkbox" id="recv-rgb-checkbox" onchange="handleRecvRgbToggle()">
-                                        <span>RGB カラー多重受信 (3ch 色分離)</span>
-                                    </label>
+                                    <strong style="font-size:12px; color:var(--text);">RGB カラー多重受信 (3ch 色分離 + グレア補正)</strong>
                                     <span class="exp-badge">EXPERIMENTAL</span>
                                 </div>
                                 <div class="exp-warn-note" id="recv-rgb-hint">
                                     実験的機能: 送信側で「色キャリブレーション用チャート」を表示し、カメラを向けた状態で下の「キャリブレーション計測」を行うと 3×3 色分離行列をロックできます（白黒 QR・制御 QR も自動認識）。
                                 </div>
-                                <div class="rgb-subpanel" id="rgb-rx-suboptions" style="display:none;">
+                                <div class="rgb-subpanel" id="rgb-rx-suboptions" style="display:flex;">
                                     <div class="field" style="margin:0;">
                                         <label>送信側 QR の配色極性</label>
                                         <div class="segmented segmented-3" id="rgb-polarity-group">
@@ -3417,21 +3464,32 @@
             rescueHits: 0
         };
 
+        // Unified Transport Switchboard State (Single Source of Truth)
+        let transportMedium = 'qr'; // 'qr' | 'color_qr' | 'acoustic'
+        let transferRole = 'send';  // 'send' | 'receive'
+        let isDuplexEnabled = false;
+
         function isRgbTxEnabled() {
-            const cb = document.getElementById('rgb-multiplex-checkbox');
-            return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
+            return Boolean(
+                transportMedium === 'color_qr'
+                && transferRole === 'send'
+                && typeof ColorMultiplex !== 'undefined'
+            );
         }
 
         function isRgbRxEnabled() {
-            if (currentMode === 'duplex' && duplexRole === 'sender') return false;
-            const cb = document.getElementById('recv-rgb-checkbox');
-            return Boolean(cb && cb.checked && typeof ColorMultiplex !== 'undefined');
+            return Boolean(
+                transportMedium === 'color_qr'
+                && transferRole === 'receive'
+                && typeof ColorMultiplex !== 'undefined'
+            );
         }
 
-        function getEffectiveRgbTxConfig() {
+        function getEffectiveRgbTxConfig(forceRgb = false) {
             const rawBlockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
             const levelL = typeof QRCode !== 'undefined' ? QRCode.CorrectLevel.L : 1;
-            if (!isRgbTxEnabled()) {
+            const useRgb = (forceRgb || isRgbTxEnabled()) && typeof ColorMultiplex !== 'undefined';
+            if (!useRgb) {
                 return { rgb: false, blockSize: rawBlockSize, correctLevel: levelL, eccLabel: 'L' };
             }
             const density = (document.getElementById('rgb-density-select') && document.getElementById('rgb-density-select').value) || 'balanced';
@@ -3447,21 +3505,15 @@
         }
 
         function handleTxRgbToggle() {
-            const enabled = isRgbTxEnabled();
-            const sub = document.getElementById('rgb-tx-suboptions');
-            if (sub) sub.style.display = enabled ? 'flex' : 'none';
-            if (!enabled && rgbCalibrationState.chartActive) {
+            if (!isRgbTxEnabled() && rgbCalibrationState.chartActive) {
                 hideRgbCalibrationChart();
             }
             refreshFileEstimate();
         }
 
         function handleRecvRgbToggle() {
-            const enabled = isRgbRxEnabled();
-            const sub = document.getElementById('rgb-rx-suboptions');
-            if (sub) sub.style.display = enabled ? 'flex' : 'none';
             if (isRunning) {
-                log(`[RGB] カラー多重受信 (3ch 色分離・実験): ${enabled ? 'ON' : 'OFF'}`);
+                log(`[RGB] カラー多重受信 (3ch 色分離・実験): ${isRgbRxEnabled() ? 'ON' : 'OFF'}`);
             }
         }
 
@@ -3509,9 +3561,8 @@
 
         function startRgbCalibrationCapture() {
             if (!isRgbRxEnabled()) {
-                const cb = document.getElementById('recv-rgb-checkbox');
-                if (cb) cb.checked = true;
-                handleRecvRgbToggle();
+                alert('先に上のスイッチで「カラーQR」＋「受信側」を選んでください。');
+                return;
             }
             if (!isRunning) {
                 alert('先に「受信開始」または「双方向リンク開始」でカメラを起動し、送信側のカラーチャートまたはカラーQRにカメラを向けてから押してください。');
@@ -3925,124 +3976,210 @@
             if (label) label.innerText = text;
         }
 
-        function setDuplexRole(role) {
-            duplexRole = role === 'receiver' ? 'receiver' : 'sender';
-            const isSender = duplexRole === 'sender';
-            const btnSend = document.getElementById('btn-duplex-role-sender');
-            const btnRecv = document.getElementById('btn-duplex-role-receiver');
-            if (btnSend) btnSend.classList.toggle('active', isSender);
-            if (btnRecv) btnRecv.classList.toggle('active', !isSender);
+        function setTransportMedium(medium) {
+            transportMedium = (medium === 'color_qr' || medium === 'acoustic') ? medium : 'qr';
+            syncTransportUi();
+        }
 
-            const hint = document.getElementById('duplex-role-hint');
-            if (hint) {
-                hint.innerHTML = isSender
+        function setTransferRole(role) {
+            transferRole = role === 'receive' ? 'receive' : 'send';
+            syncTransportUi();
+        }
+
+        function toggleDuplexMode() {
+            isDuplexEnabled = !isDuplexEnabled;
+            syncTransportUi();
+        }
+
+        function setDuplexRole(role) {
+            transferRole = role === 'receiver' ? 'receive' : 'send';
+            syncTransportUi();
+        }
+
+        function setMode(mode) {
+            if (mode === 'acoustic') {
+                transportMedium = 'acoustic';
+            } else if (mode === 'duplex') {
+                if (transportMedium === 'acoustic') transportMedium = 'qr';
+                isDuplexEnabled = true;
+            } else if (mode === 'receive') {
+                if (transportMedium === 'acoustic') transportMedium = 'qr';
+                transferRole = 'receive';
+                isDuplexEnabled = false;
+            } else {
+                if (transportMedium === 'acoustic') transportMedium = 'qr';
+                transferRole = 'send';
+                isDuplexEnabled = false;
+            }
+            syncTransportUi();
+        }
+
+        function syncTransportUi() {
+            const isAcoustic = transportMedium === 'acoustic';
+            const isColorQr = transportMedium === 'color_qr';
+            const isOptical = !isAcoustic;
+            const isSender = transferRole === 'send';
+            const isRecv = !isSender;
+            const isDuplex = Boolean(isDuplexEnabled);
+
+            // Synchronize legacy internal state variables used across transmission engines
+            duplexRole = isSender ? 'sender' : 'receiver';
+            currentMode = isAcoustic ? 'acoustic' : (isDuplex ? 'duplex' : (isSender ? 'send' : 'receive'));
+            if (typeof acousticState !== 'undefined') {
+                acousticState.role = isDuplex ? 'duplex' : (isSender ? 'send' : 'receive');
+                acousticState.duplexRole = duplexRole;
+            }
+
+            if (rgbCalibrationState.chartActive && !(isColorQr && isSender)) {
+                hideRgbCalibrationChart({ restoreStage: true });
+            }
+
+            // 1. Update Unified Switchboard & Single Duplex Toggle Button
+            const btnMedQr = document.getElementById('btn-medium-qr');
+            const btnMedColor = document.getElementById('btn-medium-color');
+            const btnMedAcoustic = document.getElementById('btn-medium-acoustic');
+            if (btnMedQr) btnMedQr.classList.toggle('active', transportMedium === 'qr');
+            if (btnMedColor) btnMedColor.classList.toggle('active', isColorQr);
+            if (btnMedAcoustic) btnMedAcoustic.classList.toggle('active', isAcoustic);
+
+            const btnRoleSend = document.getElementById('btn-role-send');
+            const btnRoleRecv = document.getElementById('btn-role-receive');
+            if (btnRoleSend) btnRoleSend.classList.toggle('active', isSender);
+            if (btnRoleRecv) btnRoleRecv.classList.toggle('active', isRecv);
+
+            const btnDuplex = document.getElementById('btn-duplex-toggle');
+            const duplexPill = document.getElementById('duplex-toggle-pill');
+            const duplexLabel = document.getElementById('duplex-toggle-label');
+            if (btnDuplex) {
+                btnDuplex.classList.toggle('active', isDuplex);
+                btnDuplex.setAttribute('aria-pressed', isDuplex ? 'true' : 'false');
+            }
+            if (duplexPill) duplexPill.innerText = isDuplex ? 'ON' : 'OFF';
+            if (duplexLabel) {
+                duplexLabel.innerText = isAcoustic
+                    ? '双方向モード (音響 ARQ + E2EE 鍵交換)'
+                    : '双方向モード (光学 ARQ + E2EE 鍵交換)';
+            }
+
+            // 2. Optical Duplex Banner vs Acoustic Options
+            const duplexBanner = document.getElementById('duplex-info-banner');
+            if (duplexBanner) duplexBanner.style.display = (isOptical && isDuplex) ? 'block' : 'none';
+            const duplexRoleHint = document.getElementById('duplex-role-hint');
+            if (duplexRoleHint) {
+                duplexRoleHint.innerHTML = isSender
                     ? '送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。'
                     : '受信専用待機としてリンク開始します。相手を認識すると自動で応答QR・選択再送ACK・完了証明を返し、ファイル復元まで無操作で完了します。';
             }
 
-            if (currentMode === 'duplex') {
-                document.getElementById('section-sender-options').style.display = isSender ? 'block' : 'none';
-                document.getElementById('section-receiver-options').classList.toggle('duplex-subsection', isSender);
-                const recvRgbGroup = document.getElementById('recv-rgb-group');
-                if (recvRgbGroup) recvRgbGroup.style.display = isSender ? 'none' : 'block';
-                if (!isSender && rgbCalibrationState.chartActive) {
-                    hideRgbCalibrationChart({ restoreStage: true });
-                }
-                document.getElementById('btn-start-label').innerText = isSender
-                    ? '双方向リンク開始 (自動送信予約)'
-                    : '双方向リンク開始 (受信待機)';
-            }
-        }
+            const autoFpsGroup = document.getElementById('auto-fps-group');
+            if (autoFpsGroup) autoFpsGroup.style.display = (isOptical && isDuplex && isSender) ? 'block' : 'none';
 
-        function setMode(mode) {
-            currentMode = mode;
-            if (rgbCalibrationState.chartActive && (mode === 'receive' || mode === 'acoustic')) {
-                hideRgbCalibrationChart({ restoreStage: true });
-            }
-            document.getElementById('btn-mode-send').classList.toggle('active', mode === 'send');
-            document.getElementById('btn-mode-receive').classList.toggle('active', mode === 'receive');
-            document.getElementById('btn-mode-duplex').classList.toggle('active', mode === 'duplex');
-            const btnAcoustic = document.getElementById('btn-mode-acoustic');
-            if (btnAcoustic) btnAcoustic.classList.toggle('active', mode === 'acoustic');
-
-            const isSend = mode === 'send';
-            const isRecv = mode === 'receive';
-            const isDuplex = mode === 'duplex';
-            const isAcoustic = mode === 'acoustic';
-
-            document.getElementById('duplex-info-banner').style.display = isDuplex ? 'block' : 'none';
-            document.getElementById('auto-fps-group').style.display = isDuplex ? 'block' : 'none';
             const acousticOptions = document.getElementById('section-acoustic-options');
             if (acousticOptions) acousticOptions.style.display = isAcoustic ? 'block' : 'none';
+            const acDuplexBanner = document.getElementById('acoustic-duplex-banner');
+            if (acDuplexBanner) acDuplexBanner.style.display = (isAcoustic && isDuplex) ? 'block' : 'none';
+            const acDuplexHint = document.getElementById('acoustic-duplex-role-hint');
+            if (acDuplexHint) {
+                acDuplexHint.innerText = isSender
+                    ? '送信側が音 PING (+33B ECDH 公開鍵) で呼び掛け、受信側の応答で相互認識・自動暗号化送信・欠損選択再送まで無衝突ターン制で完了します。'
+                    : '受信側は静かに待機し、送信側の音 PING を受けて自動応答。バースト受信後に欠損 ACK と完了 CRC32 を返します（スピーカー再生中は自動エコー遮断）。';
+            }
+            const acOneWayE2ee = document.getElementById('acoustic-oneway-e2ee-group');
+            if (acOneWayE2ee) acOneWayE2ee.style.display = (isAcoustic && !isDuplex && isSender) ? 'block' : 'none';
+            const acRecvPass = document.getElementById('acoustic-recv-passphrase-group');
+            if (acRecvPass) acRecvPass.style.display = (isAcoustic && !isDuplex && isRecv) ? 'block' : 'none';
 
-            document.getElementById('section-sender-options').style.display =
-                (isSend || (isDuplex && duplexRole === 'sender') || (isAcoustic && (acousticState.role === 'send' || (acousticState.role === 'duplex' && acousticState.duplexRole === 'sender'))))
-                    ? 'block' : 'none';
+            // 3. Sender & Receiver Options Visibility
+            const senderSection = document.getElementById('section-sender-options');
+            if (senderSection) senderSection.style.display = isSender ? 'block' : 'none';
+
             const recvSection = document.getElementById('section-receiver-options');
-            recvSection.style.display = (isRecv || isDuplex) ? 'block' : 'none';
-            recvSection.classList.toggle('duplex-subsection', isDuplex && duplexRole === 'sender');
+            if (recvSection) {
+                recvSection.style.display = (isOptical && (isRecv || isDuplex)) ? 'block' : 'none';
+                recvSection.classList.toggle('duplex-subsection', isOptical && isDuplex && isSender);
+            }
 
-            const engineField = document.getElementById('engine-select').closest('.field');
-            const recvProtoField = document.getElementById('recv-protocol-select').closest('.field');
+            const engineSelect = document.getElementById('engine-select');
+            const engineField = engineSelect ? engineSelect.closest('.field') : null;
+            const recvProtoField = document.getElementById('recv-protocol-select')?.closest('.field');
             const qrGridFpsRow = document.getElementById('qr-grid-fps-row');
             const fountainOpts = document.getElementById('fountain-options');
             const classicProto = document.getElementById('classic-protocol-group');
+            const rgbTxBox = document.getElementById('rgb-tx-box');
+            const recvRgbGroup = document.getElementById('recv-rgb-group');
+            const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
+            const recvPassGroup = document.getElementById('recv-passphrase-group');
+            const camPreviewBtn = document.getElementById('btn-cam-preview');
+            const qrThemeField = document.getElementById('qr-theme-field');
 
             if (isAcoustic) {
                 if (engineField) engineField.style.display = 'none';
                 if (fountainOpts) fountainOpts.style.display = 'none';
                 if (classicProto) classicProto.style.display = 'none';
                 if (qrGridFpsRow) qrGridFpsRow.style.display = 'none';
-                setAcousticRole(acousticState.role);
-            } else if (isDuplex) {
-                document.getElementById('engine-select').value = 'fountain';
-                handleEngineChange();
-                if (engineField) engineField.style.display = 'none';
-                if (recvProtoField) recvProtoField.style.display = 'none';
-                if (qrGridFpsRow) qrGridFpsRow.style.display = 'grid';
-                setDuplexRole(duplexRole);
+                if (rgbTxBox) rgbTxBox.style.display = 'none';
+                if (recvRgbGroup) recvRgbGroup.style.display = 'none';
+                if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = 'none';
+                if (recvPassGroup) recvPassGroup.style.display = 'none';
+                if (camPreviewBtn) camPreviewBtn.style.display = 'none';
+                if (qrThemeField) qrThemeField.style.display = 'none';
             } else {
-                if (engineField) engineField.style.display = 'block';
-                if (recvProtoField) recvProtoField.style.display = 'block';
-                if (qrGridFpsRow) qrGridFpsRow.style.display = 'grid';
+                if ((isDuplex || isColorQr) && engineSelect) {
+                    engineSelect.value = 'fountain';
+                }
                 handleEngineChange();
-                document.getElementById('btn-start-label').innerText = '通信開始';
+                if (engineField) engineField.style.display = (isDuplex || isColorQr) ? 'none' : 'block';
+                if (recvProtoField) recvProtoField.style.display = (isDuplex || isColorQr) ? 'none' : 'block';
+                if (qrGridFpsRow) qrGridFpsRow.style.display = 'grid';
+                if (rgbTxBox) rgbTxBox.style.display = (isColorQr && isSender) ? 'block' : 'none';
+                if (recvRgbGroup) recvRgbGroup.style.display = (isColorQr && isRecv) ? 'block' : 'none';
+                if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (!isDuplex && isSender) ? 'block' : 'none';
+                if (recvPassGroup) recvPassGroup.style.display = (!isDuplex && isRecv) ? 'block' : 'none';
+                if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
+                if (qrThemeField) qrThemeField.style.display = (isSender || isDuplex) ? 'block' : 'none';
             }
 
+            // 4. Primary Action & Demo Labels
+            const startLabel = document.getElementById('btn-start-label');
+            if (startLabel) {
+                if (isAcoustic) {
+                    startLabel.innerText = isDuplex
+                        ? (isSender ? '音響双方向リンク開始 (自動送信)' : '音響双方向リンク開始 (受信待機)')
+                        : (isSender ? '音で送信開始' : 'マイクで受信開始');
+                } else if (isDuplex) {
+                    const tag = isColorQr ? 'カラーQR 双方向' : '双方向';
+                    startLabel.innerText = isSender
+                        ? `${tag}リンク開始 (自動送信予約)`
+                        : `${tag}リンク開始 (受信待機)`;
+                } else {
+                    const tag = isColorQr ? 'カラーQR ' : '';
+                    startLabel.innerText = isSender ? `${tag}送信開始` : `${tag}受信開始`;
+                }
+            }
             document.getElementById('btn-stop-label').innerText = isAcoustic
                 ? '音響通信停止'
                 : (isDuplex ? '強制切断' : '通信停止');
             document.getElementById('btn-demo-label').innerText = isAcoustic
-                ? (acousticState.role === 'duplex' ? '音響双方向 ARQ+E2EE デモ (実PCM)' : '音響ループバックデモ (実PCM)')
-                : (isDuplex ? '双方向 ARQ デモ' : 'ループバック通信デモ');
+                ? (isDuplex ? '音響双方向 ARQ+E2EE デモ (実PCM)' : '音響ループバックデモ (実PCM)')
+                : (isDuplex ? '双方向 ARQ デモ' : (isColorQr ? 'カラーQR 3ch ライブデモ' : 'ループバック通信デモ'));
 
-            const oneWayE2eeGroup = document.getElementById('oneway-e2ee-group');
-            const recvPassGroup = document.getElementById('recv-passphrase-group');
-            const recvRgbGroup = document.getElementById('recv-rgb-group');
-            const camPreviewBtn = document.getElementById('btn-cam-preview');
-            const qrThemeField = document.getElementById('qr-theme-field');
-            if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (isDuplex || isAcoustic) ? 'none' : 'block';
-            if (recvPassGroup) recvPassGroup.style.display = isRecv ? 'block' : 'none';
-            if (recvRgbGroup) recvRgbGroup.style.display = (isRecv || (isDuplex && duplexRole === 'receiver')) ? 'block' : 'none';
-            if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
-            if (qrThemeField) qrThemeField.style.display = (isRecv || isAcoustic) ? 'none' : 'block';
-
+            // 5. Stage Visibility
             const acousticStage = document.getElementById('acoustic-stage');
             const placeholder = document.getElementById('viewport-placeholder');
-            if (acousticStage) {
-                acousticStage.classList.toggle('is-visible', isAcoustic);
-            }
+            if (acousticStage) acousticStage.classList.toggle('is-visible', isAcoustic);
             if (isAcoustic) {
                 if (placeholder) placeholder.style.display = 'none';
                 document.getElementById('qr-col').classList.remove('is-visible');
                 document.getElementById('cam-col').classList.remove('is-visible');
-                updateAcousticUiLabels();
-                drawAcousticIdleScope();
+                if (typeof updateAcousticUiLabels === 'function') updateAcousticUiLabels();
+                if (typeof updateAcousticPeerBar === 'function') updateAcousticPeerBar();
+                if (!isRunning && typeof drawAcousticIdleScope === 'function') drawAcousticIdleScope();
             } else if (!isRunning && !rgbCalibrationState.chartActive) {
                 if (placeholder) placeholder.style.display = 'flex';
             }
 
-            if (isRecv || isDuplex) loadCameras(true);
+            if (isOptical && (isRecv || isDuplex)) loadCameras(true);
+            refreshFileEstimate();
         }
 
         function setDataType(type) {
@@ -4316,7 +4453,7 @@
                 }
 
                 const allowCompress = document.getElementById('compress-checkbox').checked;
-                const txCfg = getEffectiveRgbTxConfig();
+                const txCfg = getEffectiveRgbTxConfig(transportMedium === 'color_qr');
                 const blockSize = txCfg.blockSize;
                 const packed = await FountainTransport.packEnvelope(prepared.bytes, {
                     name: prepared.name,
@@ -4414,10 +4551,10 @@
         }
 
         function setDuplexPayloadDisabled(disabled) {
-            // 双方向リンク維持中、モード切替・役割切替・カメラ選択・デモボタンはロックしつつ送信ペイロードのみ制御する
+            // 双方向リンク維持中、通信方式・役割・双方向トグル・カメラ選択・デモボタンはロックしつつ送信ペイロードのみ制御する
             const lockedIds = [
-                'btn-mode-send', 'btn-mode-receive', 'btn-mode-duplex',
-                'btn-duplex-role-sender', 'btn-duplex-role-receiver',
+                'btn-medium-qr', 'btn-medium-color', 'btn-medium-acoustic',
+                'btn-role-send', 'btn-role-receive', 'btn-duplex-toggle',
                 'duplex-e2ee-checkbox', 'camera-select', 'btn-demo-start'
             ];
             lockedIds.forEach(id => {
@@ -4430,7 +4567,7 @@
                 el.disabled = disabled;
             });
 
-            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'recv-rgb-checkbox', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark', 'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle'].forEach(id => {
+            ['btn-roi-full', 'btn-roi-auto', 'btn-roi-center', 'btn-qr-theme-auto', 'btn-qr-theme-light', 'btn-qr-theme-dark', 'btn-rgb-pol-auto', 'btn-rgb-pol-light', 'btn-rgb-pol-dark', 'btn-rgb-cal-capture', 'btn-rgb-cal-reset', 'btn-rgb-preview-toggle'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.disabled = false;
             });
@@ -5504,7 +5641,7 @@
                 return;
             }
 
-            const txCfg = getEffectiveRgbTxConfig();
+            const txCfg = getEffectiveRgbTxConfig(transportMedium === 'color_qr');
             const blockSize = txCfg.blockSize;
             const allowCompress = document.getElementById('compress-checkbox').checked;
             const useRgbDemo = txCfg.rgb;
@@ -6997,7 +7134,7 @@
             const gridInput = document.getElementById('grid-size');
             const fps = clampInt(fpsInput.value, 1, 30, 5);
             const gridSize = clampInt(gridInput.value, 1, 4, 1);
-            const txCfg = getEffectiveRgbTxConfig();
+            const txCfg = getEffectiveRgbTxConfig(transportMedium === 'color_qr');
             const blockSize = txCfg.blockSize;
             const rgbEnabled = txCfg.rgb;
             if (rgbEnabled && rgbCalibrationState.chartActive) {
@@ -7893,7 +8030,7 @@
             const gridInput = document.getElementById('grid-size');
             const fps = clampInt(fpsInput.value, 1, 30, 5);
             const gridSize = clampInt(gridInput.value, 1, 4, 1);
-            const txCfg = getEffectiveRgbTxConfig();
+            const txCfg = getEffectiveRgbTxConfig(transportMedium === 'color_qr');
             const blockSize = txCfg.blockSize;
             const allowCompress = document.getElementById('compress-checkbox').checked;
             fpsInput.value = String(fps);
@@ -8949,6 +9086,7 @@
             duplexRole: 'sender', // 'sender' | 'receiver'
             ctx: null,
             analyser: null,
+            txAnalyser: null,
             micStream: null,
             processor: null,
             activeSource: null,
@@ -8998,24 +9136,8 @@
         }
 
         function setAcousticDuplexRole(role) {
-            acousticState.duplexRole = role === 'receiver' ? 'receiver' : 'sender';
-            const isSender = acousticState.duplexRole === 'sender';
-            const btnS = document.getElementById('btn-ac-duplex-sender');
-            const btnR = document.getElementById('btn-ac-duplex-receiver');
-            if (btnS) btnS.classList.toggle('active', isSender);
-            if (btnR) btnR.classList.toggle('active', !isSender);
-            const hint = document.getElementById('acoustic-duplex-role-hint');
-            if (hint) {
-                hint.innerText = isSender
-                    ? '送信データを用意して開始します。2台が音で相互認識＋E2EE 鍵交換を終えた瞬間に、バースト送信→ACK待機→選択再送まで自動実行します。'
-                    : '受信待機として開始します。送信側と音で相互認識＋E2EE 鍵交換を行い、受信バーストごとに欠損 ACK・完了 CRC32 を自動で返答します。';
-            }
-            if (currentMode === 'acoustic' && acousticState.role === 'duplex') {
-                document.getElementById('section-sender-options').style.display = isSender ? 'block' : 'none';
-                document.getElementById('btn-start-label').innerText = isSender
-                    ? '音響双方向リンク開始 (自動送信)'
-                    : '音響双方向リンク開始 (受信待機)';
-            }
+            transferRole = role === 'receiver' ? 'receive' : 'send';
+            syncTransportUi();
         }
 
         function updateAcousticPeerBar() {
@@ -9082,36 +9204,16 @@
         }
 
         function setAcousticRole(role) {
-            acousticState.role = (role === 'receive' || role === 'duplex') ? role : 'send';
-            const isSend = acousticState.role === 'send';
-            const isRecv = acousticState.role === 'receive';
-            const isDuplex = acousticState.role === 'duplex';
-            const btnSend = document.getElementById('btn-acoustic-send');
-            const btnRecv = document.getElementById('btn-acoustic-receive');
-            const btnDuplex = document.getElementById('btn-acoustic-duplex');
-            if (btnSend) btnSend.classList.toggle('active', isSend);
-            if (btnRecv) btnRecv.classList.toggle('active', isRecv);
-            if (btnDuplex) btnDuplex.classList.toggle('active', isDuplex);
-
-            const duplexBanner = document.getElementById('acoustic-duplex-banner');
-            if (duplexBanner) duplexBanner.style.display = isDuplex ? 'block' : 'none';
-            const oneWayE2ee = document.getElementById('acoustic-oneway-e2ee-group');
-            if (oneWayE2ee) oneWayE2ee.style.display = isSend ? 'block' : 'none';
-            const recvPass = document.getElementById('acoustic-recv-passphrase-group');
-            if (recvPass) recvPass.style.display = isRecv ? 'block' : 'none';
-
-            if (currentMode === 'acoustic') {
-                const showSender = isSend || (isDuplex && acousticState.duplexRole === 'sender');
-                document.getElementById('section-sender-options').style.display = showSender ? 'block' : 'none';
-                document.getElementById('btn-start-label').innerText = isDuplex
-                    ? (acousticState.duplexRole === 'sender' ? '音響双方向リンク開始 (自動送信)' : '音響双方向リンク開始 (受信待機)')
-                    : (isSend ? '音で送信開始' : 'マイクで受信開始');
-                document.getElementById('btn-demo-label').innerText = isDuplex
-                    ? '音響双方向 ARQ+E2EE デモ (実PCM)'
-                    : '音響ループバックデモ (実PCM)';
-                updateAcousticUiLabels();
-                updateAcousticPeerBar();
+            if (role === 'duplex') {
+                isDuplexEnabled = true;
+            } else if (role === 'receive') {
+                isDuplexEnabled = false;
+                transferRole = 'receive';
+            } else {
+                isDuplexEnabled = false;
+                transferRole = 'send';
             }
+            syncTransportUi();
         }
 
         function updateAcousticUiLabels() {
@@ -9233,13 +9335,18 @@
         function startAcousticScopeLoop() {
             if (acousticState.rafId !== null) cancelAnimationFrame(acousticState.rafId);
             const draw = () => {
-                if (!acousticState.analyser || !acousticState.ctx) {
+                const activeAnalyser = (acousticState.duplex && acousticState.duplex.isSpeaking && acousticState.txAnalyser)
+                    ? acousticState.txAnalyser
+                    : acousticState.analyser;
+                if (!activeAnalyser || !acousticState.ctx) {
                     acousticState.rafId = null;
                     return;
                 }
-                const bins = new Uint8Array(acousticState.analyser.frequencyBinCount);
-                acousticState.analyser.getByteFrequencyData(bins);
-                const activeHz = acousticState.demod ? acousticState.demod.getStats().activeFreqHz : 0;
+                const bins = new Uint8Array(activeAnalyser.frequencyBinCount);
+                activeAnalyser.getByteFrequencyData(bins);
+                const activeHz = (acousticState.duplex && acousticState.duplex.isSpeaking)
+                    ? 0
+                    : (acousticState.demod ? acousticState.demod.getStats().activeFreqHz : 0);
                 drawAcousticSpectrumFrame(bins, acousticState.ctx.sampleRate, activeHz);
                 acousticState.rafId = requestAnimationFrame(draw);
             };
@@ -9295,6 +9402,7 @@
                 d.isSpeaking = false;
             }
             acousticState.analyser = null;
+            acousticState.txAnalyser = null;
             acousticState.demod = null;
             acousticState.calibrating = false;
             acousticState.calFinishFn = null;
@@ -9818,18 +9926,28 @@
                 return;
             }
 
+            // Create & resume AudioContext synchronously inside user click gesture (critical for iOS Safari / Chrome!)
+            const ctx = new AudioCtx();
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => { });
+            }
+
             const isSender = acousticState.duplexRole === 'sender';
             let preloaded = null;
             if (isSender) {
                 try {
                     preloaded = await readCurrentSenderPayload();
                 } catch (err) {
+                    try { ctx.close(); } catch (_) { }
                     alert(err.message);
                     return;
                 }
                 if (preloaded.bytes.length > 8192) {
                     const ok = confirm(`選択されたデータは ${formatBytes(preloaded.bytes.length)} です。音響双方向通信は低速のため数分かかります。続行しますか？`);
-                    if (!ok) return;
+                    if (!ok) {
+                        try { ctx.close(); } catch (_) { }
+                        return;
+                    }
                 }
             }
 
@@ -9882,7 +10000,10 @@
                     log(`[WARN] 音響 E2EE 鍵生成をスキップしました: ${err.message}`);
                 }
             }
-            if (!isRunning || myToken !== transmissionToken) return;
+            if (!isRunning || myToken !== transmissionToken) {
+                try { ctx.close(); } catch (_) { }
+                return;
+            }
 
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
@@ -9894,11 +10015,11 @@
                 });
                 if (!isRunning || myToken !== transmissionToken) {
                     stream.getTracks().forEach(t => t.stop());
+                    try { ctx.close(); } catch (_) { }
                     return;
                 }
 
                 const cfg = getAcousticSettings();
-                const ctx = new AudioCtx();
                 if (ctx.state === 'suspended') await ctx.resume();
                 const micSrc = ctx.createMediaStreamSource(stream);
                 const analyser = ctx.createAnalyser();
@@ -9907,6 +10028,12 @@
                 const proc = ctx.createScriptProcessor(2048, 1, 1);
                 const mute = ctx.createGain();
                 mute.gain.value = 0;
+
+                // Isolated TX analyser for scope visualization during playback (never feeds mic demodulator!)
+                const txAnalyser = ctx.createAnalyser();
+                txAnalyser.fftSize = 2048;
+                txAnalyser.smoothingTimeConstant = 0.6;
+                txAnalyser.connect(ctx.destination);
 
                 micSrc.connect(analyser);
                 analyser.connect(proc);
@@ -9932,11 +10059,20 @@
 
                 acousticState.ctx = ctx;
                 acousticState.analyser = analyser;
+                acousticState.txAnalyser = txAnalyser;
                 acousticState.micStream = stream;
                 acousticState.processor = proc;
                 acousticState.demod = demod;
                 startAcousticScopeLoop();
                 updateAcousticPeerBar();
+
+                // Dynamic physical-layer timing derived from symbolMs (zero hardcoded race conditions!)
+                const ECHO_BLANK_MS = 320;      // Mute own mic for 320ms after speaker finishes (room reverb tail)
+                const TURNAROUND_MS = 480;      // Wait 480ms before replying (guaranteed past peer's echo-blanking!)
+                const estimateFrameMs = (byteLen) => Math.round((6 + byteLen * 2) * cfg.symbolMs + 140);
+                const pingReplyDurMs = estimateFrameMs(d.e2eeEnabled ? 54 : 21);
+                const dropletDurMs = estimateFrameMs(11 + cfg.blockSize + 4);
+                const maxAckDurMs = estimateFrameMs(32);
 
                 const playFrameWithBlanking = (frameBytes, stateLabel) => {
                     return new Promise((resolve) => {
@@ -9952,22 +10088,21 @@
                             gain: cfg.gain
                         });
                         d.isSpeaking = true;
-                        // Half-duplex echo-blanking: ignore own mic during speaker playback + 260ms room reverb tail
-                        d.txMuteUntil = performance.now() + mod.durationSec * 1000 + 260;
+                        d.txMuteUntil = performance.now() + mod.durationSec * 1000 + ECHO_BLANK_MS;
                         demod.clearBuffer();
 
                         const audioBuf = ctx.createBuffer(1, mod.pcm.length, ctx.sampleRate);
                         audioBuf.copyToChannel(mod.pcm, 0);
                         const src = ctx.createBufferSource();
                         src.buffer = audioBuf;
-                        src.connect(ctx.destination);
+                        src.connect(txAnalyser);
                         acousticState.activeSource = src;
                         if (stateLabel) setAcousticStat('ac-stat-state', stateLabel, true);
 
                         src.onended = () => {
                             if (acousticState.activeSource === src) acousticState.activeSource = null;
                             d.isSpeaking = false;
-                            d.txMuteUntil = performance.now() + 260;
+                            d.txMuteUntil = performance.now() + ECHO_BLANK_MS;
                             demod.clearBuffer();
                             resolve(true);
                         };
@@ -9975,48 +10110,94 @@
                     });
                 };
 
-                const sendPingBeacon = async () => {
-                    if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching' || d.isSpeaking) return;
-                    const includeKey = Boolean(d.e2eeEnabled && d.localKeyPair && !d.peerHasMyKey);
-                    const pingFrame = AcousticModem.encodeAcousticControlFrame({
-                        ctrlType: 'PING',
-                        peerId: localPeerId,
-                        seenPeerId: d.peerId || '',
-                        isSenderRole: isSender,
-                        hasPeerKey: Boolean(d.sessionAesKey),
-                        pubKeyB64u: includeKey ? d.localKeyPair.publicKeyB64u : null
-                    });
-                    log(`[ACOUSTIC DUPLEX] PING 送信 (${pingFrame.length}B${includeKey ? ' + 33B P-256 鍵' : ''}${d.peerId ? ` -> seen:${d.peerId}` : ''})`);
-                    await playFrameWithBlanking(pingFrame, includeKey ? 'TX PING+KEY' : 'TX PING');
-                    scheduleNextBeacon();
+                // CSMA helper: never interrupt an actively receiving frame!
+                const isChannelBusy = () => demod.state !== 'idle';
+
+                const scheduleSenderPing = (delayMs) => {
+                    if (!isSender) return;
+                    if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                    if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching') return;
+                    d.beaconTimer = setTimeout(async () => {
+                        d.beaconTimer = null;
+                        if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching' || d.isSpeaking) return;
+                        if (isChannelBusy()) {
+                            // Peer reply is currently arriving — defer cleanly!
+                            scheduleSenderPing(700);
+                            return;
+                        }
+                        const includeKey = Boolean(d.e2eeEnabled && d.localKeyPair && !d.peerHasMyKey);
+                        const pingFrame = AcousticModem.encodeAcousticControlFrame({
+                            ctrlType: 'PING',
+                            peerId: localPeerId,
+                            seenPeerId: d.peerId || '',
+                            isSenderRole: true,
+                            hasPeerKey: Boolean(d.sessionAesKey),
+                            pubKeyB64u: includeKey ? d.localKeyPair.publicKeyB64u : null
+                        });
+                        log(`[ACOUSTIC DUPLEX] 送信側 PING 発呼 (${pingFrame.length}B${includeKey ? ' + 33B P-256 鍵' : ''}) — 受信側の応答待機`);
+                        document.getElementById('status-label').innerText = includeKey
+                            ? '音響双方向: 鍵付き PING 送信中 -> 相手の応答待ち...'
+                            : '音響双方向: PING 送信中 -> 相手の応答待ち...';
+                        await playFrameWithBlanking(pingFrame, includeKey ? 'TX PING+KEY' : 'TX PING');
+                        if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching') return;
+                        setAcousticStat('ac-stat-state', 'WAIT PONG', false);
+                        // Wait full peer reply duration + turnaround + safety margin so PINGs NEVER collide!
+                        scheduleSenderPing(TURNAROUND_MS + pingReplyDurMs + 2200);
+                    }, delayMs);
                 };
 
-                const scheduleNextBeacon = (delayMs = null) => {
-                    if (d.beaconTimer !== null) {
-                        clearTimeout(d.beaconTimer);
+                const sendReceiverPingReply = (senderPeerId) => {
+                    if (isSender) return;
+                    if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                    d.beaconTimer = setTimeout(async () => {
                         d.beaconTimer = null;
-                    }
-                    if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'searching') return;
-                    const wait = delayMs !== null ? delayMs : (1800 + Math.floor(Math.random() * 1400));
-                    d.beaconTimer = setTimeout(() => {
-                        d.beaconTimer = null;
-                        sendPingBeacon();
-                    }, wait);
+                        if (!isRunning || myToken !== transmissionToken || !d.active || d.isSpeaking) return;
+                        if (isChannelBusy()) {
+                            sendReceiverPingReply(senderPeerId);
+                            return;
+                        }
+                        const includeKey = Boolean(d.e2eeEnabled && d.localKeyPair);
+                        const replyFrame = AcousticModem.encodeAcousticControlFrame({
+                            ctrlType: 'PING',
+                            peerId: localPeerId,
+                            seenPeerId: senderPeerId,
+                            isSenderRole: false,
+                            hasPeerKey: Boolean(d.sessionAesKey),
+                            pubKeyB64u: includeKey ? d.localKeyPair.publicKeyB64u : null
+                        });
+                        log(`[ACOUSTIC DUPLEX] 受信側 PING 応答 (${replyFrame.length}B${includeKey ? ' + 33B P-256 鍵' : ''}) -> peer:${senderPeerId}`);
+                        document.getElementById('status-label').innerText =
+                            `音響双方向: 応答送信中 (${d.safetyCode ? `E2EE ${d.safetyCode}` : senderPeerId})...`;
+                        await playFrameWithBlanking(replyFrame, includeKey ? 'TX PONG+KEY' : 'TX PONG');
+                        if (!isRunning || myToken !== transmissionToken || !d.active) return;
+                        d.peerSeesMe = true;
+                        d.phase = 'rx_listen';
+                        updateAcousticPeerBar();
+                        setHeaderState('active', 'AUDIO MUTUAL');
+                        setAcousticStat('ac-stat-state', 'LISTENING', true);
+                        document.getElementById('status-label').innerText =
+                            `音響相互認識OK (${senderPeerId}${d.safetyCode ? ` / E2EE ${d.safetyCode}` : ''}) — データ受信待機中...`;
+                    }, TURNAROUND_MS);
                 };
 
                 const startTxBurst = async () => {
                     if (!isRunning || myToken !== transmissionToken || !d.active || !d.arqSender || d.arqSender.delivered) return;
                     if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
+                    if (isChannelBusy()) {
+                        d.waitAckTimer = setTimeout(() => { d.waitAckTimer = null; startTxBurst(); }, 800);
+                        return;
+                    }
                     d.phase = 'tx_burst';
                     updateAcousticPeerBar();
                     setHeaderState('active', d.safetyCode ? 'E2EE AUDIO TX' : 'AUDIO ARQ TX');
 
                     const encoder = d.arqSender.encoder;
-                    const burstSize = Math.min(3, Math.max(1, encoder.K));
+                    const burstSize = Math.min(2, Math.max(1, encoder.K));
                     for (let bi = 0; bi < burstSize; bi++) {
                         if (!isRunning || myToken !== transmissionToken || !d.active || d.arqSender.delivered) return;
                         const droplet = d.arqSender.nextDroplet();
                         if (!droplet) break;
+                        const isLastInBurst = (bi === burstSize - 1);
                         const rawBlk = new Uint8Array(encoder.blockSize);
                         for (let i = 0; i < droplet.indices.length; i++) {
                             const b = encoder.blocks[droplet.indices[i]];
@@ -10027,15 +10208,21 @@
                             seq: droplet.seq,
                             K: droplet.K,
                             totalBytes: droplet.totalBytes,
+                            requestAck: isLastInBurst,
                             payload: rawBlk
                         });
+                        if (fountainSender) {
+                            fountainSender.sentDroplets = d.arqSender.sentCount;
+                            fountainSender.lastActiveIndices = (droplet.indices || []).map(idx => idx + 1);
+                        }
                         const tag = droplet.isSelectiveRetry ? 'ARQ再送' : (droplet.isSystematic ? 'sys' : `LT d=${droplet.degree}`);
                         document.getElementById('status-label').innerText =
-                            `音響双方向送信中 — seq #${droplet.seq} (${tag} / K=${encoder.K})`;
+                            `音響双方向送信中 — seq #${droplet.seq} (${tag} / K=${encoder.K}${isLastInBurst ? ' · ACK要求' : ''})`;
                         setAcousticStat('ac-stat-frames', `${d.arqSender.sentCount} sent / retry ${d.arqSender.selectiveRetryCount}`, true);
+                        updateTransportStatus();
                         await playFrameWithBlanking(frameBytes, droplet.isSelectiveRetry ? 'TX RETRY' : 'TX BURST');
-                        if (bi + 1 < burstSize) {
-                            await new Promise(r => setTimeout(r, 110));
+                        if (!isLastInBurst) {
+                            await new Promise(r => setTimeout(r, 160));
                         }
                     }
 
@@ -10044,13 +10231,22 @@
                     updateAcousticPeerBar();
                     setAcousticStat('ac-stat-state', 'WAIT ACK', false);
                     document.getElementById('status-label').innerText = '受信側からの音響 ACK 応答を待機中...';
-                    d.waitAckTimer = setTimeout(() => {
-                        d.waitAckTimer = null;
-                        if (isRunning && myToken === transmissionToken && d.active && d.phase === 'wait_ack') {
-                            log('[ACOUSTIC ARQ] ACK 応答待ちタイムアウト -> 次バースト送信へ継続');
+
+                    const armWaitAckTimeout = (waitMs) => {
+                        if (d.waitAckTimer !== null) clearTimeout(d.waitAckTimer);
+                        d.waitAckTimer = setTimeout(() => {
+                            d.waitAckTimer = null;
+                            if (!isRunning || myToken !== transmissionToken || !d.active || d.phase !== 'wait_ack') return;
+                            if (isChannelBusy()) {
+                                // ACK is currently mid-decode — extend timeout cleanly instead of interrupting!
+                                armWaitAckTimeout(1800);
+                                return;
+                            }
+                            log('[ACOUSTIC ARQ] ACK 応答なし -> 次バーストを送信します');
                             startTxBurst();
-                        }
-                    }, 3600);
+                        }, waitMs);
+                    };
+                    armWaitAckTimeout(TURNAROUND_MS + maxAckDurMs + 2600);
                 };
 
                 const beginAutoSendAfterMutual = async () => {
@@ -10071,7 +10267,16 @@
                         sessionId: sid
                     });
                     d.txPacked = packed;
-                    d.arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 2 });
+                    d.arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 1 });
+                    fountainSender = {
+                        encoder: encoder,
+                        packed: packed,
+                        sentDroplets: 0,
+                        startedAt: Date.now(),
+                        gridSize: 1,
+                        fps: 1,
+                        rgbMultiplex: false
+                    };
                     d.txHistoryEntryId = appendDuplexHistory({
                         direction: 'OUT',
                         name: payload.name,
@@ -10080,34 +10285,52 @@
                         status: useEcdh ? `音響 ARQ+E2EE 送信中 (${d.safetyCode})` : '音響 ARQ 送信中...'
                     });
                     log(`[ACOUSTIC ARQ TX] 相互認識完了 -> 自動送信開始: ${payload.name} (${formatBytes(packed.wireSize)} / K=${encoder.K}${useEcdh ? ` / E2EE ${d.safetyCode}` : ''})`);
-                    setTimeout(() => { startTxBurst(); }, 420);
+                    // Wait turnaround so receiver's echo-blanking finishes before Burst 1 preamble!
+                    setTimeout(() => { startTxBurst(); }, TURNAROUND_MS + 80);
                 };
 
-                const sendReceiverAck = async (isDone, doneCrcHex = null) => {
-                    if (!isRunning || myToken !== transmissionToken || !d.active || d.isSpeaking) return;
-                    const stats = fountainDecoder.getStats();
-                    const sid = d.rxSessionId || fountainDecoder.sessionId;
-                    if (!sid) return;
-                    const ackFrame = AcousticModem.encodeAcousticControlFrame({
-                        ctrlType: 'ACK',
-                        sessionId: sid,
-                        isDone: Boolean(isDone),
-                        solvedCount: stats.solvedCount,
-                        K: stats.K || 1,
-                        dataCrc32Hex: doneCrcHex || '',
-                        missing: isDone ? [] : fountainDecoder.getConfirmedMissingIndices(6)
-                    });
-                    log(`[ACOUSTIC ARQ RX] ${isDone ? `ACK-DONE (CRC=${doneCrcHex})` : `ACK-P (${stats.solvedCount}/${stats.K})`} を音で返答`);
-                    await playFrameWithBlanking(ackFrame, isDone ? 'TX ACK-D' : 'TX ACK-P');
+                const scheduleReceiverAck = (isDone, doneCrcHex, immediateTurn) => {
+                    if (isSender) return;
+                    if (d.quietGapTimer !== null) { clearTimeout(d.quietGapTimer); d.quietGapTimer = null; }
+                    // Immediate turn (EOB flag set): wait TURNAROUND_MS (480ms).
+                    // Mid-burst (EOB not set): wait full next-droplet duration + safety margin so we NEVER interrupt droplet #2!
+                    const delay = immediateTurn ? TURNAROUND_MS : (dropletDurMs + 1000);
+                    d.quietGapTimer = setTimeout(async () => {
+                        d.quietGapTimer = null;
+                        if (!isRunning || myToken !== transmissionToken || !d.active || d.isSpeaking) return;
+                        if (isChannelBusy()) {
+                            scheduleReceiverAck(isDone, doneCrcHex, true);
+                            return;
+                        }
+                        const stats = fountainDecoder.getStats();
+                        const sid = d.rxSessionId || fountainDecoder.sessionId;
+                        if (!sid) return;
+                        const ackFrame = AcousticModem.encodeAcousticControlFrame({
+                            ctrlType: 'ACK',
+                            sessionId: sid,
+                            isDone: Boolean(isDone),
+                            solvedCount: stats.solvedCount,
+                            K: stats.K || 1,
+                            dataCrc32Hex: doneCrcHex || '',
+                            missing: isDone ? [] : fountainDecoder.getConfirmedMissingIndices(6)
+                        });
+                        log(`[ACOUSTIC ARQ RX] ${isDone ? `ACK-DONE (CRC=${doneCrcHex})` : `ACK-P (${stats.solvedCount}/${stats.K})`} を音で返答`);
+                        await playFrameWithBlanking(ackFrame, isDone ? 'TX ACK-D' : 'TX ACK-P');
+                        if (isRunning && myToken === transmissionToken && d.active) {
+                            setAcousticStat('ac-stat-state', isDone ? 'WAIT FIN' : 'LISTENING', true);
+                        }
+                    }, delay);
                 };
 
-                log(`[ACOUSTIC DUPLEX] 音響双方向リンク開始 (${isSender ? '送信側' : '受信側'} / ${cfg.band} / ${cfg.symbolMs}ms / E2EE=${d.e2eeEnabled ? 'ON' : 'OFF'})`);
+                log(`[ACOUSTIC DUPLEX] 音響双方向リンク開始 (${isSender ? '送信側・呼出' : '受信側・静粛待機'} / ${cfg.band} / ${cfg.symbolMs}ms / E2EE=${d.e2eeEnabled ? 'ON' : 'OFF'})`);
                 document.getElementById('status-label').innerText = isSender
-                    ? '音響双方向: 相手と音で相互認識＋E2EE 鍵交換中...'
-                    : '音響双方向: 相手からの音 PING 待機中...';
+                    ? '音響双方向: 受信側へ音 PING を送信中（相手の応答待機）...'
+                    : '音響双方向: 送信側からの音 PING を静粛待機中...';
 
-                // Stagger initial beacon so sender & receiver don't collide at t=0
-                scheduleNextBeacon(isSender ? 350 : 1900);
+                // Master-Slave collision-free start: ONLY Sender initiates PING beacons; Receiver replies cleanly!
+                if (isSender) {
+                    scheduleSenderPing(400);
+                }
 
                 proc.onaudioprocess = async (ev) => {
                     if (!isRunning || myToken !== transmissionToken || !d.active) return;
@@ -10127,7 +10350,6 @@
                         if (f.kind === 'control') {
                             if (f.ctrlType === 'PING') {
                                 if (!f.peerId || f.peerId === localPeerId) continue;
-                                const isNewPeer = d.peerId !== f.peerId;
                                 d.peerId = f.peerId;
                                 if (f.seenPeerId === localPeerId) d.peerSeesMe = true;
                                 if (f.hasPeerKey) d.peerHasMyKey = true;
@@ -10144,22 +10366,20 @@
                                 }
                                 updateAcousticPeerBar();
 
-                                const e2eeReady = !d.e2eeEnabled || Boolean(d.sessionAesKey);
-                                const needReply = isNewPeer || !f.seenPeerId || (d.e2eeEnabled && !f.hasPeerKey);
-                                if (needReply && d.phase === 'searching') {
-                                    scheduleNextBeacon(320);
-                                }
-                                if (d.peerId && d.peerSeesMe && e2eeReady && d.phase === 'searching') {
-                                    if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
-                                    playOpticalTone('link');
-                                    setHeaderState('active', 'AUDIO MUTUAL');
-                                    if (isSender) {
+                                if (!isSender) {
+                                    // Receiver: reply cleanly to Sender's PING after TURNAROUND_MS (even if retrying!)
+                                    sendReceiverPingReply(f.peerId);
+                                } else {
+                                    // Sender: once Receiver replies with seenPeerId === localPeerId (+ key if E2EE), start sending!
+                                    if (d.e2eeEnabled && d.peerSeesMe && !f.pubKeyB64u && !d.sessionAesKey) {
+                                        log('[ACOUSTIC WARN] 受信側の E2EE 設定が OFF です。双方の E2EE 設定を揃えてください。');
+                                        document.getElementById('status-label').innerText = 'E2EE 設定不一致: 受信側でも E2EE を有効にしてください';
+                                    }
+                                    const e2eeReady = !d.e2eeEnabled || Boolean(d.sessionAesKey);
+                                    if (d.peerSeesMe && e2eeReady && d.phase === 'searching') {
+                                        if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                                        setHeaderState('active', 'AUDIO MUTUAL');
                                         await beginAutoSendAfterMutual();
-                                    } else {
-                                        d.phase = 'rx_listen';
-                                        updateAcousticPeerBar();
-                                        document.getElementById('status-label').innerText =
-                                            `音響相互認識OK (${d.peerId}${d.safetyCode ? ` / E2EE ${d.safetyCode}` : ''}) — 受信待機中...`;
                                     }
                                 }
                             } else if (f.ctrlType === 'ACK' && isSender && d.arqSender) {
@@ -10175,6 +10395,8 @@
                                 if (evt && evt.event === 'delivered') {
                                     d.phase = 'done';
                                     updateAcousticPeerBar();
+                                    // Wait turnaround before sending FIN so receiver finishes its own echo-blanking
+                                    await new Promise(r => setTimeout(r, TURNAROUND_MS));
                                     const finFrame = AcousticModem.encodeAcousticControlFrame({ ctrlType: 'FIN', sessionId: f.sessionId });
                                     await playFrameWithBlanking(finFrame, 'TX FIN');
                                     playOpticalTone('done');
@@ -10190,12 +10412,16 @@
                                     }
                                     return;
                                 } else if (evt) {
+                                    const pct = Math.min(99, Math.round((f.solvedCount / Math.max(1, f.K)) * 100));
+                                    setProgressInstant(pct, false);
                                     log(`[ACOUSTIC ARQ] ACK-P 受信 (${f.solvedCount}/${f.K} / 欠損=[${f.missing.map(x => x + 1).join(',') || 'なし'}]) -> 次バースト送信`);
-                                    setTimeout(() => { startTxBurst(); }, 280);
+                                    setTimeout(() => { startTxBurst(); }, TURNAROUND_MS);
                                 }
                             } else if (f.ctrlType === 'FIN' && !isSender) {
+                                if (d.quietGapTimer !== null) { clearTimeout(d.quietGapTimer); d.quietGapTimer = null; }
                                 d.phase = 'done';
                                 updateAcousticPeerBar();
+                                playOpticalTone('done');
                                 log('[ACOUSTIC ARQ RX] 送信側から FIN を受信 — 双方向セッション完了');
                                 if (document.getElementById('acoustic-auto-disconnect-checkbox')?.checked) {
                                     stopTransmission({ preserveCompletion: true, finalHeaderText: 'DONE' });
@@ -10209,13 +10435,15 @@
                         if (isSender) continue;
                         if (d.completedRxSessions.has(f.sessionId)) {
                             if (d.rxDoneOuterCrc) {
-                                await sendReceiverAck(true, d.rxDoneOuterCrc);
+                                scheduleReceiverAck(true, d.rxDoneOuterCrc, Boolean(f.requestAck));
                             }
                             continue;
                         }
                         if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
+                        d.peerSeesMe = true;
                         d.phase = 'rx_listen';
                         d.rxSessionId = f.sessionId;
+                        updateAcousticPeerBar();
                         const res = fountainDecoder.addPacket({
                             sessionId: f.sessionId,
                             seq: f.seq,
@@ -10226,12 +10454,10 @@
                             indices: FountainTransport.getDropletIndices(f.sessionId, f.seq, f.K)
                         });
                         if (res && res.accepted) {
-                            log(`[ACOUSTIC ARQ RX] droplet seq=#${f.seq} (${res.stats.solvedCount}/${res.stats.K})`);
+                            log(`[ACOUSTIC ARQ RX] droplet seq=#${f.seq} (${res.stats.solvedCount}/${res.stats.K}${f.requestAck ? ' · EOB' : ''})`);
                             document.getElementById('status-label').innerText =
                                 `音響双方向受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks`;
                             updateTransportStatus();
-
-                            if (d.quietGapTimer !== null) { clearTimeout(d.quietGapTimer); d.quietGapTimer = null; }
 
                             if (res.isComplete) {
                                 d.completedRxSessions.add(f.sessionId);
@@ -10243,11 +10469,10 @@
                                     const outerCrc = restored.outerCrc32 || restored.meta.crc32;
                                     d.rxDoneOuterCrc = outerCrc;
                                     lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 OK';
-                                    playOpticalTone('done');
                                     recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                                     document.getElementById('status-label').innerText = restored.encrypted
-                                        ? `音響双方向 復号・復元完了 (E2EE ${restored.safetyCode || ''} + CRC32)`
-                                        : '音響双方向 復元完了 (CRC32 Verified)';
+                                        ? `音響双方向 復号・復元完了 (E2EE ${restored.safetyCode || ''} + CRC32) — 完了ACK返送中`
+                                        : '音響双方向 復元完了 (CRC32 Verified) — 完了ACK返送中';
                                     renderRestoredResult({
                                         dataBytes: restored.data,
                                         name: restored.meta.name,
@@ -10268,21 +10493,20 @@
                                         dataBytes: restored.data,
                                         status: restored.encrypted ? `音響 E2EE+CRC32 (${d.safetyCode || 'GCM'})` : '音響 ARQ CRC32 OK'
                                     });
-                                    await sendReceiverAck(true, outerCrc);
+                                    // Wait turnaround (or burst end) before sending ACK-D so Sender's mic isn't muted!
+                                    scheduleReceiverAck(true, outerCrc, Boolean(f.requestAck));
                                 } catch (err) {
                                     log(`[ERROR] 音響双方向復号エラー: ${err.message}`);
                                 }
                             } else {
-                                // Wait for quiet gap at end of sender burst (~680ms) then reply with compact ACK-P
-                                d.quietGapTimer = setTimeout(() => {
-                                    d.quietGapTimer = null;
-                                    sendReceiverAck(false);
-                                }, 680);
+                                // Only reply immediately when EOB (requestAck) flag is set; otherwise fallback after full next droplet!
+                                scheduleReceiverAck(false, null, Boolean(f.requestAck));
                             }
                         }
                     }
                 };
             } catch (err) {
+                try { ctx.close(); } catch (_) { }
                 stopTransmission();
                 alert('マイクの起動に失敗しました: ' + err.message);
             }
@@ -10777,6 +11001,7 @@
                 applyTheme('light');
             }
             handleEngineChange();
+            syncTransportUi();
             setRoiMode('auto');
             setQrThemeMode(qrThemeMode);
             updateSoundToggleUi();

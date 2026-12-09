@@ -247,9 +247,10 @@
             ? droplet.payload
             : new Uint8Array(droplet.payload);
         const blockSize = payload.length;
-        if (blockSize < 16 || blockSize > 255) {
-            throw new Error(`Acoustic droplet blockSize must be 16..255 (got ${blockSize})`);
+        if (blockSize < 16 || blockSize > 127) {
+            throw new Error(`Acoustic droplet blockSize must be 16..127 (got ${blockSize})`);
         }
+        const requestAck = Boolean(droplet.requestAck);
         const totalBytes = Math.max(1, Math.min(65535, Number(droplet.totalBytes) || blockSize));
         const K = Math.max(1, Math.min(65535, Number(droplet.K) || 1));
         const seq = Math.max(0, Math.min(65535, Number(droplet.seq) || 0));
@@ -268,7 +269,8 @@
         frame[7] = K & 0xff;
         frame[8] = (totalBytes >>> 8) & 0xff;
         frame[9] = totalBytes & 0xff;
-        frame[10] = blockSize & 0xff;
+        // Bit 7 of blockSize byte carries End-Of-Burst (requestAck) flag for collision-free half-duplex ARQ!
+        frame[10] = (blockSize & 0x7f) | (requestAck ? 0x80 : 0);
         frame.set(payload, HEADER_BYTES);
 
         const crc = crc32Bytes(frame, HEADER_BYTES + blockSize);
@@ -292,7 +294,9 @@
         const seq = (bytes[4] << 8) | bytes[5];
         const K = (bytes[6] << 8) | bytes[7];
         const totalBytes = (bytes[8] << 8) | bytes[9];
-        const blockSize = bytes[10];
+        const rawBlockByte = bytes[10];
+        const requestAck = Boolean(rawBlockByte & 0x80);
+        const blockSize = rawBlockByte & 0x7f;
 
         const expectedLen = HEADER_BYTES + blockSize + CRC_BYTES;
         if (blockSize < 16 || bytes.length < expectedLen) return null;
@@ -316,6 +320,7 @@
             K: K,
             totalBytes: totalBytes,
             blockSize: blockSize,
+            requestAck: requestAck,
             payload: bytes.slice(HEADER_BYTES, HEADER_BYTES + blockSize)
         };
     }
@@ -950,8 +955,8 @@
             }
             order.sort((a, b) => a.margin - b.margin);
 
-            // Pass 1: Single-symbol flip to runner-up tone across top 8 weakest symbols
-            const singleLimit = Math.min(8, order.length);
+            // Pass 1: Single-symbol flip to runner-up tone across weakest symbols (wider search for control/PING frames)
+            const singleLimit = Math.min(isCtrl ? 12 : 8, order.length);
             for (let a = 0; a < singleLimit; a++) {
                 const { idx, second } = order[a];
                 const orig = work[idx];
@@ -961,8 +966,8 @@
                 work[idx] = orig;
             }
 
-            // Pass 2: Full 16-value sweep on top 3 weakest symbols (handles deep notch / burst hit)
-            const fullLimit = Math.min(3, order.length);
+            // Pass 2: Full 16-value sweep on weakest symbols (handles deep notch / burst hit)
+            const fullLimit = Math.min(isCtrl ? 4 : 3, order.length);
             for (let a = 0; a < fullLimit; a++) {
                 const { idx } = order[a];
                 const orig = work[idx];
@@ -975,8 +980,8 @@
                 work[idx] = orig;
             }
 
-            // Pass 3: Simultaneous 2-symbol runner-up flips across top 5 weakest symbols (10 pairs)
-            const pairLimit = Math.min(5, order.length);
+            // Pass 3: Simultaneous 2-symbol runner-up flips across weakest symbols
+            const pairLimit = Math.min(isCtrl ? 7 : 5, order.length);
             for (let a = 0; a < pairLimit; a++) {
                 const ia = order[a].idx;
                 const origA = work[ia];
@@ -1202,8 +1207,9 @@
                         }
                         this.expectedBytes = CTRL_HEADER_BYTES + bodyLen + CRC_BYTES;
                     } else if (this.rxFrameKind === 'droplet' && this.rxNibbles.length === HEADER_BYTES * 2) {
-                        const blockSize = (this.rxNibbles[20] << 4) | this.rxNibbles[21];
-                        if (blockSize < 16 || blockSize > 255) {
+                        const rawBlockByte = (this.rxNibbles[20] << 4) | this.rxNibbles[21];
+                        const blockSize = rawBlockByte & 0x7f;
+                        if (blockSize < 16 || blockSize > 127) {
                             this.state = 'idle';
                             this.rxNibbles = [];
                             this.rxSoft = [];
