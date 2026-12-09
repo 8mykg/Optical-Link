@@ -120,4 +120,4 @@ python3 -m py_compile fountain_transport.py Sender_QRCode.py Receiver_QRCode.py 
 
 ## ライセンス
 
-個人開発の実験プロジェクトです。ライセンスは未定義のため、利用前にご確認ください。
+[MIT License](./LICENSE) (Copyright (c) 2026 tumayouzi) のもとで公開されています。詳細は [LICENSE](./LICENSE) を参照してください。
