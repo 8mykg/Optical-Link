@@ -8847,8 +8847,14 @@
             rafId: null,
             txTimer: null,
             demod: null,
-            calibratedNoiseFloor: 2e-6,
+            calibratedNoiseFloor: 3e-8,
+            calibratedAudibleNoise: null,
+            calibratedUltrasonicNoise: null,
+            calibratedAudibleEq: null,
+            calibratedUltrasonicEq: null,
             calibrating: false,
+            calFinishFn: null,
+            probePlaying: false,
             lastDemoToneHz: 0
         };
 
@@ -9043,10 +9049,23 @@
             acousticState.analyser = null;
             acousticState.demod = null;
             acousticState.calibrating = false;
+            acousticState.calFinishFn = null;
+            acousticState.probePlaying = false;
+            const playBtn = document.getElementById('btn-ac-cal-play');
+            if (playBtn) playBtn.innerText = 'テスト音再生 (送信側)';
+            const measBtn = document.getElementById('btn-ac-cal-measure');
+            if (measBtn) measBtn.innerText = '帯域＆SNR 計測 (受信側)';
         }
 
         async function playAcousticCalibrationProbe() {
             if (typeof AcousticModem === 'undefined') return;
+            if (acousticState.probePlaying) {
+                stopAcousticEngine();
+                document.getElementById('status-label').innerText = '待機中';
+                setAcousticStat('ac-stat-state', 'IDLE', false);
+                drawAcousticIdleScope();
+                return;
+            }
             if (isRunning) {
                 alert('通信を停止してからキャリブレーション音を再生してください。');
                 return;
@@ -9067,22 +9086,30 @@
 
             acousticState.ctx = ctx;
             acousticState.analyser = analyser;
+            acousticState.probePlaying = true;
+            const playBtn = document.getElementById('btn-ac-cal-play');
+            if (playBtn) playBtn.innerText = 'テスト音停止';
 
             const probe = AcousticModem.modulateCalibrationSweepPcm({
                 sampleRate: ctx.sampleRate,
                 gain: cfg.gain
             });
-            const buffer = ctx.createBuffer(1, probe.pcm.length, ctx.sampleRate);
-            buffer.copyToChannel(probe.pcm, 0);
+            // Repeat the 16-tone dual-band sweep twice (~9.4s total) so 2-device calibration never rushes
+            const loopPcm = new Float32Array(probe.pcm.length * 2);
+            loopPcm.set(probe.pcm, 0);
+            loopPcm.set(probe.pcm, probe.pcm.length);
+
+            const buffer = ctx.createBuffer(1, loopPcm.length, ctx.sampleRate);
+            buffer.copyToChannel(loopPcm, 0);
             const src = ctx.createBufferSource();
             src.buffer = buffer;
             src.connect(analyser);
             acousticState.activeSource = src;
 
-            document.getElementById('status-label').innerText = '音響キャリブレーション用テスト音再生中 (可聴 -> 高域)...';
+            document.getElementById('status-label').innerText = '16トーン 2帯域テスト音再生中 (約9秒・停止ボタンで終了)...';
             setAcousticStat('ac-stat-state', 'CAL PROBE', true);
             startAcousticScopeLoop();
-            log('[ACOUSTIC CAL] 2帯域キャリブレーションテスト音を再生中 (可聴 1.6-4.0kHz -> 高域 13.8-16.6kHz)');
+            log('[ACOUSTIC CAL] 16トーン 2帯域スイープ音を再生中（2ループ約9秒 / 可聴 1.88-4.28kHz -> 高域 14.06-16.76kHz）');
 
             src.onended = () => {
                 stopAcousticEngine();
@@ -9095,6 +9122,11 @@
 
         async function runAcousticMicCalibration() {
             if (typeof AcousticModem === 'undefined') return;
+            // Clicking again while capturing finishes early and analyzes immediately
+            if (acousticState.calibrating && typeof acousticState.calFinishFn === 'function') {
+                acousticState.calFinishFn();
+                return;
+            }
             if (isRunning || acousticState.calibrating) return;
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
                 alert('マイク API (getUserMedia) は HTTPS または localhost 環境でのみ利用できます。');
@@ -9108,14 +9140,17 @@
 
             stopAcousticEngine();
             acousticState.calibrating = true;
+            const CAL_DURATION_SEC = 6.0;
             const badge = document.getElementById('acoustic-cal-badge');
             const hint = document.getElementById('acoustic-cal-hint');
+            const measBtn = document.getElementById('btn-ac-cal-measure');
+            if (measBtn) measBtn.innerText = '計測を今すぐ完了';
             if (badge) {
                 badge.classList.remove('is-calibrated');
                 badge.classList.add('is-capturing');
-                badge.innerText = 'マイク計測中 (2.2秒)...';
+                badge.innerText = `マイク計測中 (${CAL_DURATION_SEC.toFixed(1)}s)...`;
             }
-            document.getElementById('status-label').innerText = 'マイク帯域＆SNR キャリブレーション計測中...';
+            document.getElementById('status-label').innerText = `マイク帯域＆16トーンEQ 計測中 (${CAL_DURATION_SEC.toFixed(0)}秒)...`;
             setAcousticStat('ac-stat-state', 'CAL MIC', false);
 
             try {
@@ -9148,15 +9183,38 @@
 
                 const chunks = [];
                 let totalSamples = 0;
-                const targetSamples = Math.round(ctx.sampleRate * 2.2);
+                const targetSamples = Math.round(ctx.sampleRate * CAL_DURATION_SEC);
+                let lastUiTs = 0;
 
                 await new Promise((resolve) => {
+                    let done = false;
+                    const finish = () => {
+                        if (done) return;
+                        done = true;
+                        acousticState.calFinishFn = null;
+                        resolve();
+                    };
+                    acousticState.calFinishFn = finish;
+
                     proc.onaudioprocess = (ev) => {
+                        if (done) return;
                         const data = ev.inputBuffer.getChannelData(0);
                         chunks.push(new Float32Array(data));
                         totalSamples += data.length;
+
+                        const now = Date.now();
+                        if (now - lastUiTs >= 140) {
+                            lastUiTs = now;
+                            const remSec = Math.max(0, (targetSamples - totalSamples) / ctx.sampleRate);
+                            let sq = 0;
+                            for (let i = 0; i < data.length; i += 8) sq += data[i] * data[i];
+                            const liveDb = Math.round(20 * Math.log10(Math.max(1e-6, Math.sqrt(sq / Math.max(1, data.length / 8)))));
+                            if (badge) badge.innerText = `計測中 残り ${remSec.toFixed(1)}s (${liveDb} dB)`;
+                            setAcousticStat('ac-stat-snr', `${liveDb} dB (計測中)`, false);
+                        }
+
                         if (totalSamples >= targetSamples) {
-                            resolve();
+                            finish();
                         }
                     };
                 });
@@ -9172,6 +9230,10 @@
 
                 const cal = AcousticModem.analyzeBandCalibration(merged, sampleRate);
                 acousticState.calibratedNoiseFloor = cal.noiseFloor;
+                acousticState.calibratedAudibleNoise = cal.audibleNoiseFloor;
+                acousticState.calibratedUltrasonicNoise = cal.ultrasonicNoiseFloor;
+                acousticState.calibratedAudibleEq = cal.audibleEq;
+                acousticState.calibratedUltrasonicEq = cal.ultrasonicEq;
 
                 const bandSel = document.getElementById('acoustic-band-select');
                 if (bandSel) bandSel.value = cal.recommendedBand;
@@ -9180,15 +9242,15 @@
                 if (badge) {
                     badge.classList.remove('is-capturing');
                     badge.classList.add('is-calibrated');
-                    badge.innerText = `可聴 +${cal.audibleSnrDb}dB / 高域 +${cal.ultrasonicSnrDb}dB`;
+                    badge.innerText = `可聴 +${cal.audibleSnrDb}dB / 高域 +${cal.ultrasonicSnrDb}dB · EQ済`;
                 }
                 if (hint) {
-                    hint.innerText = `計測完了 (RMS ${cal.rmsDb} dB / 推奨帯域: ${cal.recommendedBand === 'ultrasonic' ? '高域・静音' : '可聴・安定'}) — 検出閾値をロックしました。`;
+                    hint.innerText = `計測完了 (${(totalSamples / sampleRate).toFixed(1)}s / RMS ${cal.rmsDb} dB / 推奨: ${cal.recommendedBand === 'ultrasonic' ? '高域・静音' : '可聴・安定'}) — 16トーン EQ 補正とノイズ床をロックしました。`;
                 }
                 setAcousticStat('ac-stat-snr', `${cal.rmsDb} dB / +${Math.max(cal.audibleSnrDb, cal.ultrasonicSnrDb)} dB`, true);
                 setAcousticStat('ac-stat-state', 'CALIBRATED', true);
-                document.getElementById('status-label').innerText = '音響キャリブレーション完了';
-                log(`[ACOUSTIC CAL] 計測完了: RMS=${cal.rmsDb}dB | 可聴SNR=+${cal.audibleSnrDb}dB | 高域SNR=+${cal.ultrasonicSnrDb}dB -> 推奨: ${cal.recommendedBand}`);
+                document.getElementById('status-label').innerText = '音響キャリブレーション完了 (16トーン EQ 適用済)';
+                log(`[ACOUSTIC CAL] 計測完了 (${(totalSamples / sampleRate).toFixed(1)}s): RMS=${cal.rmsDb}dB | 可聴SNR=+${cal.audibleSnrDb}dB | 高域SNR=+${cal.ultrasonicSnrDb}dB -> 推奨: ${cal.recommendedBand} (16トーンEQロック済)`);
                 drawAcousticIdleScope();
             } catch (err) {
                 stopAcousticEngine();
@@ -9372,11 +9434,19 @@
                     proc.connect(mute);
                     mute.connect(ctx.destination);
 
+                    const activeNoiseFloor = cfg.band === 'ultrasonic'
+                        ? (acousticState.calibratedUltrasonicNoise || acousticState.calibratedNoiseFloor)
+                        : (acousticState.calibratedAudibleNoise || acousticState.calibratedNoiseFloor);
+                    const activeEq = cfg.band === 'ultrasonic'
+                        ? acousticState.calibratedUltrasonicEq
+                        : acousticState.calibratedAudibleEq;
+
                     const demod = new AcousticModem.AcousticDemodulator({
                         sampleRate: ctx.sampleRate,
                         band: cfg.band,
                         symbolMs: cfg.symbolMs,
-                        noiseFloor: acousticState.calibratedNoiseFloor
+                        noiseFloor: activeNoiseFloor,
+                        eqWeights: activeEq
                     });
 
                     acousticState.ctx = ctx;

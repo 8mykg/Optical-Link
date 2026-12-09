@@ -168,4 +168,55 @@ test('AcousticModem calibration detects ultrasonic roll-off and recommends audib
   const calLow = AcousticModem.analyzeBandCalibration(lowpass, sampleRate);
   assert.equal(calLow.audibleOk, true);
   assert.equal(calLow.recommendedBand, 'audible');
+  assert.equal(calLow.audibleEq.length, 16);
+});
+
+test('AcousticModem decodes quiet distant microphone signal (-36 dB, ~50-100cm) with strong 38% room reverb', () => {
+  const sampleRate = 48000;
+  const payload = new Uint8Array(24);
+  for (let i = 0; i < payload.length; i++) payload[i] = (i * 29 + 3) & 0xff;
+  const frame = AcousticModem.encodeAcousticDropletFrame({
+    sessionId: 'ac9f01',
+    seq: 0,
+    K: 1,
+    totalBytes: 24,
+    payload
+  });
+  const mod = AcousticModem.modulateFrameToPcm(frame, {
+    sampleRate,
+    band: 'audible',
+    symbolMs: 24,
+    gain: 0.55
+  });
+
+  // Attenuate by 0.018 (~-35 dB, realistic 50-100cm mic distance!) + heavy 38% 18ms room reverb + low room noise
+  const echoDelay = Math.round(sampleRate * 0.018);
+  const distant = new Float32Array(mod.pcm.length + echoDelay);
+  let seed = 424242;
+  const rng = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  for (let i = 0; i < distant.length; i++) {
+    const direct = i < mod.pcm.length ? mod.pcm[i] * 0.018 : 0;
+    const reverb = (i >= echoDelay && i - echoDelay < mod.pcm.length) ? mod.pcm[i - echoDelay] * 0.018 * 0.38 : 0;
+    const noise = (rng() + rng() - 1) * 0.0008;
+    distant[i] = direct + reverb + noise;
+  }
+
+  // Feed 0.4s of quiet room noise first, then the distant packet (just like real mic listening!)
+  const lead = new Float32Array(Math.round(sampleRate * 0.4));
+  for (let i = 0; i < lead.length; i++) lead[i] = (rng() + rng() - 1) * 0.0008;
+
+  const demod = new AcousticModem.AcousticDemodulator({
+    sampleRate,
+    band: 'audible',
+    symbolMs: 24
+  });
+  demod.pushSamples(lead);
+  const decoded = demod.pushSamples(distant);
+  assert.equal(decoded.length, 1, `Failed to decode -35dB distant signal with 38% reverb: ${JSON.stringify(demod.getStats())}`);
+  assert.deepEqual(decoded[0].payload, payload);
 });

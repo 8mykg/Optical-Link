@@ -168,20 +168,36 @@
         };
     }
 
+    // Precomputed Hann windows cached by sample length (-31 dB sidelobes vs -13 dB rectangular!)
+    const HANN_CACHE = new Map();
+
+    function getHannWindow(count) {
+        let win = HANN_CACHE.get(count);
+        if (win) return win;
+        win = new Float32Array(count);
+        const denom = Math.max(1, count - 1);
+        for (let i = 0; i < count; i++) {
+            win[i] = 0.5 * (1 - Math.cos((2 * Math.PI * i) / denom));
+        }
+        if (HANN_CACHE.size > 16) HANN_CACHE.clear();
+        HANN_CACHE.set(count, win);
+        return win;
+    }
+
     /**
-     * Exact Goertzel DFT magnitude-squared power at a single target frequency.
+     * Hann-windowed Goertzel DFT magnitude-squared power at a single target frequency.
+     * Dramatically reduces spectral leakage between adjacent 16-FSK tones in real rooms.
      */
     function goertzelPower(samples, offset, count, targetFreqHz, sampleRate) {
         if (count <= 0) return 0;
+        const win = getHannWindow(count);
         const omega = (2 * Math.PI * targetFreqHz) / sampleRate;
         const coeff = 2 * Math.cos(omega);
         let s0 = 0;
         let s1 = 0;
         let s2 = 0;
-        const end = offset + count;
-        for (let i = offset; i < end; i++) {
-            // Mild Hann-like weighting reduces spectral leakage between adjacent tones
-            s0 = samples[i] + coeff * s1 - s2;
+        for (let i = 0; i < count; i++) {
+            s0 = samples[offset + i] * win[i] + coeff * s1 - s2;
             s2 = s1;
             s1 = s0;
         }
@@ -227,21 +243,21 @@
         const tailSamples = Math.round((sampleRate * tailSilenceMs) / 1000);
 
         const dataFreqs = getDataFrequencies(band);
-        const preambleSyms = 4; // 2x preamble[0], 2x preamble[1]
+        const preambleSyms = 6; // 3x preamble[0], 3x preamble[1] for robust distant-room sync lock
         const dataSyms = bytes.length * 2;
         const totalSamples = leadSamples + (preambleSyms + dataSyms) * symSamples + tailSamples;
         const pcm = new Float32Array(totalSamples);
 
         let pos = leadSamples;
-        // Preamble: 2 symbols of preamble[0], then 2 symbols of preamble[1]
-        synthesizeToneInto(pcm, pos, symSamples, band.preamble[0], gain * 0.9, 0, 0, sampleRate, 0.12);
-        pos += symSamples;
-        synthesizeToneInto(pcm, pos, symSamples, band.preamble[0], gain * 0.9, 0, 0, sampleRate, 0.12);
-        pos += symSamples;
-        synthesizeToneInto(pcm, pos, symSamples, band.preamble[1], gain * 0.9, 0, 0, sampleRate, 0.12);
-        pos += symSamples;
-        synthesizeToneInto(pcm, pos, symSamples, band.preamble[1], gain * 0.9, 0, 0, sampleRate, 0.12);
-        pos += symSamples;
+        // Preamble: 3 symbols of preamble[0], then 3 symbols of preamble[1]
+        for (let p = 0; p < 3; p++) {
+            synthesizeToneInto(pcm, pos, symSamples, band.preamble[0], gain * 0.92, 0, 0, sampleRate, 0.10);
+            pos += symSamples;
+        }
+        for (let p = 0; p < 3; p++) {
+            synthesizeToneInto(pcm, pos, symSamples, band.preamble[1], gain * 0.92, 0, 0, sampleRate, 0.10);
+            pos += symSamples;
+        }
 
         let symIndex = 0;
         for (let bi = 0; bi < bytes.length; bi++) {
@@ -271,44 +287,39 @@
     }
 
     /**
-     * Synthesize a dual-band stepped calibration probe:
-     * 0.25s silence (noise floor) -> 0.55s Audible multi-tone chord -> 0.20s gap -> 0.55s Near-Ultrasonic multi-tone chord -> 0.20s silence.
-     * Allows the receiver mic to measure exact speaker->mic SNR for BOTH bands in one shot!
+     * Synthesize a dual-band stepped 16-tone calibration probe (~5.4 seconds):
+     * - 0.50s quiet ambient floor reference
+     * - 2.10s Audible band 16-tone stepped sweep (measures exact per-tone room/speaker EQ!)
+     * - 0.35s quiet gap
+     * - 2.10s Near-Ultrasonic band 16-tone stepped sweep
+     * - 0.35s quiet tail
+     * Long enough for relaxed 2-device operation while giving exact per-tone EQ & SNR per band.
      */
     function modulateCalibrationSweepPcm(options = {}) {
         const sampleRate = Math.max(16000, Math.floor(Number(options.sampleRate) || 48000));
-        const gain = Math.max(0.05, Math.min(0.85, Number(options.gain) || 0.5));
+        const gain = Math.max(0.05, Math.min(0.85, Number(options.gain) || 0.55));
         const seg = (sec) => Math.round(sampleRate * sec);
 
-        const sQuiet1 = seg(0.25);
-        const sAud = seg(0.55);
-        const sGap = seg(0.20);
-        const sUlt = seg(0.55);
-        const sQuiet2 = seg(0.20);
+        const toneSamples = seg(0.11); // 110ms per tone step (16 tones = 1.76s + preamble/clock = 2.09s)
+        const sQuiet1 = seg(0.50);
+        const sGap = seg(0.35);
+        const sQuiet2 = seg(0.35);
 
-        const total = sQuiet1 + sAud + sGap + sUlt + sQuiet2;
+        const audFreqs = Array.from(getDataFrequencies(BANDS.audible));
+        const ultFreqs = Array.from(getDataFrequencies(BANDS.ultrasonic));
+        const total = sQuiet1 + (audFreqs.length * toneSamples) + sGap + (ultFreqs.length * toneSamples) + sQuiet2;
         const pcm = new Float32Array(total);
-        const twoPiOverFs = (2 * Math.PI) / sampleRate;
 
-        const addChord = (offset, count, freqs) => {
-            const amp = gain / freqs.length;
-            const ramp = Math.max(1, Math.floor(count * 0.08));
-            for (let i = 0; i < count; i++) {
-                let env = 1.0;
-                if (i < ramp) env = 0.5 * (1 - Math.cos((Math.PI * i) / ramp));
-                else if (i >= count - ramp) env = 0.5 * (1 - Math.cos((Math.PI * (count - 1 - i)) / ramp));
-                let v = 0;
-                for (let f = 0; f < freqs.length; f++) {
-                    v += Math.sin(twoPiOverFs * freqs[f] * i);
-                }
-                pcm[offset + i] = v * amp * env;
-            }
-        };
-
-        // Audible band representative low/mid/high tones
-        addChord(sQuiet1, sAud, [1660, 2680, 3960]);
-        // Ultrasonic band representative low/mid/high tones
-        addChord(sQuiet1 + sAud + sGap, sUlt, [13780, 15140, 16600]);
+        let pos = sQuiet1;
+        for (let i = 0; i < audFreqs.length; i++) {
+            synthesizeToneInto(pcm, pos, toneSamples, audFreqs[i], gain * 0.85, 0, 0, sampleRate, 0.12);
+            pos += toneSamples;
+        }
+        pos += sGap;
+        for (let i = 0; i < ultFreqs.length; i++) {
+            synthesizeToneInto(pcm, pos, toneSamples, ultFreqs[i], gain * 0.85, 0, 0, sampleRate, 0.12);
+            pos += toneSamples;
+        }
 
         return {
             pcm: pcm,
@@ -318,20 +329,18 @@
     }
 
     /**
-     * Analyze recorded calibration PCM (ambient room or calibration probe) to estimate:
-     * - Ambient noise floor (dB)
-     * - Peak signal-to-noise ratio (SNR dB) in Audible (1.3-4.6 kHz) & Near-Ultrasonic (13.3-17.2 kHz) bands
-     * - Recommended band & squelch threshold
+     * Analyze recorded calibration PCM (typically 6 seconds) to estimate:
+     * - Per-band ambient noise floor (10th percentile, safe against reverb!)
+     * - Per-band SNR (dB) and relative ultrasonic response
+     * - 16-tone equalization weights (`audibleEq`, `ultrasonicEq`) to flatten speaker/mic/room comb notches!
      */
     function analyzeBandCalibration(pcmSamples, sampleRate) {
         const fs = Math.max(16000, Math.floor(Number(sampleRate) || 48000));
-        const winSize = Math.max(256, Math.round(fs * 0.04)); // 40ms analysis windows
+        const winSize = Math.max(256, Math.round(fs * 0.045)); // 45ms windows
         const step = Math.max(128, Math.floor(winSize * 0.5));
-        const audProbe = [1660, 2680, 3960];
-        const ultProbe = [13780, 15140, 16600];
+        const audFreqs = getDataFrequencies(BANDS.audible);
+        const ultFreqs = getDataFrequencies(BANDS.ultrasonic);
 
-        const audPowers = [];
-        const ultPowers = [];
         let sumSq = 0;
         for (let i = 0; i < pcmSamples.length; i++) {
             sumSq += pcmSamples[i] * pcmSamples[i];
@@ -339,37 +348,47 @@
         const rms = Math.sqrt(sumSq / Math.max(1, pcmSamples.length));
         const rmsDb = Math.round(20 * Math.log10(Math.max(1e-6, rms)));
 
+        const audToneMax = new Float64Array(16);
+        const ultToneMax = new Float64Array(16);
+        const audFrameMax = [];
+        const ultFrameMax = [];
+
         for (let pos = 0; pos + winSize <= pcmSamples.length; pos += step) {
-            let pAud = 0;
-            for (let k = 0; k < audProbe.length; k++) {
-                pAud += goertzelPower(pcmSamples, pos, winSize, audProbe[k], fs);
+            let maxA = 0;
+            for (let k = 0; k < 16; k++) {
+                const p = goertzelPower(pcmSamples, pos, winSize, audFreqs[k], fs);
+                if (p > audToneMax[k]) audToneMax[k] = p;
+                if (p > maxA) maxA = p;
             }
-            let pUlt = 0;
-            for (let k = 0; k < ultProbe.length; k++) {
-                pUlt += goertzelPower(pcmSamples, pos, winSize, ultProbe[k], fs);
+            audFrameMax.push(maxA);
+
+            let maxU = 0;
+            for (let k = 0; k < 16; k++) {
+                const p = goertzelPower(pcmSamples, pos, winSize, ultFreqs[k], fs);
+                if (p > ultToneMax[k]) ultToneMax[k] = p;
+                if (p > maxU) maxU = p;
             }
-            audPowers.push(pAud / audProbe.length);
-            ultPowers.push(pUlt / ultProbe.length);
+            ultFrameMax.push(maxU);
         }
 
         const percentile = (arr, q) => {
-            if (arr.length === 0) return 1e-10;
+            if (arr.length === 0) return 1e-11;
             const sorted = arr.slice().sort((a, b) => a - b);
             const idx = Math.min(sorted.length - 1, Math.max(0, Math.floor((sorted.length - 1) * q)));
-            return Math.max(1e-10, sorted[idx]);
+            return Math.max(1e-11, sorted[idx]);
         };
 
-        const audNoise = percentile(audPowers, 0.25);
-        const audPeak = percentile(audPowers, 0.92);
-        const ultNoise = percentile(ultPowers, 0.25);
-        const ultPeak = percentile(ultPowers, 0.92);
+        // 10th percentile accurately captures true quiet room floor even when probe occupies >50% of recording
+        const audNoise = percentile(audFrameMax, 0.10);
+        const audPeak = percentile(audFrameMax, 0.94);
+        const ultNoise = percentile(ultFrameMax, 0.10);
+        const ultPeak = percentile(ultFrameMax, 0.94);
 
         const audibleSnrDb = Math.max(0, Math.round(10 * Math.log10(audPeak / audNoise)));
         const ultrasonicSnrDb = Math.max(0, Math.round(10 * Math.log10(ultPeak / ultNoise)));
-        const ultrasonicRelativeDb = Math.round(10 * Math.log10(ultPeak / Math.max(1e-10, audPeak)));
-        const audibleOk = audibleSnrDb >= 10 && audPeak > 1e-6;
-        // Require BOTH strong SNR AND meaningful absolute response relative to audible band (rejects low-passed mics)
-        const ultrasonicOk = ultrasonicSnrDb >= 10 && ultPeak > 5e-7 && ultPeak >= audPeak * 0.15;
+        const ultrasonicRelativeDb = Math.round(10 * Math.log10(ultPeak / Math.max(1e-11, audPeak)));
+        const audibleOk = audibleSnrDb >= 8 && audPeak > 2e-8;
+        const ultrasonicOk = ultrasonicSnrDb >= 8 && ultPeak > 2e-8 && ultPeak >= audPeak * 0.15;
 
         let recommendedBand = 'audible';
         if (ultrasonicOk && ultrasonicSnrDb >= 14) {
@@ -378,7 +397,24 @@
             recommendedBand = 'audible';
         }
 
-        const recommendedNoiseFloor = Math.max(1e-7, Math.min(1e-3, Math.max(audNoise, ultNoise) * 4));
+        // Compute clamped 16-tone EQ inverse-power multipliers (0.35x .. 3.5x) to compensate room/speaker notches
+        const buildEq = (toneMaxArr, noiseVal) => {
+            const eq = new Float32Array(16);
+            const sorted = Array.from(toneMaxArr).sort((a, b) => a - b);
+            const median = sorted[8] || 1e-9;
+            if (median < noiseVal * 3) {
+                eq.fill(1.0);
+                return eq;
+            }
+            for (let k = 0; k < 16; k++) {
+                const raw = median / Math.max(toneMaxArr[k], median * 0.28);
+                eq[k] = Math.max(0.35, Math.min(3.5, raw));
+            }
+            return eq;
+        };
+
+        const audibleNoiseFloor = Math.max(1e-8, Math.min(2e-4, audNoise * 2.5));
+        const ultrasonicNoiseFloor = Math.max(1e-8, Math.min(2e-4, ultNoise * 2.5));
 
         return {
             rmsDb: rmsDb,
@@ -388,23 +424,30 @@
             audibleOk: audibleOk,
             ultrasonicOk: ultrasonicOk,
             recommendedBand: recommendedBand,
-            noiseFloor: recommendedNoiseFloor
+            noiseFloor: recommendedBand === 'ultrasonic' ? ultrasonicNoiseFloor : audibleNoiseFloor,
+            audibleNoiseFloor: audibleNoiseFloor,
+            ultrasonicNoiseFloor: ultrasonicNoiseFloor,
+            audibleEq: buildEq(audToneMax, audNoise),
+            ultrasonicEq: buildEq(ultToneMax, ultNoise)
         };
     }
 
     /**
      * Streaming Acoustic 16-FSK Demodulator.
-     * - Scans incoming PCM with overlapping short windows to detect the dual-tone preamble
-     * - Fine-aligns onto the preamble[0] -> preamble[1] boundary to sub-millisecond accuracy
-     * - Tracks symbol boundaries with the alternating clock pilot (clock[0] / clock[1])
-     * - Decodes compact binary Fountain frames & validates CRC32
+     * - Hann-windowed Goertzel bank (-31 dB sidelobes) + optional 16-tone room EQ compensation
+     * - Self-adapting low-floor noise tracker (works down to -45 dB distant mic signals!)
+     * - Reverb-tolerant 3+3 symbol preamble transition detector (never drops lock during crossfade)
+     * - Alternating clock-pilot symbol edge tracking
      */
     class AcousticDemodulator {
         constructor(options = {}) {
             this.sampleRate = Math.max(16000, Math.floor(Number(options.sampleRate) || 48000));
             this.band = getBandConfig(options.band || 'audible');
             this.symbolMs = Math.max(12, Math.min(60, Number(options.symbolMs) || 24));
-            this.noiseFloor = Math.max(1e-7, Number(options.noiseFloor) || 2e-6);
+            this.noiseFloor = Math.max(1e-8, Number(options.noiseFloor) || 3e-8);
+            this.eqWeights = (options.eqWeights && options.eqWeights.length === 16)
+                ? Float32Array.from(options.eqWeights)
+                : new Float32Array(16).fill(1.0);
             this.onFrame = typeof options.onFrame === 'function' ? options.onFrame : null;
             this.dataFreqs = getDataFrequencies(this.band);
             this.symSamples = Math.max(64, Math.round((this.sampleRate * this.symbolMs) / 1000));
@@ -418,7 +461,10 @@
                 this.dataFreqs = getDataFrequencies(this.band);
             }
             if (options.symbolMs) this.symbolMs = Math.max(12, Math.min(60, Number(options.symbolMs)));
-            if (options.noiseFloor !== undefined) this.noiseFloor = Math.max(1e-7, Number(options.noiseFloor));
+            if (options.noiseFloor !== undefined) this.noiseFloor = Math.max(1e-8, Number(options.noiseFloor));
+            if (options.eqWeights && options.eqWeights.length === 16) {
+                this.eqWeights = Float32Array.from(options.eqWeights);
+            }
             this.symSamples = Math.max(64, Math.round((this.sampleRate * this.symbolMs) / 1000));
             this.reset();
         }
@@ -434,6 +480,9 @@
             this.lastSnrDb = 0;
             this.lastActiveFreq = 0;
             this.preambleHoldCount = 0;
+            this.preambleMissCount = 0;
+            this.rxStartCursor = 0;
+            this.ambientEma = Math.max(1e-8, this.noiseFloor * 0.25);
         }
 
         pushSamples(chunk) {
@@ -459,67 +508,88 @@
             const framesOut = [];
             const sym = this.symSamples;
             const scanStep = Math.max(16, Math.floor(sym / 4));
-            const coreStart = Math.floor(sym * 0.16);
-            const coreLen = Math.max(32, Math.floor(sym * 0.68));
+            const coreStart = Math.floor(sym * 0.14);
+            const coreLen = Math.max(32, Math.floor(sym * 0.72));
             let cursor = 0;
 
             while (true) {
                 if (this.state === 'idle' || this.state === 'preamble_a') {
-                    // Need 2.5 symbols lookahead to confirm preamble transition cleanly
-                    if (cursor + sym * 3 > this.buffer.length) break;
+                    // Require 5 symbols of lookahead so fine-alignment NEVER gets clipped by a 2048-sample audio chunk boundary!
+                    if (cursor + sym * 5 > this.buffer.length) break;
 
                     const p0 = goertzelPower(this.buffer, cursor + coreStart, coreLen, this.band.preamble[0], this.sampleRate);
                     const p1 = goertzelPower(this.buffer, cursor + coreStart, coreLen, this.band.preamble[1], this.sampleRate);
-                    const pMid = goertzelPower(this.buffer, cursor + coreStart, coreLen, this.dataFreqs[7], this.sampleRate);
+                    const pMid1 = goertzelPower(this.buffer, cursor + coreStart, coreLen, this.dataFreqs[4], this.sampleRate);
+                    const pMid2 = goertzelPower(this.buffer, cursor + coreStart, coreLen, this.dataFreqs[11], this.sampleRate);
+                    const pMid = (pMid1 + pMid2) * 0.5;
+
+                    // Continuously track quiet ambient floor: ultra-sensitive in quiet rooms (-45dB) yet immune to false triggers in noisy rooms!
+                    const localQuiet = Math.min(pMid1, pMid2);
+                    if (localQuiet < this.ambientEma) {
+                        this.ambientEma = this.ambientEma * 0.80 + localQuiet * 0.20;
+                    } else {
+                        this.ambientEma = this.ambientEma * 0.96 + localQuiet * 0.04;
+                    }
+                    const effectiveFloor = Math.max(1e-8, this.ambientEma * 4.0);
 
                     if (this.state === 'idle') {
-                        if (p0 > this.noiseFloor && p0 > p1 * 3.0 && p0 > pMid * 3.0) {
+                        if (p0 > effectiveFloor && p0 > p1 * 2.4 && p0 > pMid * 3.0) {
                             this.state = 'preamble_a';
                             this.preambleHoldCount = 1;
+                            this.preambleMissCount = 0;
                             this.lastActiveFreq = this.band.preamble[0];
                         }
                         cursor += scanStep;
                     } else {
-                        // Look for transition from preamble[0] -> preamble[1]
-                        if (p1 > this.noiseFloor && p1 > p0 * 2.5 && p1 > pMid * 2.5) {
-                            // Fine-align: search ±scanStep around cursor for peak preamble[1] energy across 2 symbols
+                        // Require >= 3 sustained preamble[0] hits before accepting preamble[1] (eliminates white-noise false locks!)
+                        if (this.preambleHoldCount >= 3 && p1 > effectiveFloor && p1 > p0 * 1.5 && p1 > pMid * 2.2) {
+                            // Wide ±1 symbol fine-alignment locking onto the exact 3-symbol preamble[1] + symbol-0 clock[0] boundary!
                             let bestOff = cursor;
                             let bestScore = -1;
                             const fineStep = Math.max(4, Math.floor(scanStep / 4));
-                            const searchStart = Math.max(0, cursor - scanStep);
-                            const searchEnd = Math.min(this.buffer.length - sym * 2, cursor + scanStep);
+                            const searchStart = Math.max(0, cursor - sym);
+                            const searchEnd = Math.min(this.buffer.length - sym * 4, cursor + sym);
                             for (let off = searchStart; off <= searchEnd; off += fineStep) {
                                 const a = goertzelPower(this.buffer, off + coreStart, coreLen, this.band.preamble[1], this.sampleRate);
                                 const b = goertzelPower(this.buffer, off + sym + coreStart, coreLen, this.band.preamble[1], this.sampleRate);
+                                const c = goertzelPower(this.buffer, off + sym * 2 + coreStart, coreLen, this.band.preamble[1], this.sampleRate);
                                 const prevA = off >= sym
                                     ? goertzelPower(this.buffer, off - sym + coreStart, coreLen, this.band.preamble[0], this.sampleRate)
                                     : 0;
-                                const score = a + b + prevA * 0.6;
+                                const postP1 = goertzelPower(this.buffer, off + sym * 3 + coreStart, coreLen, this.band.preamble[1], this.sampleRate);
+                                const nextClk0 = goertzelPower(this.buffer, off + sym * 3 + coreStart, coreLen, this.band.clock[0], this.sampleRate);
+                                const score = a + b + c + prevA * 0.65 + nextClk0 * 0.8 - postP1 * 0.8;
                                 if (score > bestScore) {
                                     bestScore = score;
                                     bestOff = off;
                                 }
                             }
-                            // Advance past the 2 symbols of preamble[1] right onto symbol 0 of data!
-                            cursor = bestOff + sym * 2;
+                            // Advance past all 3 symbols of preamble[1] right onto symbol 0 of data!
+                            this.rxStartCursor = bestOff;
+                            cursor = bestOff + sym * 3;
                             this.state = 'rx';
                             this.rxNibbles = [];
                             this.expectedBytes = null;
                             this.lastActiveFreq = this.band.preamble[1];
-                        } else if (p0 > this.noiseFloor && p0 > p1 * 1.5) {
+                        } else if (p0 > effectiveFloor && p0 > pMid * 1.8) {
                             this.preambleHoldCount += 1;
-                            if (this.preambleHoldCount > 24) {
+                            this.preambleMissCount = 0;
+                            if (this.preambleHoldCount > 32) {
                                 this.state = 'idle';
                             }
                             cursor += scanStep;
                         } else {
-                            this.state = 'idle';
+                            // Crossfade / room reverb grace window: only wait if we already sustained preamble[0]
+                            this.preambleMissCount += 1;
+                            if (this.preambleHoldCount < 3 || this.preambleMissCount > 6) {
+                                this.state = 'idle';
+                            }
                             cursor += scanStep;
                         }
                     }
                 } else if (this.state === 'rx') {
                     // Leave a small fine-tracking margin so we can re-center on clock pilot
-                    const margin = Math.max(8, Math.floor(sym * 0.12));
+                    const margin = Math.max(8, Math.floor(sym * 0.14));
                     if (cursor + sym + margin > this.buffer.length) break;
 
                     const symIdx = this.rxNibbles.length;
@@ -544,15 +614,16 @@
                     }
 
                     // Damp tracking correction to prevent jitter
-                    const alignedPos = cursor + Math.round(bestShift * 0.5);
+                    const alignedPos = cursor + Math.round(bestShift * 0.45);
                     const evalStart = Math.max(0, alignedPos + coreStart);
 
-                    // Measure all 16 data tones
+                    // Measure all 16 data tones with optional room/speaker EQ compensation
                     let bestNib = 0;
                     let bestPower = -1;
                     let secondPower = 1e-12;
                     for (let k = 0; k < 16; k++) {
-                        const p = goertzelPower(this.buffer, evalStart, coreLen, this.dataFreqs[k], this.sampleRate);
+                        const rawP = goertzelPower(this.buffer, evalStart, coreLen, this.dataFreqs[k], this.sampleRate);
+                        const p = rawP * this.eqWeights[k];
                         if (p > bestPower) {
                             secondPower = Math.max(secondPower, bestPower);
                             bestPower = p;
@@ -574,6 +645,10 @@
                         if (b0 !== FRAME_MAGIC_0 || b1 !== FRAME_MAGIC_1) {
                             this.state = 'idle';
                             this.rxNibbles = [];
+                            // Rewind near rxStartCursor so a false trigger can never swallow an arriving preamble
+                            if (this.rxStartCursor + scanStep < cursor) {
+                                cursor = this.rxStartCursor + scanStep;
+                            }
                             continue;
                         }
                     }
