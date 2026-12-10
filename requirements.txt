@@ -2,6 +2,10 @@
 opencv-python>=4.8.0
 qrcode[pil]>=7.4.2
 numpy>=1.24.0
+Pillow>=10.0.0
 
-# Optional: enables Web-compatible Passphrase E2EE (--passphrase, PBKDF2-SHA256 + AES-256-GCM)
+# Optional: enables Web-compatible Passphrase & Duplex ECDH P-256 E2EE (AES-256-GCM)
 # cryptography>=41.0.0
+
+# Optional: enables fast C-level ZBar multi-QR scanning alongside OpenCV (requires native zbar lib)
+# pyzbar>=0.1.9

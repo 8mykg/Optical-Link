@@ -67,8 +67,10 @@ QRコードとカメラだけを使って、ネットワーク（Wi-Fi / Bluetoo
 - `vendor/` : ローカル同梱の `qrcode.min.js` / `jsQR.min.js`（外部 CDN 不要）
 - `manifest.json` / `sw.js` / `icons/` : 完全オフライン動作・ホーム画面追加用 PWA アセット
 - `tests/` : Node 標準テストランナー (`node --test`) によるユニット・光学シミュレーション・JS ↔ Python 相互検証テスト群
-- `fountain_transport.py` : Python 標準ライブラリのみで動作する Fountain `FT1` エンジン（`FountainTransport.js` とビット完全互換）
-- `Sender_QRCode.py` / `Receiver_QRCode.py` : Python 版 QR 送受信スクリプト（Fountain `FT1` 任意バイナリ転送・Gzip・ダーク QR 反転認識・Classic 互換対応）
+- `fountain_transport.py` : Python 標準ライブラリのみで動作する Fountain `FT1` / Duplex ARQ (`FT1PING`/`FT1ACK`/`FT1FIN`/`FT1BYE`/`FT1BYEACK`) / AIMD (`OpticalRateController`) エンジン（`cryptography` 導入時は PBKDF2 & Optical ECDH P-256 E2EE も `FountainTransport.js` とビット完全互換）
+- `qr_cli_common.py` : Python CLI 共通モジュール（整数ピクセル整合・LRU キャッシュ付き NxN QR レンダラ、Multi-QR / Gamma-2.0 De-Bloom ダーク QR / CLAHE グレア補正 / Auto-ROI 緑枠追尾スキャナ、画像軽量化プリセット、色付きブロックマップ付き HUD）
+- `Sender_QRCode.py` / `Receiver_QRCode.py` : Web 版同等機能の片方向 Python CLI（`--grid` 多重 QR、`--image-preset`、`--roi auto|center|full`、ライブキー操作、HUD・ETA・色付きブロックマップ対応）
+- `Duplex_QRCode.py` : Web 版の双方向 ARQ モードと 100% 相互運用する Python 双方向 CLI（相互認識 `FT1PING`・ECDH P-256 E2EE・選択再送 `FT1ACK`・AIMD Auto-FPS・同期切断 `FT1BYE`・カメラ不要の `--loopback-demo`）
 - `Sender_Apriltag.py` / `Receiver_Apriltag.py` : Python 版 AprilTag 5x5 バイナリ送受信スクリプト
 - `TODO.md` : 今後の機能ロードマップ・改善メモ
 - `LICENSE` : MIT License 条文
@@ -98,25 +100,34 @@ python3 -m http.server 8000
 ### 4. 単体 PC での動作確認（ループバックデモ）
 カメラがない環境でも、右パネルの `ループバック通信デモ` / `双方向 ARQ デモ` を押すと、フレーム欠損・選択再送・AIMD 速度変動・スパークライン描画・ファイル復元までをブラウザ内でシミュレーションできます。
 
-### 5. Python CLI での送受信（Web 版と FT1 相互互換）
+### 5. Python CLI での送受信（Web 版と FT1 / Duplex ARQ / E2EE 相互互換）
 ```bash
 # 初回のみ依存パッケージをインストール（仮想環境推奨）
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+# E2EE (パスフレーズ / 双方向 ECDH P-256) を使う場合は任意で追加
+pip install cryptography
 
-# 任意ファイル（画像・音声・バイナリ等）を Fountain FT1 で送信（--dark でダークQR、--compress でGzip圧縮）
-python3 Sender_QRCode.py --file sample.png --block-size 120 --fps 5
+# 1) 片方向送信（画像軽量化 --image-preset、多重QR --grid 2、--dark、--compress 対応）
+python3 Sender_QRCode.py --file sample.png --image-preset auto-512 --block-size 120 --fps 5
 
-# 受信（FT1 / Classic 自動判定・ダークQR自動反転・CRC32検証後に ./received へ保存）
-python3 Receiver_QRCode.py --camera 0 --output-dir received
+# 2) 片方向受信（Multi-QR・De-Bloom ダーク QR・CLAHE グレア補正・Auto-ROI 追尾・色付きブロックマップ HUD）
+python3 Receiver_QRCode.py --camera 0 --roi auto --output-dir received
+
+# 3) 双方向 ARQ + ECDH P-256 E2EE + AIMD Auto-FPS（Web 版「QRコード + 双方向モード ON」とも直接通信可能）
+python3 Duplex_QRCode.py --role sender --file sample.png --compress
+python3 Duplex_QRCode.py --role receiver --camera 0 --output-dir received
+
+# 4) カメラ不要の双方向 ARQ ヘッドレス自己診断デモ
+python3 Duplex_QRCode.py --loopback-demo
 ```
 
 ## テストの実行
 
 ```bash
 node --test
-python3 -m py_compile fountain_transport.py Sender_QRCode.py Receiver_QRCode.py Sender_Apriltag.py Receiver_Apriltag.py
+python3 -m py_compile fountain_transport.py qr_cli_common.py Sender_QRCode.py Receiver_QRCode.py Duplex_QRCode.py Sender_Apriltag.py Receiver_Apriltag.py
 ```
 
 ## ライセンス

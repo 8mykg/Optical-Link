@@ -2454,7 +2454,7 @@
                                             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                                             <polyline points="14 2 14 8 20 8"></polyline>
                                         </svg>
-                                        ファイル (任意)
+                                        ファイル
                                     </button>
                                 </div>
                             </div>
@@ -2680,9 +2680,10 @@
                                 <div class="rgb-cal-actions">
                                     <button type="button" class="btn btn-secondary" id="btn-ac-cal-play" onclick="playAcousticCalibrationProbe()">テスト音再生 (送信側)</button>
                                     <button type="button" class="btn btn-secondary" id="btn-ac-cal-measure" onclick="runAcousticMicCalibration()">帯域＆SNR 計測 (受信側)</button>
+                                    <button type="button" class="btn btn-secondary" id="btn-ac-cal-apply-band" onclick="applyRecommendedAcousticBand()" style="display:none;">推奨帯域を適用</button>
                                 </div>
                                 <div class="hint-text" id="acoustic-cal-hint" style="margin-top:6px;">
-                                    送信側で「テスト音再生」を鳴らし、同時に受信側で「帯域＆SNR 計測」を押すと、端末の可聴／高域レスポンスと環境ノイズ床を実測して最適帯域を自動選択します。
+                                    送信側で「テスト音再生」を鳴らし、同時に受信側で「帯域＆SNR 計測」を押すと、3帯域すべての 16 トーン EQ 補正とノイズ床をロックします（現在の帯域選択は自動変更しません）。
                                 </div>
                             </div>
                         </div>
@@ -5165,6 +5166,58 @@
                 return;
             }
 
+            // Acoustic Duplex ARQ active TX telemetry (mirrors Peer's live ACK solved & missing blocks!)
+            if (typeof acousticState !== 'undefined' && acousticState.duplex && acousticState.duplex.arqSender && acousticState.duplexRole === 'sender' && (acousticState.duplex.active || acousticState.duplex.phase === 'done')) {
+                const d = acousticState.duplex;
+                const stats = d.arqSender.getStats();
+                const packed = d.txPacked;
+                const cfg = getAcousticSettings();
+                document.getElementById('status-session').innerText = stats.sessionId;
+                document.getElementById('status-progress').innerText = `Peer ${stats.peerSolvedCount} / ${stats.K}`;
+                document.getElementById('label-metric-3').innerText = 'TX / ARQ Retry';
+                document.getElementById('status-missing').innerText = `${stats.sentCount} sent (${stats.selectiveRetryCount} retry)`;
+                document.getElementById('label-metric-4').innerText = 'Peer Missing';
+                document.getElementById('status-retry').innerText = stats.peerMissing.length
+                    ? stats.peerMissing.slice(0, 6).map(i => i + 1).join(', ')
+                    : (stats.delivered ? 'none' : 'waiting ACK');
+                document.getElementById('label-metric-5').innerText = 'ACK Received';
+                document.getElementById('status-next-retry').innerText = `${stats.ackCount} ACKs`;
+                document.getElementById('label-metric-6').innerText = 'Delivery';
+                document.getElementById('status-last-ack').innerText = stats.delivered ? 'CRC32 Confirmed' : (packed ? packed.meta.crc32 : 'sending');
+                document.getElementById('telemetry-proto').innerText = `AUDIO ARQ / ${cfg.band} / ${cfg.symbolMs}ms`;
+
+                const pct = stats.K > 0 ? Math.round((stats.peerSolvedCount / stats.K) * 100) : 0;
+                const fill = document.getElementById('progress-fill');
+                fill.style.width = `${pct}%`;
+                fill.classList.toggle('is-complete', stats.delivered);
+                document.getElementById('progress-percent').innerText = `${pct}%`;
+
+                const missingOneBased = stats.peerMissing.map(i => i + 1);
+                const sentCap = Math.min(stats.K, stats.sentSeq || (d.sentSet ? d.sentSet.size : 0));
+                const approxSolvedLimit = stats.ackCount > 0
+                    ? Math.min(sentCap, stats.peerSolvedCount + missingOneBased.length)
+                    : 0;
+                const activeSet = (stats.delivered || d.phase !== 'tx_burst')
+                    ? new Set()
+                    : new Set(d.lastActiveIndices || []);
+                renderChunkMap(stats.K, null, missingOneBased, {
+                    activeSet: activeSet,
+                    sentSet: d.sentSet,
+                    allSolved: stats.delivered,
+                    approxSolvedLimit: approxSolvedLimit
+                });
+                if (!stats.delivered && packed) {
+                    const estAudioBps = Math.max(4, Math.round((1000 / cfg.symbolMs) * 0.25));
+                    updateLiveEta({
+                        totalBytes: packed.wireSize,
+                        completedBytes: Math.min(packed.wireSize, stats.peerSolvedCount * d.arqSender.encoder.blockSize),
+                        elapsedMs: d.txStartedAt ? (Date.now() - d.txStartedAt) : 0,
+                        fallbackBps: estAudioBps
+                    });
+                }
+                return;
+            }
+
             if (activeTransportKind === 'fountain' && (fountainDecoder.sessionId || fountainSender)) {
                 if (fountainDecoder.sessionId) {
                     const stats = fountainDecoder.getStats();
@@ -5186,7 +5239,10 @@
                     fill.classList.toggle('is-complete', stats.isComplete);
                     document.getElementById('progress-percent').innerText = `${pct}%`;
 
-                    renderChunkMap(stats.K, null, [], {
+                    const confirmedMissing = stats.isComplete
+                        ? []
+                        : fountainDecoder.getConfirmedMissingIndices(64).map(i => i + 1);
+                    renderChunkMap(stats.K, null, confirmedMissing, {
                         solvedZeroBasedMap: fountainDecoder.solved,
                         highestSolved: stats.highestSolved,
                         firstUnsolved: stats.firstUnsolved
@@ -6775,7 +6831,7 @@
                 animationTimer = null;
             }
             stopOpticalScanLoop();
-            stopAcousticEngine();
+            stopAcousticEngine({ preserveCompletion });
             clearDemoTimer();
             clearDuplexTimers();
 
@@ -9100,6 +9156,7 @@
             calibratedAudibleEq: null,
             calibratedMidhighEq: null,
             calibratedUltrasonicEq: null,
+            recommendedBand: null,
             calibrating: false,
             calFinishFn: null,
             probePlaying: false,
@@ -9117,6 +9174,9 @@
                 txMuteUntil: 0,
                 arqSender: null,
                 txPacked: null,
+                txStartedAt: 0,
+                sentSet: new Set(),
+                lastActiveIndices: [],
                 txHistoryEntryId: null,
                 preloadedPayload: null,
                 quietGapTimer: null,
@@ -9353,7 +9413,8 @@
             acousticState.rafId = requestAnimationFrame(draw);
         }
 
-        function stopAcousticEngine() {
+        function stopAcousticEngine(options = {}) {
+            const preserveCompletion = Boolean(options && options.preserveCompletion);
             if (acousticState.txTimer !== null) {
                 clearTimeout(acousticState.txTimer);
                 acousticState.txTimer = null;
@@ -9385,21 +9446,27 @@
                 if (d.beaconTimer !== null) { clearTimeout(d.beaconTimer); d.beaconTimer = null; }
                 if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
                 d.active = false;
-                d.phase = 'idle';
-                d.peerId = null;
-                d.peerSeesMe = false;
-                d.peerHasMyKey = false;
+                // Always wipe ephemeral ECDH keys (Forward Secrecy)
                 d.localKeyPair = null;
                 d.sessionAesKey = null;
-                d.safetyCode = null;
                 d.txMuteUntil = 0;
-                d.arqSender = null;
-                d.txPacked = null;
-                d.txHistoryEntryId = null;
-                d.preloadedPayload = null;
-                d.rxSessionId = null;
-                d.rxDoneOuterCrc = null;
                 d.isSpeaking = false;
+                if (!preserveCompletion) {
+                    d.phase = 'idle';
+                    d.peerId = null;
+                    d.peerSeesMe = false;
+                    d.peerHasMyKey = false;
+                    d.safetyCode = null;
+                    d.arqSender = null;
+                    d.txPacked = null;
+                    d.txStartedAt = 0;
+                    d.sentSet = new Set();
+                    d.lastActiveIndices = [];
+                    d.txHistoryEntryId = null;
+                    d.preloadedPayload = null;
+                    d.rxSessionId = null;
+                    d.rxDoneOuterCrc = null;
+                }
             }
             acousticState.analyser = null;
             acousticState.txAnalyser = null;
@@ -9593,26 +9660,37 @@
                 acousticState.calibratedAudibleEq = cal.audibleEq;
                 acousticState.calibratedMidhighEq = cal.midhighEq;
                 acousticState.calibratedUltrasonicEq = cal.ultrasonicEq;
+                acousticState.recommendedBand = cal.recommendedBand;
 
+                // Keep user's currently selected band untouched (never silently switch bands out from under 2-device pairing!)
                 const bandSel = document.getElementById('acoustic-band-select');
-                if (bandSel) bandSel.value = cal.recommendedBand;
+                const currentBand = bandSel ? bandSel.value : 'audible';
                 updateAcousticUiLabels();
 
                 const recBandLabel = cal.recommendedBand === 'ultrasonic'
                     ? '高域・静音'
                     : (cal.recommendedBand === 'midhigh' ? '中高域・控えめ' : '可聴・安定');
+                const applyBtn = document.getElementById('btn-ac-cal-apply-band');
+                if (applyBtn) {
+                    if (cal.recommendedBand !== currentBand) {
+                        applyBtn.innerText = `推奨 (${recBandLabel}) へ切替`;
+                        applyBtn.style.display = 'inline-flex';
+                    } else {
+                        applyBtn.style.display = 'none';
+                    }
+                }
                 if (badge) {
                     badge.classList.remove('is-capturing');
                     badge.classList.add('is-calibrated');
                     badge.innerText = `可聴 +${cal.audibleSnrDb} / 中高 +${cal.midhighSnrDb} / 高域 +${cal.ultrasonicSnrDb}dB`;
                 }
                 if (hint) {
-                    hint.innerText = `計測完了 (${(totalSamples / sampleRate).toFixed(1)}s / RMS ${cal.rmsDb} dB / 推奨: ${recBandLabel}) — 16トーン EQ 補正とノイズ床をロックしました。`;
+                    hint.innerText = `計測完了 (${(totalSamples / sampleRate).toFixed(1)}s / RMS ${cal.rmsDb} dB / 推奨: ${recBandLabel}) — 全3帯域の 16トーン EQ 補正とノイズ床をロックしました（選択中の帯域は維持しています）。`;
                 }
                 setAcousticStat('ac-stat-snr', `${cal.rmsDb} dB / +${Math.max(cal.audibleSnrDb, cal.midhighSnrDb, cal.ultrasonicSnrDb)} dB`, true);
                 setAcousticStat('ac-stat-state', 'CALIBRATED', true);
                 document.getElementById('status-label').innerText = '音響キャリブレーション完了 (3帯域 16トーン EQ 適用済)';
-                log(`[ACOUSTIC CAL] 計測完了: 可聴=+${cal.audibleSnrDb}dB | 中高域=+${cal.midhighSnrDb}dB | 高域=+${cal.ultrasonicSnrDb}dB -> 推奨: ${cal.recommendedBand}`);
+                log(`[ACOUSTIC CAL] 計測完了: 可聴=+${cal.audibleSnrDb}dB | 中高域=+${cal.midhighSnrDb}dB | 高域=+${cal.ultrasonicSnrDb}dB (推奨: ${cal.recommendedBand} / 選択維持: ${currentBand})`);
                 drawAcousticIdleScope();
             } catch (err) {
                 stopAcousticEngine();
@@ -9623,6 +9701,17 @@
                 document.getElementById('status-label').innerText = '待機中';
                 alert('マイクの起動に失敗しました: ' + err.message);
             }
+        }
+
+        function applyRecommendedAcousticBand() {
+            const bandSel = document.getElementById('acoustic-band-select');
+            if (!bandSel || !acousticState.recommendedBand) return;
+            bandSel.value = acousticState.recommendedBand;
+            updateAcousticUiLabels();
+            drawAcousticIdleScope();
+            const applyBtn = document.getElementById('btn-ac-cal-apply-band');
+            if (applyBtn) applyBtn.style.display = 'none';
+            log(`[ACOUSTIC CAL] 推奨帯域 (${acousticState.recommendedBand}) へ切り替えました`);
         }
 
         async function startAcousticTransmission() {
@@ -10211,9 +10300,11 @@
                             requestAck: isLastInBurst,
                             payload: rawBlk
                         });
+                        d.lastActiveIndices = (droplet.indices || []).map(idx => idx + 1);
+                        d.lastActiveIndices.forEach(idx1 => d.sentSet.add(idx1));
                         if (fountainSender) {
                             fountainSender.sentDroplets = d.arqSender.sentCount;
-                            fountainSender.lastActiveIndices = (droplet.indices || []).map(idx => idx + 1);
+                            fountainSender.lastActiveIndices = d.lastActiveIndices;
                         }
                         const tag = droplet.isSelectiveRetry ? 'ARQ再送' : (droplet.isSystematic ? 'sys' : `LT d=${droplet.degree}`);
                         document.getElementById('status-label').innerText =
@@ -10228,7 +10319,9 @@
 
                     if (!isRunning || myToken !== transmissionToken || !d.active || d.arqSender.delivered) return;
                     d.phase = 'wait_ack';
+                    d.lastActiveIndices = [];
                     updateAcousticPeerBar();
+                    updateTransportStatus();
                     setAcousticStat('ac-stat-state', 'WAIT ACK', false);
                     document.getElementById('status-label').innerText = '受信側からの音響 ACK 応答を待機中...';
 
@@ -10267,6 +10360,9 @@
                         sessionId: sid
                     });
                     d.txPacked = packed;
+                    d.txStartedAt = Date.now();
+                    d.sentSet = new Set();
+                    d.lastActiveIndices = [];
                     d.arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 1 });
                     fountainSender = {
                         encoder: encoder,
@@ -10394,14 +10490,18 @@
                                 if (d.waitAckTimer !== null) { clearTimeout(d.waitAckTimer); d.waitAckTimer = null; }
                                 if (evt && evt.event === 'delivered') {
                                     d.phase = 'done';
+                                    d.lastActiveIndices = [];
                                     updateAcousticPeerBar();
+                                    updateTransportStatus();
                                     // Wait turnaround before sending FIN so receiver finishes its own echo-blanking
                                     await new Promise(r => setTimeout(r, TURNAROUND_MS));
                                     const finFrame = AcousticModem.encodeAcousticControlFrame({ ctrlType: 'FIN', sessionId: f.sessionId });
                                     await playFrameWithBlanking(finFrame, 'TX FIN');
                                     playOpticalTone('done');
                                     markDuplexHistoryDelivered(d.txHistoryEntryId, f.dataCrc32Hex, d.arqSender.sentCount, d.arqSender.selectiveRetryCount);
+                                    recordCompletedTransferTiming(d.txPacked ? d.txPacked.wireSize : 0, d.txStartedAt ? (Date.now() - d.txStartedAt) : 0);
                                     setProgressInstant(100, true);
+                                    updateTransportStatus();
                                     document.getElementById('status-label').innerText =
                                         `音響双方向 配送完了 (CRC32 確認済 · 選択再送 ${d.arqSender.selectiveRetryCount}回)`;
                                     log(`[ACOUSTIC ARQ] 配送確認完了 (CRC32=${f.dataCrc32Hex} / ${d.arqSender.sentCount} frames / 選択再送 ${d.arqSender.selectiveRetryCount}回)`);
@@ -10412,8 +10512,8 @@
                                     }
                                     return;
                                 } else if (evt) {
-                                    const pct = Math.min(99, Math.round((f.solvedCount / Math.max(1, f.K)) * 100));
-                                    setProgressInstant(pct, false);
+                                    d.lastActiveIndices = [];
+                                    updateTransportStatus();
                                     log(`[ACOUSTIC ARQ] ACK-P 受信 (${f.solvedCount}/${f.K} / 欠損=[${f.missing.map(x => x + 1).join(',') || 'なし'}]) -> 次バースト送信`);
                                     setTimeout(() => { startTxBurst(); }, TURNAROUND_MS);
                                 }

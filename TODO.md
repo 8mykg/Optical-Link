@@ -45,3 +45,5 @@
 ## UI / 細部の改善メモ
 - [x] 通信方式（`QRコード / カラーQR / 音通信`）と役割（`送信側 / 受信側`）を 1 つの統一スイッチボードへ集約し、双方向モード（ARQ＋E2EE）を 1 つのトグルボタンへ統合
 - [x] 音響双方向通信の実機安定化（送信側発呼・受信側静粛応答の無衝突マスタースレーブ化、EOB `requestAck` 1ビット終端通知、CSMA 割り込み防止、動的 ACK タイムアウト、480ms ターンアラウンド、iOS AudioContext 先行初期化、TX 専用スペクトラム可視化）
+- [x] 音響双方向モードの色付きブロック状態マップ対応（送信側ミラー表示＋受信側欠損橙ハイライト＋完了時オール緑保持）およびマイク SNR キャリブレーション時の選択帯域保持（自動上書き廃止＋任意切替ボタン化）
+- [x] Python CLI を Web 版と同等品質へ整備（`fountain_transport.py` に Duplex ARQ / Optical ECDH P-256 E2EE / AIMD 制御を実装、`qr_cli_common.py` に Multi-QR / Gamma-2.0 De-Bloom ダーク QR / CLAHE 反射補正 / Auto-ROI 追尾 / 画像プリセット / 色付きブロックマップ HUD を統合、Web 版と相互運用可能な `Duplex_QRCode.py` と `--loopback-demo` を追加）
