@@ -1676,6 +1676,49 @@
             min-width: 0;
         }
 
+        .hybrid-ack-config {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .hybrid-ack-config label {
+            display: block;
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-bottom: 3px;
+        }
+
+        .hybrid-audio-bar {
+            display: none;
+            width: 100%;
+            max-width: 520px;
+            padding: 7px 11px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-muted);
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hybrid-audio-bar.is-live {
+            border-color: var(--status-ok);
+            background: var(--status-ok-bg);
+            color: var(--text);
+        }
+
+        .hybrid-audio-bar.is-speaking {
+            border-color: var(--status-warn);
+            background: rgba(217, 119, 6, 0.12);
+            color: var(--text);
+        }
+
         .duplex-toggle-pill {
             font-family: var(--font-mono);
             font-size: 10.5px;
@@ -2210,6 +2253,14 @@
                     <div id="qrcode-temp-container" style="display:none;"></div>
 
                     <div class="duplex-qr-col" id="qr-col">
+                        <div class="peer-link-bar" id="hybrid-sender-bar" style="display:none; width:100%; max-width:520px;" data-link-state="none">
+                            <span style="display:inline-flex; align-items:center; gap:6px; white-space:nowrap;">
+                                <span class="peer-dot"></span>
+                                <span id="hybrid-sender-link-text">SEARCHING (MIC)</span>
+                            </span>
+                            <span id="hybrid-mic-stat" style="white-space:nowrap; font-size:11px; color:var(--text-muted);">MIC -60dB · 0 ACK</span>
+                            <span class="peer-safety-code" id="hybrid-sender-safety-code" style="display:none;"></span>
+                        </div>
                         <div class="duplex-qr-caption" id="duplex-qr-caption" style="display:none;" data-kind="ping">BEACON: FT1PING</div>
                         <canvas id="send-canvas" width="400" height="400"></canvas>
                     </div>
@@ -2222,6 +2273,10 @@
                             </span>
                             <span id="peer-link-id" style="white-space:nowrap;">-</span>
                             <span class="peer-safety-code" id="peer-safety-code" style="display:none;"></span>
+                        </div>
+                        <div class="hybrid-audio-bar" id="hybrid-rx-audio-bar">
+                            <span id="hybrid-rx-audio-text">AUDIO UPLINK: 待機中</span>
+                            <span id="hybrid-rx-audio-meta">Audible / 24ms · 0 TX</span>
                         </div>
                         <div class="video-container" id="video-box">
                             <video id="receive-video" autoplay playsinline></video>
@@ -2422,12 +2477,41 @@
                         </div>
 
                         <div id="duplex-info-banner" style="display:none;" class="field">
+                            <label style="margin-bottom:4px; font-size:11.5px;">応答 (ACK / 鍵交換) チャネル</label>
+                            <div class="segmented" id="duplex-feedback-group" role="group" aria-label="双方向ACK応答チャネル" style="margin-bottom:8px;">
+                                <button type="button" class="seg-btn active" id="btn-duplex-fb-optical" onclick="setDuplexFeedbackMode('optical')">
+                                    <span>光 ACK (向かい合わせ)</span>
+                                </button>
+                                <button type="button" class="seg-btn" id="btn-duplex-fb-acoustic" onclick="setDuplexFeedbackMode('acoustic')">
+                                    <span>音 ACK ハイブリッド</span>
+                                </button>
+                            </div>
+                            <div id="hybrid-ack-options" style="display:none; margin-bottom:8px;">
+                                <div class="hybrid-ack-config">
+                                    <div>
+                                        <label for="hybrid-ack-band-select">音 ACK 帯域</label>
+                                        <select id="hybrid-ack-band-select" onchange="syncTransportUi()">
+                                            <option value="audible" selected>可聴安定 (1.3–4.6kHz)</option>
+                                            <option value="midhigh">中高域 (5.8–9.7kHz)</option>
+                                            <option value="ultrasonic">高域静音 (13.3–17.2kHz)</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="hybrid-ack-speed-select">音 ACK 変調速度</label>
+                                        <select id="hybrid-ack-speed-select" onchange="syncTransportUi()">
+                                            <option value="standard" selected>標準バランス (24ms)</option>
+                                            <option value="longrange">遠距離・残響対策 (44ms)</option>
+                                            <option value="fast">高速応答 (16ms)</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
                             <div class="hint-text" id="duplex-role-hint" style="margin-top:0; padding:8px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--surface);">
                                 送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。
                             </div>
                             <label class="checkbox-row" style="margin-top:8px;">
                                 <input type="checkbox" id="duplex-e2ee-checkbox" checked>
-                                <span>E2EE 光鍵交換を有効にする (ECDH P-256 + AES-256-GCM)</span>
+                                <span id="duplex-e2ee-label">E2EE 光鍵交換を有効にする (ECDH P-256 + AES-256-GCM)</span>
                             </label>
                             <div class="hint-text" id="duplex-e2ee-hint">相互認識ビーコン上で一時公開鍵を自動交換し、ファイル名・中身とも完全暗号化します（セッション終了時に鍵破棄）。</div>
                             <label class="checkbox-row" style="margin-top:8px;">
@@ -3040,8 +3124,10 @@
         // Duplex ARQ runtime state
         const localPeerId = 'p' + Math.random().toString(36).slice(2, 7);
         let duplexRole = 'sender';       // 'sender' (auto-send on MUTUAL LOCKED) | 'receiver' (hands-free ACK & receive)
+        let duplexFeedbackMode = 'optical'; // 'optical' (QR <-> QR) | 'acoustic' (Optical QR Downlink + 16-FSK Audio Uplink)
         let duplexState = {
             active: false,
+            feedbackMode: 'optical',     // snapshotted on link start: 'optical' | 'acoustic'
             phase: 'idle',               // 'idle' | 'ready' | 'tx' | 'fin' | 'rx' | 'rx_done' | 'closing' | 'bye_ack'
             peerId: null,
             lastPeerSeenAt: 0,
@@ -3080,6 +3166,26 @@
         };
         let duplexHistoryObjectUrls = [];
         let duplexHistorySeq = 0;
+
+        // Optical-Downlink + Acoustic-Uplink Hybrid Duplex runtime state (zero-echo full duplex)
+        let hybridAudioState = {
+            ctx: null,
+            micStream: null,
+            processor: null,
+            demod: null,
+            activeSource: null,
+            isSpeaking: false,
+            pendingAck: false,
+            pingTimer: null,
+            ackCooldownTimer: null,
+            doneRepeatTimer: null,
+            lastAckSentAt: 0,
+            lastAckSignature: '',
+            lastAudioStatUiAt: 0,
+            txCount: 0,
+            rxCount: 0,
+            lastLabel: ''
+        };
 
         // High-speed scanner & performance telemetry state
         let nativeBarcodeSupported = false;
@@ -3992,6 +4098,19 @@
             syncTransportUi();
         }
 
+        function setDuplexFeedbackMode(mode) {
+            duplexFeedbackMode = (mode === 'acoustic') ? 'acoustic' : 'optical';
+            syncTransportUi();
+        }
+
+        function isHybridDuplexSelected() {
+            return transportMedium !== 'acoustic' && Boolean(isDuplexEnabled) && duplexFeedbackMode === 'acoustic';
+        }
+
+        function isHybridDuplexActive() {
+            return duplexState.active && duplexState.feedbackMode === 'acoustic';
+        }
+
         function setDuplexRole(role) {
             transferRole = role === 'receiver' ? 'receive' : 'send';
             syncTransportUi();
@@ -4056,20 +4175,49 @@
                 btnDuplex.setAttribute('aria-pressed', isDuplex ? 'true' : 'false');
             }
             if (duplexPill) duplexPill.innerText = isDuplex ? 'ON' : 'OFF';
+            const isHybridSelected = isOptical && isDuplex && duplexFeedbackMode === 'acoustic';
+
             if (duplexLabel) {
                 duplexLabel.innerText = isAcoustic
                     ? '双方向モード (音響 ARQ + E2EE 鍵交換)'
-                    : '双方向モード (光学 ARQ + E2EE 鍵交換)';
+                    : (isHybridSelected
+                        ? '双方向モード (光×音 ハイブリッド ARQ + E2EE)'
+                        : '双方向モード (光学 ARQ + E2EE 鍵交換)');
             }
 
             // 2. Optical Duplex Banner vs Acoustic Options
             const duplexBanner = document.getElementById('duplex-info-banner');
             if (duplexBanner) duplexBanner.style.display = (isOptical && isDuplex) ? 'block' : 'none';
+            const btnFbOpt = document.getElementById('btn-duplex-fb-optical');
+            const btnFbAc = document.getElementById('btn-duplex-fb-acoustic');
+            if (btnFbOpt) btnFbOpt.classList.toggle('active', duplexFeedbackMode !== 'acoustic');
+            if (btnFbAc) btnFbAc.classList.toggle('active', duplexFeedbackMode === 'acoustic');
+            const hybridAckOpts = document.getElementById('hybrid-ack-options');
+            if (hybridAckOpts) hybridAckOpts.style.display = isHybridSelected ? 'block' : 'none';
+
             const duplexRoleHint = document.getElementById('duplex-role-hint');
             if (duplexRoleHint) {
-                duplexRoleHint.innerHTML = isSender
-                    ? '送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。'
-                    : '受信専用待機としてリンク開始します。相手を認識すると自動で応答QR・選択再送ACK・完了証明を返し、ファイル復元まで無操作で完了します。';
+                if (isHybridSelected) {
+                    duplexRoleHint.innerHTML = isSender
+                        ? '<strong>カメラ不要・全画面QR表示</strong>：画面に高速 QR を出しつつ、マイクで受信側からの音 <code>PING / ACK / DONE</code> を常時聴取します。相手が QR を映して音応答を返した瞬間に自動送信が始まります。'
+                        : '<strong>画面向き合わせ不要・背面カメラOK</strong>：送信画面の QR をカメラで映すだけで、スピーカーから音 <code>PING / ACK / DONE</code> を自動返送し、欠損再送・ECDH復号まで無操作で完了します。';
+                } else {
+                    duplexRoleHint.innerHTML = isSender
+                        ? '送信データを先に用意してリンク開始します。2台が相互認識 (<strong>MUTUAL LOCKED</strong>) した瞬間にハンズフリーで自動送信が始まります。'
+                        : '受信専用待機としてリンク開始します。相手を認識すると自動で応答QR・選択再送ACK・完了証明を返し、ファイル復元まで無操作で完了します。';
+                }
+            }
+            const e2eeLabelEl = document.getElementById('duplex-e2ee-label');
+            const e2eeHintEl = document.getElementById('duplex-e2ee-hint');
+            if (e2eeLabelEl) {
+                e2eeLabelEl.innerText = isHybridSelected
+                    ? 'E2EE 光×音鍵交換を有効にする (ECDH P-256 + AES-256-GCM)'
+                    : 'E2EE 光鍵交換を有効にする (ECDH P-256 + AES-256-GCM)';
+            }
+            if (e2eeHintEl) {
+                e2eeHintEl.innerText = isHybridSelected
+                    ? '送信側公開鍵は QR で、受信側公開鍵は 33B 圧縮音フレームで自動交換し、ファイル名・中身とも完全暗号化します（終了時に鍵破棄）。'
+                    : '相互認識ビーコン上で一時公開鍵を自動交換し、ファイル名・中身とも完全暗号化します（セッション終了時に鍵破棄）。';
             }
 
             const autoFpsGroup = document.getElementById('auto-fps-group');
@@ -4096,8 +4244,9 @@
 
             const recvSection = document.getElementById('section-receiver-options');
             if (recvSection) {
-                recvSection.style.display = (isOptical && (isRecv || isDuplex)) ? 'block' : 'none';
-                recvSection.classList.toggle('duplex-subsection', isOptical && isDuplex && isSender);
+                const needCamOptions = isOptical && (isRecv || (isDuplex && !isHybridSelected));
+                recvSection.style.display = needCamOptions ? 'block' : 'none';
+                recvSection.classList.toggle('duplex-subsection', isOptical && isDuplex && !isHybridSelected && isSender);
             }
 
             const engineSelect = document.getElementById('engine-select');
@@ -4136,8 +4285,8 @@
                 if (recvRgbGroup) recvRgbGroup.style.display = (isColorQr && isRecv) ? 'block' : 'none';
                 if (oneWayE2eeGroup) oneWayE2eeGroup.style.display = (!isDuplex && isSender) ? 'block' : 'none';
                 if (recvPassGroup) recvPassGroup.style.display = (!isDuplex && isRecv) ? 'block' : 'none';
-                if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || isDuplex) ? 'inline-flex' : 'none';
-                if (qrThemeField) qrThemeField.style.display = (isSender || isDuplex) ? 'block' : 'none';
+                if (camPreviewBtn) camPreviewBtn.style.display = (isRecv || (isDuplex && !isHybridSelected)) ? 'inline-flex' : 'none';
+                if (qrThemeField) qrThemeField.style.display = (isSender || (isDuplex && !isHybridSelected)) ? 'block' : 'none';
             }
 
             // 4. Primary Action & Demo Labels
@@ -4148,10 +4297,15 @@
                         ? (isSender ? '音響双方向リンク開始 (自動送信)' : '音響双方向リンク開始 (受信待機)')
                         : (isSender ? '音で送信開始' : 'マイクで受信開始');
                 } else if (isDuplex) {
-                    const tag = isColorQr ? 'カラーQR 双方向' : '双方向';
+                    const tag = isHybridSelected
+                        ? (isColorQr ? 'カラーQR×音' : '光×音ハイブリッド')
+                        : (isColorQr ? 'カラーQR 双方向' : '双方向');
                     startLabel.innerText = isSender
-                        ? `${tag}リンク開始 (自動送信予約)`
-                        : `${tag}リンク開始 (受信待機)`;
+                        ? `${tag}送信開始 (マイクACK待機)`
+                        : (isHybridSelected ? `${tag}受信開始 (背面カメラ+音ACK)` : `${tag}リンク開始 (受信待機)`);
+                    if (!isHybridSelected && isSender) {
+                        startLabel.innerText = `${tag}リンク開始 (自動送信予約)`;
+                    }
                 } else {
                     const tag = isColorQr ? 'カラーQR ' : '';
                     startLabel.innerText = isSender ? `${tag}送信開始` : `${tag}受信開始`;
@@ -4162,7 +4316,9 @@
                 : (isDuplex ? '強制切断' : '通信停止');
             document.getElementById('btn-demo-label').innerText = isAcoustic
                 ? (isDuplex ? '音響双方向 ARQ+E2EE デモ (実PCM)' : '音響ループバックデモ (実PCM)')
-                : (isDuplex ? '双方向 ARQ デモ' : (isColorQr ? 'カラーQR 3ch ライブデモ' : 'ループバック通信デモ'));
+                : (isHybridSelected
+                    ? '光×音 ハイブリッド双方向デモ (実PCM)'
+                    : (isDuplex ? '双方向 ARQ デモ' : (isColorQr ? 'カラーQR 3ch ライブデモ' : 'ループバック通信デモ')));
 
             // 5. Stage Visibility
             const acousticStage = document.getElementById('acoustic-stage');
@@ -4179,7 +4335,7 @@
                 if (placeholder) placeholder.style.display = 'flex';
             }
 
-            if (isOptical && (isRecv || isDuplex)) loadCameras(true);
+            if (isOptical && (isRecv || (isDuplex && !isHybridSelected))) loadCameras(true);
             refreshFileEstimate();
         }
 
@@ -4556,6 +4712,8 @@
             const lockedIds = [
                 'btn-medium-qr', 'btn-medium-color', 'btn-medium-acoustic',
                 'btn-role-send', 'btn-role-receive', 'btn-duplex-toggle',
+                'btn-duplex-fb-optical', 'btn-duplex-fb-acoustic',
+                'hybrid-ack-band-select', 'hybrid-ack-speed-select',
                 'duplex-e2ee-checkbox', 'camera-select', 'btn-demo-start'
             ];
             lockedIds.forEach(id => {
@@ -5132,9 +5290,10 @@
                 document.getElementById('status-next-retry').innerText = `${stats.ackCount} ACKs`;
                 document.getElementById('label-metric-6').innerText = 'Delivery';
                 document.getElementById('status-last-ack').innerText = stats.delivered ? 'CRC32 Confirmed' : (packed ? packed.meta.crc32 : 'sending');
+                const hybridTag = duplexState.feedbackMode === 'acoustic' ? 'HYBRID OPT+AUD' : 'DUPLEX ARQ';
                 document.getElementById('telemetry-proto').innerText = duplexState.txRgbMultiplex
-                    ? `DUPLEX ARQ RGB-3ch / ${duplexState.txGridSize}x${duplexState.txGridSize}`
-                    : `DUPLEX ARQ / ${duplexState.txGridSize}x${duplexState.txGridSize}`;
+                    ? `${hybridTag} RGB-3ch / ${duplexState.txGridSize}x${duplexState.txGridSize}`
+                    : `${hybridTag} / ${duplexState.txGridSize}x${duplexState.txGridSize}`;
 
                 const pct = stats.K > 0 ? Math.round((stats.peerSolvedCount / stats.K) * 100) : 0;
                 const fill = document.getElementById('progress-fill');
@@ -5443,7 +5602,11 @@
             }
 
             if (currentMode === 'duplex') {
-                await startDuplexDemo();
+                if (duplexFeedbackMode === 'acoustic') {
+                    await startHybridDuplexDemo();
+                } else {
+                    await startDuplexDemo();
+                }
                 return;
             }
 
@@ -5453,6 +5616,364 @@
             } else {
                 startClassicDemo();
             }
+        }
+
+        async function startHybridDuplexDemo() {
+            if (typeof AcousticModem === 'undefined' || typeof QRCode === 'undefined') {
+                alert('AcousticModem.js または QRCode ライブラリが読み込まれていません。');
+                return;
+            }
+            activeTransportKind = 'fountain';
+            fountainSender = null;
+            fountainDecoder.reset();
+            lastFountainIntegrity = 'decoding';
+            resetPerfTelemetry();
+            setProgressEta('');
+            setProgressInstant(0, false);
+
+            let inputPayload;
+            try {
+                if (dataType === 'file' && document.getElementById('file-input').files && document.getElementById('file-input').files[0]) {
+                    inputPayload = await readCurrentSenderPayload();
+                } else {
+                    const rawText = document.getElementById('text-input').value;
+                    const lines = [rawText || 'Hello Optical x Acoustic Hybrid Duplex!'];
+                    for (let i = 1; i <= 16; i++) {
+                        lines.push(`Hybrid-Frame-${String(i).padStart(2, '0')}: sig=${((i * 2654435761) >>> 0).toString(16)} optical-qr-downlink-acoustic-ack-uplink-${i * 59}`);
+                    }
+                    const demoText = (rawText && rawText.length >= 800) ? rawText : lines.join('\n');
+                    inputPayload = {
+                        bytes: FountainTransport.utf8Encode(demoText),
+                        name: 'hybrid-duplex-demo.txt',
+                        mime: 'text/plain;charset=utf-8'
+                    };
+                }
+            } catch (err) {
+                alert(err.message);
+                return;
+            }
+
+            const blockSize = clampInt(document.getElementById('block-size-select').value, 16, 512, 120);
+            const allowCompress = document.getElementById('compress-checkbox').checked;
+            const wantE2ee = Boolean(document.getElementById('duplex-e2ee-checkbox')?.checked) && FountainTransport.isCryptoSupported();
+            const hyCfg = getHybridAcousticConfig();
+            const sampleRate = 48000;
+
+            // Show Sender optical QR stage + Hybrid mic bar during demo so user sees real QR + real PCM ACK loop!
+            document.getElementById('viewport-placeholder').style.display = 'none';
+            document.getElementById('viewport-stage').classList.remove('is-duplex');
+            document.getElementById('qr-col').classList.add('is-visible');
+            document.getElementById('cam-col').classList.remove('is-visible');
+            const hyBar = document.getElementById('hybrid-sender-bar');
+            const hyLinkTxt = document.getElementById('hybrid-sender-link-text');
+            const hyMicStat = document.getElementById('hybrid-mic-stat');
+            const hySafetyEl = document.getElementById('hybrid-sender-safety-code');
+            if (hyBar) {
+                hyBar.style.display = 'flex';
+                hyBar.setAttribute('data-link-state', 'oneway');
+            }
+            if (hyLinkTxt) hyLinkTxt.innerText = 'HYBRID DEMO (OPT+AUD)';
+
+            const panel = document.getElementById('demo-panel');
+            panel.style.display = 'block';
+            demoLogBuffer = [];
+            document.getElementById('demo-log').textContent = '';
+
+            // Simulate realistic room noise + mild echo on the Acoustic Uplink PCM channel (Receiver Speaker -> Sender Mic)
+            const runAcousticUplinkPcm = (ctrlObj, demod) => {
+                const frameBytes = AcousticModem.encodeAcousticControlFrame(ctrlObj);
+                const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                    sampleRate: sampleRate,
+                    band: hyCfg.band,
+                    symbolMs: hyCfg.symbolMs,
+                    guardTail: hyCfg.guardTail,
+                    gain: 0.72
+                });
+                const pad = Math.round(sampleRate * 0.06);
+                const echoDelay = Math.round(sampleRate * 0.014);
+                const chan = new Float32Array(pad + mod.pcm.length + pad);
+                for (let i = 0; i < mod.pcm.length; i++) {
+                    const echo = i >= echoDelay ? mod.pcm[i - echoDelay] * 0.14 : 0;
+                    const noise = (Math.random() * 2 - 1) * 0.012;
+                    chan[pad + i] = mod.pcm[i] * 0.65 + echo + noise;
+                }
+                const decoded = demod.pushSamples(chan);
+                return { frameBytes, decoded, durationSec: mod.durationSec };
+            };
+
+            const senderDemod = new AcousticModem.AcousticDemodulator({
+                sampleRate: sampleRate,
+                band: hyCfg.band,
+                symbolMs: hyCfg.symbolMs
+            });
+
+            // 1. Cross-medium Optical FT1PING (65B raw pub) -> Acoustic PCM PING (33B compressed pub) -> ECDH P-256!
+            let demoEcdh = null;
+            const peerBId = 'hybrB2';
+            if (wantE2ee) {
+                const keyA = await FountainTransport.generateEcdhKeyPair();
+                const keyB = await FountainTransport.generateEcdhKeyPair();
+                const optPing = FountainTransport.buildPingPacket(localPeerId, null, keyA.publicKeyB64u);
+                renderDuplexControlQr(optPing, `OPTICAL PING (65B ECDH) -> 音応答待機中`, 'ping');
+                const parsedOptPing = FountainTransport.parsePingPacket(optPing);
+                const sessB = await FountainTransport.deriveEcdhSessionKey(keyB, parsedOptPing.publicKey);
+
+                const acPingTx = runAcousticUplinkPcm({
+                    ctrlType: 'PING',
+                    peerId: peerBId,
+                    seenPeerId: localPeerId,
+                    isSenderRole: false,
+                    hasPeerKey: true,
+                    pubKeyRaw: keyB.publicKeyBytes
+                }, senderDemod);
+                const acPingRx = acPingTx.decoded.find(f => f.kind === 'control' && f.ctrlType === 'PING');
+                if (!acPingRx || !acPingRx.pubKeyB64u) {
+                    writeDemoLog('[ERROR] 音響 PCM PING 復調に失敗しました');
+                    return;
+                }
+                const sessA = await FountainTransport.deriveEcdhSessionKey(keyA, acPingRx.pubKeyB64u);
+                demoEcdh = { keyA, keyB, sessA, sessB };
+                if (hySafetyEl) {
+                    hySafetyEl.style.display = 'inline-flex';
+                    hySafetyEl.innerText = `E2EE ${sessA.safetyCode}`;
+                }
+                writeDemoLog(`[OPT PING A->B] 光QRビーコン送信 (65B P-256公開鍵)`);
+                writeDemoLog(`[AUD PING B->A] 実PCM 16-FSK 応答復調 (${acPingTx.frameBytes.length}B / 33B圧縮鍵 / ${acPingTx.durationSec.toFixed(2)}s)`);
+                writeDemoLog(`[E2EE] 光×音クロス媒体 ECDH 確立 -> AES-256-GCM / 照合コード: ${sessA.safetyCode}`);
+            } else {
+                const optPing = FountainTransport.buildPingPacket(localPeerId, null, null);
+                renderDuplexControlQr(optPing, `OPTICAL PING -> 音応答待機中`, 'ping');
+                const acPingTx = runAcousticUplinkPcm({
+                    ctrlType: 'PING',
+                    peerId: peerBId,
+                    seenPeerId: localPeerId,
+                    isSenderRole: false,
+                    hasPeerKey: false
+                }, senderDemod);
+                writeDemoLog(`[AUD PING B->A] 実PCM 応答復調 (${acPingTx.frameBytes.length}B / ${acPingTx.durationSec.toFixed(2)}s) -> MUTUAL LOCKED`);
+            }
+
+            if (hyBar) hyBar.setAttribute('data-link-state', 'mutual');
+            if (hyLinkTxt) hyLinkTxt.innerText = 'MUTUAL LOCKED (OPT+AUD)';
+
+            document.getElementById('demo-title').innerText = demoEcdh
+                ? `光×音 ハイブリッド双方向デモ (QR送信 + 実PCM音ACK + E2EE ${demoEcdh.sessA.safetyCode})`
+                : '光×音 ハイブリッド双方向デモ (QR送信 + 実PCM音ACK + AIMD)';
+
+            const packed = await FountainTransport.packEnvelope(inputPayload.bytes, {
+                name: inputPayload.name,
+                mime: inputPayload.mime,
+                compress: allowCompress,
+                encryption: demoEcdh ? { mode: 'ecdh', aesKey: demoEcdh.sessA.aesKey, safetyCode: demoEcdh.sessA.safetyCode } : null
+            });
+
+            const sid = AcousticModem.createAcousticSessionId();
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: blockSize,
+                sessionId: sid
+            });
+            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 3 });
+            const rateController = new FountainTransport.OpticalRateController({
+                initialFps: 5,
+                minFps: 2,
+                maxFps: 16,
+                ssthresh: 9,
+                minWindowFrames: 2,
+                stallTimeoutMs: 4800,
+                duplicateAckGraceMs: 2800
+            });
+
+            const outEntryId = appendDuplexHistory({
+                direction: 'OUT',
+                name: inputPayload.name,
+                mime: inputPayload.mime,
+                size: packed.originalSize,
+                status: demoEcdh ? `光×音 E2EE 配送中 (${demoEcdh.sessA.safetyCode})` : '光×音 配送中 (Demo)'
+            });
+
+            setHeaderState('active', 'HYBRID DEMO');
+            writeDemoLog(`[PACK] ${inputPayload.name}: ${formatBytes(packed.originalSize)} -> ${formatBytes(packed.wireSize)} / sid=${sid} / K=${encoder.K}`);
+
+            const dropOnce = new Set();
+            if (encoder.K >= 4) {
+                const b = Math.floor(encoder.K * 0.45);
+                dropOnce.add(b);
+                if (b + 1 < encoder.K) dropOnce.add(b + 1);
+            } else if (encoder.K >= 2) {
+                dropOnce.add(1);
+            }
+
+            let dropped = 0;
+            let audioAckCount = 0;
+            let framesSinceAck = 0;
+            const canvas = document.getElementById('send-canvas');
+            canvas.width = 480;
+            canvas.height = 480;
+            canvas.style.display = 'block';
+            const ctx = canvas.getContext('2d');
+            const container = document.getElementById('qrcode-temp-container');
+            const caption = document.getElementById('duplex-qr-caption');
+
+            const refreshDemo = () => {
+                const rStats = fountainDecoder.getStats();
+                const sStats = arqSender.getStats();
+                const rcState = rateController.getState();
+                document.getElementById('demo-sender-session').innerText = sStats.sessionId;
+                document.getElementById('demo-sender-packets').innerText = `${sStats.sentCount} QR (K=${sStats.K})`;
+                document.getElementById('demo-sender-retry').innerText = `AIMD ${rcState.currentFps}fps / retry ${sStats.selectiveRetryCount} / drop ${dropped}`;
+                document.getElementById('demo-receiver-progress').innerText = `${rStats.solvedCount} / ${sStats.K}`;
+                document.getElementById('demo-receiver-missing').innerText = rStats.isComplete
+                    ? 'none'
+                    : (fountainDecoder.getConfirmedMissingIndices(6).map(i => i + 1).join(',') || 'none');
+                document.getElementById('demo-receiver-ack').innerText = sStats.delivered ? 'AUD DONE + OPT FIN' : `${audioAckCount} Audio ACKs`;
+                if (hyMicStat) {
+                    const dst = senderDemod.getStats();
+                    hyMicStat.innerText = `PCM +${dst.snrDb}dB · ${audioAckCount} ACK`;
+                }
+                updateTransportStatus();
+            };
+
+            refreshDemo();
+
+            demoTimer = setInterval(async () => {
+                if (arqSender.delivered) {
+                    clearDemoTimer();
+                    return;
+                }
+                const droplet = arqSender.nextDroplet();
+                if (!droplet) {
+                    clearDemoTimer();
+                    return;
+                }
+
+                rateController.onFrameSent();
+                framesSinceAck += 1;
+
+                // Render actual Optical QR frame on stage!
+                renderQrGrid(ctx, container, canvas, 1, [droplet.packet]);
+                const tag = droplet.isSelectiveRetry ? `ARQ RETRY #${droplet.seq + 1}` : (droplet.isSystematic ? `SYS #${droplet.seq + 1}/${encoder.K}` : `LT deg=${droplet.degree}`);
+                if (caption) {
+                    caption.style.display = 'inline-flex';
+                    caption.setAttribute('data-kind', 'tx');
+                    caption.innerText = `OPTICAL TX: ${tag} (${rateController.currentFps} FPS) | AUDIO ACK 聴取中`;
+                }
+
+                if (droplet.isSystematic && dropOnce.has(droplet.seq)) {
+                    dropOnce.delete(droplet.seq);
+                    dropped += 1;
+                    writeDemoLog(`[OPT DROP] seq=${droplet.seq} (block #${droplet.seq + 1}) 光フレーム欠損をシミュレート`);
+                } else {
+                    const res = fountainDecoder.addPacket(droplet.packet);
+                    if (res && res.accepted) {
+                        writeDemoLog(`[OPT RX] ${tag} -> solved [${res.stats.solvedCount}/${encoder.K}]`);
+                    }
+                }
+
+                const rStatsNow = fountainDecoder.getStats();
+                const simKbps = rStatsNow.bytesPerSec > 0 ? (rStatsNow.bytesPerSec * 8) / 1000 : (encoder.blockSize * rateController.currentFps * 8) / 1000;
+
+                if (fountainDecoder.isComplete()) {
+                    try {
+                        const restored = await FountainTransport.unpackEnvelope(
+                            fountainDecoder.assembledEnvelope,
+                            demoEcdh ? { aesKey: demoEcdh.sessB.aesKey } : {}
+                        );
+                        const ackCrc = restored.outerCrc32 || restored.meta.crc32;
+                        const acDone = runAcousticUplinkPcm({
+                            ctrlType: 'ACK',
+                            sessionId: sid,
+                            solvedCount: encoder.K,
+                            K: encoder.K,
+                            isDone: true,
+                            dataCrc32Hex: ackCrc
+                        }, senderDemod);
+                        const doneCtrl = acDone.decoded.find(f => f.kind === 'control' && f.ctrlType === 'ACK' && f.isDone);
+                        audioAckCount += 1;
+                        writeDemoLog(`[AUD ACK-D B->A] 実PCM 完了応答 (${acDone.frameBytes.length}B / CRC32=${doneCtrl ? doneCtrl.dataCrc32Hex : ackCrc})`);
+
+                        const evt = arqSender.handleAck({
+                            type: 'ACK',
+                            status: 'D',
+                            sessionId: sid,
+                            solved: encoder.K,
+                            K: encoder.K,
+                            missing: [],
+                            dataCrc32: doneCtrl ? doneCtrl.dataCrc32Hex : ackCrc
+                        });
+                        if (evt && evt.event === 'delivered') {
+                            clearDemoTimer();
+                            const finPkt = FountainTransport.buildFinPacket(sid);
+                            renderDuplexControlQr(finPkt, `OPTICAL FIN: 配送確認完了 (${ackCrc})`, 'done');
+                            writeDemoLog(`[OPT FIN A->B] 光QR完了通知 -> ${finPkt}`);
+                            writeDemoLog(`[DONE] 光×音ハイブリッド転送完了 (${arqSender.sentCount} QR / 選択再送 ${arqSender.selectiveRetryCount}回 / 音ACK ${audioAckCount}回)`);
+                            lastFountainIntegrity = restored.encrypted ? 'E2EE + CRC32 OK' : 'CRC32 Confirmed';
+                            setHeaderState('done', 'DELIVERED');
+                            playOpticalTone('done');
+                            pushPerfSample(simKbps, rateController.currentFps, `${rateController.currentFps} FPS (HYBRID DONE)`);
+                            const demoStats = fountainDecoder.getStats();
+                            recordCompletedTransferTiming(demoStats.totalBytes, demoStats.elapsedMs);
+                            markDuplexHistoryDelivered(outEntryId, ackCrc, arqSender.sentCount, arqSender.selectiveRetryCount);
+                            appendDuplexHistory({
+                                direction: 'IN',
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                size: restored.data.length,
+                                dataBytes: restored.data,
+                                status: restored.encrypted ? `光×音 E2EE + CRC32 (${restored.safetyCode || 'GCM'})` : '光×音 CRC32 Verified'
+                            });
+                            renderRestoredResult({
+                                dataBytes: restored.data,
+                                name: restored.meta.name,
+                                mime: restored.meta.mime,
+                                compressed: restored.meta.compressed,
+                                savedRatio: packed.savedRatio,
+                                verified: restored.verified,
+                                encrypted: restored.encrypted,
+                                encryptionMode: restored.encryptionMode,
+                                safetyCode: restored.safetyCode,
+                                elapsedMs: demoStats.elapsedMs
+                            });
+                        }
+                    } catch (err) {
+                        clearDemoTimer();
+                        writeDemoLog(`[ERROR] ハイブリッド復号失敗: ${err.message}`);
+                    }
+                } else if (fountainDecoder.sessionId && (framesSinceAck >= 3 || fountainDecoder.getConfirmedMissingIndices(8).length > 0 && framesSinceAck >= 2)) {
+                    framesSinceAck = 0;
+                    const confirmedMiss = fountainDecoder.getConfirmedMissingIndices(8);
+                    const acAck = runAcousticUplinkPcm({
+                        ctrlType: 'ACK',
+                        sessionId: sid,
+                        solvedCount: fountainDecoder.solved.size,
+                        K: encoder.K,
+                        isDone: false,
+                        missing: confirmedMiss
+                    }, senderDemod);
+                    const ackCtrl = acAck.decoded.find(f => f.kind === 'control' && f.ctrlType === 'ACK' && !f.isDone);
+                    if (ackCtrl) {
+                        audioAckCount += 1;
+                        arqSender.handleAck({
+                            type: 'ACK',
+                            status: 'P',
+                            sessionId: sid,
+                            solved: ackCtrl.solvedCount,
+                            K: ackCtrl.K,
+                            missing: ackCtrl.missing,
+                            dataCrc32: null
+                        });
+                        const missStr = ackCtrl.missing.length ? ackCtrl.missing.map(i => i + 1).join(',') : '-';
+                        writeDemoLog(`[AUD ACK-P B->A] 実PCM (${acAck.frameBytes.length}B): solved=${ackCtrl.solvedCount}/${ackCtrl.K} 欠損=[${missStr}]`);
+                        const rcRes = rateController.onAck(ackCtrl.solvedCount);
+                        if (rcRes.changed) {
+                            writeDemoLog(`[AIMD] FPS ${rcRes.prevFps} -> ${rcRes.currentFps} (捕捉率 ${Math.round(rcRes.captureRatio * 100)}% / ${rcRes.phase})`);
+                        }
+                        const rcState = rateController.getState();
+                        pushPerfSample(simKbps, rcState.currentFps, `${rcState.currentFps} FPS (HYBRID · ${rcState.phase})`);
+                    }
+                }
+
+                refreshDemo();
+            }, 300);
         }
 
         async function startDuplexDemo() {
@@ -6069,11 +6590,31 @@
             }
 
             if (currentMode === 'duplex') {
+                // In Hybrid Optical+Audio mode, create AudioContext synchronously inside user gesture (critical for iOS!)
+                let hybridPreAudioCtx = null;
+                if (duplexFeedbackMode === 'acoustic') {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) {
+                        alert('光×音ハイブリッド双方向モードには Web Audio API が必要です。');
+                        return;
+                    }
+                    try {
+                        hybridPreAudioCtx = new AudioCtx();
+                        if (hybridPreAudioCtx.state === 'suspended') {
+                            hybridPreAudioCtx.resume().catch(() => { });
+                        }
+                    } catch (err) {
+                        alert('オーディオエンジンの初期化に失敗しました: ' + err.message);
+                        return;
+                    }
+                }
+
                 let preloaded = null;
                 if (duplexRole === 'sender') {
                     try {
                         preloaded = await readCurrentSenderPayload();
                     } catch (err) {
+                        if (hybridPreAudioCtx) { try { hybridPreAudioCtx.close(); } catch (_) { } }
                         alert(err.message);
                         return;
                     }
@@ -6089,6 +6630,7 @@
                 fountainSender = null;
                 fountainDecoder.reset();
                 lastFountainIntegrity = 'ready';
+                duplexState.feedbackMode = duplexFeedbackMode;
                 duplexState.lastActiveIndices = [];
                 duplexState.sentSet = new Set();
                 duplexState.txStartedAt = 0;
@@ -6119,14 +6661,16 @@
                 }
 
                 setDuplexPayloadDisabled(duplexRole === 'sender');
-                setHeaderState('active', duplexRole === 'sender' ? 'ARMED' : 'LINK');
+                setHeaderState('active', duplexFeedbackMode === 'acoustic'
+                    ? (duplexRole === 'sender' ? 'HYBRID TX' : 'HYBRID RX')
+                    : (duplexRole === 'sender' ? 'ARMED' : 'LINK'));
 
                 if (window.innerWidth <= 960) {
                     const viewArea = document.getElementById('view-area');
                     if (viewArea) viewArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }
 
-                await startDuplexLink(transmissionToken);
+                await startDuplexLink(transmissionToken, hybridPreAudioCtx);
                 return;
             }
 
@@ -6225,6 +6769,19 @@
                 clearTimeout(duplexState.rxDoneTimer);
                 duplexState.rxDoneTimer = null;
             }
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            hybridAudioState.pendingAck = false;
             if (duplexState.linkCheckTimer !== null) {
                 clearInterval(duplexState.linkCheckTimer);
                 duplexState.linkCheckTimer = null;
@@ -6832,10 +7389,12 @@
             }
             stopOpticalScanLoop();
             stopAcousticEngine({ preserveCompletion });
+            stopHybridAudioEngine();
             clearDemoTimer();
             clearDuplexTimers();
 
             duplexState.active = false;
+            duplexState.feedbackMode = 'optical';
             duplexState.phase = 'idle';
             duplexState.peerId = null;
             duplexState.lastPeerSeenAt = 0;
@@ -6935,7 +7494,9 @@
                 log("システムを停止しました。");
             } else {
                 setHeaderState('done', finalHeaderText || 'DONE');
-                updateTransportStatus();
+                if (fountainDecoder.sessionId || (acousticState.duplex && acousticState.duplex.arqSender)) {
+                    updateTransportStatus();
+                }
             }
         }
 
@@ -7765,10 +8326,510 @@
         }
 
         // =====================================================================
-        // Duplex ARQ Mode (双方向カメラ＋画面での選択再送＆CRC32配送確認通信)
+        // Optical x Acoustic Hybrid Duplex Uplink Engine (Zero-Echo Full Duplex)
+        // =====================================================================
+
+        function getHybridAcousticConfig() {
+            const band = document.getElementById('hybrid-ack-band-select')?.value || 'audible';
+            const speedId = document.getElementById('hybrid-ack-speed-select')?.value || 'standard';
+            const spd = (typeof AcousticModem !== 'undefined' && AcousticModem.SPEEDS && AcousticModem.SPEEDS[speedId])
+                ? AcousticModem.SPEEDS[speedId]
+                : { symbolMs: 24, guardTail: 0.25 };
+            return {
+                band: band,
+                speedId: speedId,
+                symbolMs: spd.symbolMs,
+                guardTail: spd.guardTail,
+                gain: 0.72
+            };
+        }
+
+        function stopHybridAudioEngine() {
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            if (hybridAudioState.activeSource) {
+                try { hybridAudioState.activeSource.onended = null; hybridAudioState.activeSource.stop(); } catch (_) { }
+                hybridAudioState.activeSource = null;
+            }
+            if (hybridAudioState.processor) {
+                try { hybridAudioState.processor.onaudioprocess = null; hybridAudioState.processor.disconnect(); } catch (_) { }
+                hybridAudioState.processor = null;
+            }
+            if (hybridAudioState.micStream) {
+                hybridAudioState.micStream.getTracks().forEach(t => t.stop());
+                hybridAudioState.micStream = null;
+            }
+            if (hybridAudioState.ctx) {
+                try { hybridAudioState.ctx.close(); } catch (_) { }
+                hybridAudioState.ctx = null;
+            }
+            hybridAudioState.demod = null;
+            hybridAudioState.isSpeaking = false;
+            hybridAudioState.pendingAck = false;
+            hybridAudioState.lastAckSentAt = 0;
+            hybridAudioState.lastAckSignature = '';
+            hybridAudioState.txCount = 0;
+            hybridAudioState.rxCount = 0;
+            hybridAudioState.lastLabel = '';
+
+            const senderBar = document.getElementById('hybrid-sender-bar');
+            if (senderBar) senderBar.style.display = 'none';
+            const senderSafety = document.getElementById('hybrid-sender-safety-code');
+            if (senderSafety) {
+                senderSafety.style.display = 'none';
+                senderSafety.innerText = '';
+            }
+            const rxBar = document.getElementById('hybrid-rx-audio-bar');
+            if (rxBar) {
+                rxBar.style.display = 'none';
+                rxBar.classList.remove('is-live', 'is-speaking');
+            }
+        }
+
+        function updateHybridRxAudioBar(label, isSpeaking = false) {
+            const bar = document.getElementById('hybrid-rx-audio-bar');
+            const textEl = document.getElementById('hybrid-rx-audio-text');
+            const metaEl = document.getElementById('hybrid-rx-audio-meta');
+            if (!bar) return;
+            const cfg = getHybridAcousticConfig();
+            const bandName = cfg.band === 'ultrasonic' ? 'High' : (cfg.band === 'midhigh' ? 'MidHigh' : 'Audible');
+            if (textEl) textEl.innerText = label || 'AUDIO UPLINK: 待機中';
+            if (metaEl) metaEl.innerText = `${bandName} / ${cfg.symbolMs}ms · ${hybridAudioState.txCount} TX`;
+            bar.classList.toggle('is-speaking', Boolean(isSpeaking));
+            bar.classList.toggle('is-live', !isSpeaking && hybridAudioState.txCount > 0);
+        }
+
+        function speakHybridControlFrame(ctrlObj, labelText, onDoneCallback = null) {
+            if (!duplexState.active || duplexState.feedbackMode !== 'acoustic' || !hybridAudioState.ctx) {
+                return false;
+            }
+            if (hybridAudioState.isSpeaking) {
+                hybridAudioState.pendingAck = true;
+                return false;
+            }
+            const ctx = hybridAudioState.ctx;
+            if (ctx.state === 'suspended') {
+                ctx.resume().catch(() => { });
+            }
+            const cfg = getHybridAcousticConfig();
+            let frameBytes;
+            try {
+                frameBytes = AcousticModem.encodeAcousticControlFrame(ctrlObj);
+            } catch (err) {
+                log(`[WARN] 音ACKフレーム生成エラー: ${err.message}`);
+                return false;
+            }
+            const mod = AcousticModem.modulateFrameToPcm(frameBytes, {
+                sampleRate: ctx.sampleRate,
+                band: cfg.band,
+                symbolMs: cfg.symbolMs,
+                guardTail: cfg.guardTail,
+                gain: cfg.gain
+            });
+            const audioBuf = ctx.createBuffer(1, mod.pcm.length, ctx.sampleRate);
+            audioBuf.copyToChannel(mod.pcm, 0);
+            const src = ctx.createBufferSource();
+            src.buffer = audioBuf;
+            src.connect(ctx.destination);
+
+            hybridAudioState.activeSource = src;
+            hybridAudioState.isSpeaking = true;
+            hybridAudioState.pendingAck = false;
+            hybridAudioState.txCount += 1;
+            hybridAudioState.lastLabel = labelText;
+            updateHybridRxAudioBar(`AUDIO TX: ${labelText}`, true);
+
+            const capturedToken = transmissionToken;
+            src.onended = () => {
+                if (hybridAudioState.activeSource === src) {
+                    hybridAudioState.activeSource = null;
+                }
+                hybridAudioState.isSpeaking = false;
+                if (!duplexState.active || capturedToken !== transmissionToken) return;
+                updateHybridRxAudioBar(`AUDIO READY (直前: ${labelText})`, false);
+                if (typeof onDoneCallback === 'function') {
+                    onDoneCallback();
+                    return;
+                }
+                if (hybridAudioState.pendingAck) {
+                    hybridAudioState.pendingAck = false;
+                    if (duplexState.phase === 'rx_done' && duplexState.rxDoneSessionId && duplexState.rxDoneAckCrc) {
+                        speakHybridControlFrame({
+                            ctrlType: 'ACK',
+                            sessionId: duplexState.rxDoneSessionId,
+                            solvedCount: fountainDecoder.K || 1,
+                            K: fountainDecoder.K || 1,
+                            isDone: true,
+                            dataCrc32Hex: duplexState.rxDoneAckCrc
+                        }, `DONE CRC=${duplexState.rxDoneAckCrc}`);
+                    } else if (duplexState.phase === 'rx' && fountainDecoder.sessionId) {
+                        triggerHybridReceiverProgressAck(true);
+                    }
+                }
+            };
+            src.start();
+            return true;
+        }
+
+        function emitHybridReceiverPing() {
+            if (!duplexState.active || duplexState.feedbackMode !== 'acoustic' || duplexRole !== 'receiver') return;
+            if (duplexState.phase !== 'ready' || !duplexState.peerId) return;
+            const hasKey = Boolean(duplexState.e2eeEnabled && duplexState.localKeyPair);
+            const spoke = speakHybridControlFrame({
+                ctrlType: 'PING',
+                peerId: localPeerId,
+                seenPeerId: duplexState.peerId,
+                isSenderRole: false,
+                hasPeerKey: Boolean(duplexState.sessionAesKey),
+                pubKeyRaw: hasKey ? duplexState.localKeyPair.publicKeyBytes : null
+            }, hasKey ? `PING + 33B E2EE鍵 (-> ${duplexState.peerId})` : `PING (-> ${duplexState.peerId})`);
+            if (spoke) {
+                log(`[HYBRID RX->TX] 音 PING 応答送信${hasKey ? ' (33B圧縮ECDH鍵付き)' : ''} -> ${duplexState.peerId}`);
+            }
+        }
+
+        function triggerHybridReceiverProgressAck(forceNow = false) {
+            if (!duplexState.active || duplexState.feedbackMode !== 'acoustic' || duplexRole !== 'receiver') return;
+            if (duplexState.phase !== 'rx' || !fountainDecoder.sessionId || fountainDecoder.isComplete()) return;
+
+            const now = Date.now();
+            const minGapMs = 1550;
+            const elapsed = now - hybridAudioState.lastAckSentAt;
+            if (!forceNow && (hybridAudioState.isSpeaking || elapsed < minGapMs)) {
+                hybridAudioState.pendingAck = true;
+                if (hybridAudioState.ackCooldownTimer === null && !hybridAudioState.isSpeaking) {
+                    hybridAudioState.ackCooldownTimer = setTimeout(() => {
+                        hybridAudioState.ackCooldownTimer = null;
+                        if (duplexState.active && duplexState.phase === 'rx') {
+                            triggerHybridReceiverProgressAck(true);
+                        }
+                    }, Math.max(120, minGapMs - elapsed));
+                }
+                return;
+            }
+
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+
+            const missing = fountainDecoder.getConfirmedMissingIndices(8);
+            const solved = fountainDecoder.solved.size;
+            const K = fountainDecoder.K;
+            const sig = `${fountainDecoder.sessionId}|${solved}/${K}|${missing.join(',')}`;
+            if (!forceNow && sig === hybridAudioState.lastAckSignature && elapsed < 3200) {
+                return;
+            }
+
+            hybridAudioState.lastAckSentAt = now;
+            hybridAudioState.lastAckSignature = sig;
+            const missPreview = missing.length ? missing.slice(0, 5).map(i => i + 1).join(',') : '-';
+            const spoke = speakHybridControlFrame({
+                ctrlType: 'ACK',
+                sessionId: fountainDecoder.sessionId,
+                solvedCount: solved,
+                K: K,
+                isDone: false,
+                missing: missing
+            }, `ACK ${solved}/${K} (欠損: ${missPreview})`);
+            if (spoke) {
+                log(`[HYBRID ACK-P] 音ACK送信: ${solved}/${K} | missing=[${missPreview}]`);
+            }
+        }
+
+        function startHybridReceiverDoneAckLoop(sessionId, K, ackCrc) {
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            duplexState.rxDoneAckCrc = ackCrc;
+
+            const sendDone = () => {
+                if (!duplexState.active || duplexState.phase !== 'rx_done') return;
+                speakHybridControlFrame({
+                    ctrlType: 'ACK',
+                    sessionId: sessionId,
+                    solvedCount: K,
+                    K: K,
+                    isDone: true,
+                    dataCrc32Hex: ackCrc
+                }, `DONE CRC=${ackCrc}`);
+            };
+            sendDone();
+            hybridAudioState.doneRepeatTimer = setInterval(sendDone, 2100);
+        }
+
+        async function startHybridSenderMic(myToken, preAudioCtx) {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error('マイク API (getUserMedia) は HTTPS または localhost 環境でのみ利用できます。');
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: {
+                    echoCancellation: false,
+                    noiseSuppression: false,
+                    autoGainControl: false
+                }
+            });
+            if (myToken !== transmissionToken || !isRunning || !duplexState.active) {
+                stream.getTracks().forEach(t => t.stop());
+                return;
+            }
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            const ctx = preAudioCtx || new AudioCtx();
+            if (ctx.state === 'suspended') {
+                await ctx.resume().catch(() => { });
+            }
+
+            const cfg = getHybridAcousticConfig();
+            const activeNoiseFloor = cfg.band === 'ultrasonic'
+                ? (acousticState.calibratedUltrasonicNoise || acousticState.calibratedNoiseFloor)
+                : (cfg.band === 'midhigh'
+                    ? (acousticState.calibratedMidhighNoise || acousticState.calibratedNoiseFloor)
+                    : (acousticState.calibratedAudibleNoise || acousticState.calibratedNoiseFloor));
+            const activeEq = cfg.band === 'ultrasonic'
+                ? acousticState.calibratedUltrasonicEq
+                : (cfg.band === 'midhigh' ? acousticState.calibratedMidhighEq : acousticState.calibratedAudibleEq);
+
+            const demod = new AcousticModem.AcousticDemodulator({
+                sampleRate: ctx.sampleRate,
+                band: cfg.band,
+                symbolMs: cfg.symbolMs,
+                noiseFloor: activeNoiseFloor,
+                eqWeights: activeEq
+            });
+
+            const micSrc = ctx.createMediaStreamSource(stream);
+            const proc = ctx.createScriptProcessor(2048, 1, 1);
+            const mute = ctx.createGain();
+            mute.gain.value = 0;
+            micSrc.connect(proc);
+            proc.connect(mute);
+            mute.connect(ctx.destination);
+
+            hybridAudioState.ctx = ctx;
+            hybridAudioState.micStream = stream;
+            hybridAudioState.processor = proc;
+            hybridAudioState.demod = demod;
+
+            log(`[HYBRID TX] 音ACK聴取マイク起動 (${ctx.sampleRate}Hz / ${cfg.band} / ${cfg.symbolMs}ms) — カメラ不要・全画面QR表示`);
+
+            proc.onaudioprocess = async (ev) => {
+                if (!isRunning || !duplexState.active || myToken !== transmissionToken) return;
+                const pcm = ev.inputBuffer.getChannelData(0);
+                const frames = demod.pushSamples(pcm);
+                const st = demod.getStats();
+
+                const nowUi = Date.now();
+                if (nowUi - hybridAudioState.lastAudioStatUiAt >= 150) {
+                    hybridAudioState.lastAudioStatUiAt = nowUi;
+                    const micStatEl = document.getElementById('hybrid-mic-stat');
+                    if (micStatEl) {
+                        const rxStateTag = st.state === 'rx' ? 'RX' : 'MIC';
+                        micStatEl.innerText = `${rxStateTag} ${st.signalDb}dB / +${st.snrDb}dB · ${hybridAudioState.rxCount} OK`;
+                    }
+                }
+
+                for (let i = 0; i < frames.length; i++) {
+                    const f = frames[i];
+                    if (f.kind !== 'control') continue;
+                    hybridAudioState.rxCount += 1;
+
+                    if (f.ctrlType === 'BYEACK') {
+                        if (duplexState.phase === 'closing') {
+                            log(`[HYBRID] 相手(${f.peerId})から音 BYE-ACK を受信 -> 同期切断完了`);
+                            playOpticalTone('bye');
+                            stopTransmission();
+                        }
+                        return;
+                    }
+
+                    if (f.ctrlType === 'BYE') {
+                        if (f.peerId === localPeerId || duplexState.phase === 'bye_ack') continue;
+                        clearDuplexTimers();
+                        duplexState.peerId = f.peerId;
+                        duplexState.phase = 'bye_ack';
+                        duplexState.autoSendArmed = false;
+                        duplexState.arqSender = null;
+                        duplexState.lastQrText = null;
+                        const byeAckPkt = FountainTransport.buildByeAckPacket(localPeerId, f.peerId);
+                        renderDuplexControlQr(byeAckPkt, `OPTICAL BYE-ACK: 相手(${f.peerId})と同期切断中...`, 'done');
+                        setHeaderState('active', 'CLOSING');
+                        document.getElementById('status-label').innerText = `相手(${f.peerId})から音 BYE を受信 — 応答QR表示後に自動終了します`;
+                        log(`[HYBRID] 相手(${f.peerId})から音 BYE を受信 -> 光 BYE-ACK 応答中`);
+                        updatePeerLinkUi();
+                        duplexState.byeTimer = setTimeout(() => {
+                            if (duplexState.active && duplexState.phase === 'bye_ack') {
+                                playOpticalTone('bye');
+                                stopTransmission();
+                            }
+                        }, 1600);
+                        return;
+                    }
+
+                    if (duplexState.phase === 'closing' || duplexState.phase === 'bye_ack') continue;
+
+                    if (f.ctrlType === 'PING') {
+                        if (f.peerId === localPeerId) continue;
+                        const prevState = getDuplexLinkState();
+                        duplexState.peerId = f.peerId;
+                        duplexState.lastPeerSeenAt = Date.now();
+                        if (f.seenPeerId === localPeerId) {
+                            duplexState.peerSeesMeAt = Date.now();
+                        }
+                        if (duplexState.e2eeEnabled && duplexState.localKeyPair && f.pubKeyB64u) {
+                            if (f.pubKeyB64u !== duplexState.peerPublicKeyB64u && duplexState.derivingKeyFor !== f.pubKeyB64u) {
+                                duplexState.derivingKeyFor = f.pubKeyB64u;
+                                try {
+                                    const derived = await FountainTransport.deriveEcdhSessionKey(duplexState.localKeyPair, f.pubKeyB64u);
+                                    if (duplexState.active && duplexState.derivingKeyFor === f.pubKeyB64u) {
+                                        duplexState.peerPublicKeyB64u = derived.peerPublicKeyB64u;
+                                        duplexState.sessionAesKey = derived.aesKey;
+                                        duplexState.safetyCode = derived.safetyCode;
+                                        duplexState.derivingKeyFor = null;
+                                        log(`[HYBRID E2EE] 光×音 鍵交換完了 (33B圧縮鍵復元 + AES-256-GCM / 照合コード: ${derived.safetyCode})`);
+                                    }
+                                } catch (err) {
+                                    duplexState.derivingKeyFor = null;
+                                    log(`[WARN] ハイブリッド ECDH 鍵導出エラー: ${err.message}`);
+                                }
+                            }
+                        }
+                        const nextState = getDuplexLinkState();
+                        updatePeerLinkUi();
+                        if (prevState !== 'mutual' && nextState === 'mutual') {
+                            log(`[HYBRID] 相互認識確立 (光QR -> 相手カメラ / 音PING -> 自機マイク: ${f.peerId})`);
+                            playOpticalTone('lock');
+                        }
+                        continue;
+                    }
+
+                    if (f.ctrlType === 'ACK') {
+                        duplexState.lastPeerSeenAt = Date.now();
+                        duplexState.peerSeesMeAt = Date.now();
+                        updatePeerLinkUi();
+                        if (duplexState.phase !== 'tx' || !duplexState.arqSender) continue;
+                        const expectedHash = AcousticModem.hashSessionId16(duplexState.arqSender.encoder.sessionId);
+                        if (f.sidHash !== expectedHash) continue;
+
+                        const syntheticAck = f.isDone
+                            ? {
+                                type: 'ACK',
+                                status: 'D',
+                                sessionId: duplexState.arqSender.encoder.sessionId,
+                                solved: f.K,
+                                K: f.K,
+                                missing: [],
+                                dataCrc32: f.dataCrc32Hex
+                            }
+                            : {
+                                type: 'ACK',
+                                status: 'P',
+                                sessionId: duplexState.arqSender.encoder.sessionId,
+                                solved: f.solvedCount,
+                                K: f.K,
+                                missing: f.missing,
+                                dataCrc32: null
+                            };
+                        processDuplexAckObject(syntheticAck, 'AUDIO');
+                    }
+                }
+            };
+        }
+
+        function processDuplexAckObject(ack, channelTag = 'QR') {
+            if (!duplexState.active || duplexState.phase !== 'tx' || !duplexState.arqSender) return;
+
+            const prevSolved = duplexState.arqSender.peerSolvedCount;
+            const prevMissingKey = duplexState.arqSender.peerMissing.join(',');
+            const evt = duplexState.arqSender.handleAck(ack);
+            if (!evt) return;
+
+            if (evt.event === 'progress') {
+                const nextMissingKey = duplexState.arqSender.peerMissing.join(',');
+                if (duplexState.arqSender.peerSolvedCount !== prevSolved || nextMissingKey !== prevMissingKey) {
+                    const missStr = ack.missing.length ? ack.missing.map(i => i + 1).join(', ') : 'none';
+                    log(`[${channelTag === 'AUDIO' ? 'HYBRID AUD-ACK' : 'DUPLEX ACK'}] Peer ${ack.solved}/${ack.K} | missing=[${missStr}] -> 選択再送ターゲット更新`);
+                }
+                if (duplexState.rateController) {
+                    const rcRes = duplexState.rateController.onAck(ack.solved, Date.now());
+                    duplexState.txFps = rcRes.currentFps;
+                    if (rcRes.changed) {
+                        log(`[AIMD] FPS ${rcRes.prevFps} -> ${rcRes.currentFps} (捕捉率 ${Math.round(rcRes.captureRatio * 100)}% / ${rcRes.phase})`);
+                    }
+                }
+                updateTransportStatus();
+            } else if (evt.event === 'crc_mismatch') {
+                log(`[WARN] 相手のDONE ACKのCRC32が一致しませんでした (got=${ack.dataCrc32})`);
+            } else if (evt.event === 'delivered') {
+                const stats = duplexState.arqSender.getStats();
+                if (duplexState.txTimer !== null) {
+                    clearTimeout(duplexState.txTimer);
+                    duplexState.txTimer = null;
+                }
+
+                duplexState.phase = 'fin';
+                const finPkt = FountainTransport.buildFinPacket(stats.sessionId);
+                renderDuplexControlQr(finPkt, `TX FIN: 配送確認完了 (${stats.deliveredCrc32 || 'OK'})`, 'done');
+
+                markDuplexHistoryDelivered(
+                    duplexState.txHistoryEntryId,
+                    stats.deliveredCrc32 || (duplexState.txPacked ? duplexState.txPacked.meta.crc32 : 'OK'),
+                    stats.sentCount,
+                    stats.selectiveRetryCount
+                );
+
+                setHeaderState('done', 'DELIVERED');
+                playOpticalTone('done');
+                const txElapsedMs = duplexState.txStartedAt ? (Date.now() - duplexState.txStartedAt) : 0;
+                const txBytes = duplexState.txPacked ? duplexState.txPacked.wireSize : (stats.K * duplexState.arqSender.encoder.blockSize);
+                recordCompletedTransferTiming(txBytes, txElapsedMs);
+                document.getElementById('status-label').innerText =
+                    `配送確認完了 (${channelTag === 'AUDIO' ? '光×音ハイブリッド' : 'ARQ'}) — CRC32一致 (${stats.sentCount} frames / 選択再送 ${stats.selectiveRetryCount}回)`;
+                log(`[${channelTag === 'AUDIO' ? 'HYBRID DONE' : 'DUPLEX DONE'}] 相手端末での完全受信・CRC32検証を確認しました (session=${stats.sessionId}, sent=${stats.sentCount}, retry=${stats.selectiveRetryCount})`);
+                updateTransportStatus();
+
+                duplexState.finTimer = setTimeout(() => {
+                    if (duplexState.active && duplexState.phase === 'fin') {
+                        if (isAutoDisconnectEnabled()) {
+                            log('[DUPLEX] 配送確認完了のため自動でリンクを終了しました');
+                            playOpticalTone('bye');
+                            stopTransmission({ preserveCompletion: true, finalHeaderText: 'DELIVERED' });
+                        } else {
+                            enterDuplexReady('双方向リンク待機中 — 配送確認完了');
+                        }
+                    }
+                }, channelTag === 'AUDIO' ? 2400 : 1800);
+            }
+        }
+
+        // =====================================================================
+        // Duplex ARQ Mode (双方向カメラ＋画面 / 光×音ハイブリッド 選択再送＆CRC32配送確認)
         // =====================================================================
 
         function renderDuplexControlQr(packetText, captionText, captionKind = 'ping') {
+            // Hybrid Receiver never displays QR codes (rear camera + audio speaker uplink only)
+            if (duplexState.active && duplexState.feedbackMode === 'acoustic' && duplexRole === 'receiver') {
+                return;
+            }
             const caption = document.getElementById('duplex-qr-caption');
             if (caption) {
                 caption.style.display = 'inline-flex';
@@ -7780,9 +8841,10 @@
             duplexState.lastQrText = packetText;
 
             const canvas = document.getElementById('send-canvas');
-            if (canvas.width !== 400 || canvas.height !== 400) {
-                canvas.width = 400;
-                canvas.height = 400;
+            const targetSize = (duplexState.feedbackMode === 'acoustic' && duplexRole === 'sender') ? 480 : 400;
+            if (canvas.width !== targetSize || canvas.height !== targetSize) {
+                canvas.width = targetSize;
+                canvas.height = targetSize;
             }
             canvas.style.display = 'block';
             const ctx = canvas.getContext('2d');
@@ -7797,12 +8859,13 @@
 
         function getDuplexLinkState() {
             const now = Date.now();
-            const iSeePeer = Boolean(duplexState.peerId) && duplexState.lastPeerSeenAt > 0 && (now - duplexState.lastPeerSeenAt) < 3500;
-            const peerSeesMe = iSeePeer && duplexState.peerSeesMeAt > 0 && (now - duplexState.peerSeesMeAt) < 3500;
+            const timeoutMs = (duplexState.feedbackMode === 'acoustic') ? 11000 : 3500;
+            const iSeePeer = Boolean(duplexState.peerId) && duplexState.lastPeerSeenAt > 0 && (now - duplexState.lastPeerSeenAt) < timeoutMs;
+            const peerSeesMe = iSeePeer && duplexState.peerSeesMeAt > 0 && (now - duplexState.peerSeesMeAt) < timeoutMs;
             // 受信進行中・完了ACK表示中に相手からデータ(FT1)が届いている間は相互リンク維持扱いとする
             const activeRxLink = (duplexState.phase === 'rx' || duplexState.phase === 'rx_done')
                 && duplexState.lastPeerSeenAt > 0
-                && (now - duplexState.lastPeerSeenAt) < 4000;
+                && (now - duplexState.lastPeerSeenAt) < (timeoutMs + 1000);
             if (peerSeesMe || activeRxLink) return 'mutual';
             if (iSeePeer) return 'oneway';
             return 'none';
@@ -7843,39 +8906,63 @@
             const bar = document.getElementById('peer-link-bar');
             const textEl = document.getElementById('peer-link-text');
             const idEl = document.getElementById('peer-link-id');
-            if (!bar || !duplexState.active) return;
+            const hyBar = document.getElementById('hybrid-sender-bar');
+            const hyLinkTxt = document.getElementById('hybrid-sender-link-text');
+            const hySafetyEl = document.getElementById('hybrid-sender-safety-code');
+            const isHySender = isHybridDuplexActive() && duplexRole === 'sender';
+            if (!duplexState.active) return;
 
             if (duplexState.phase === 'closing' || duplexState.phase === 'bye_ack') {
-                bar.setAttribute('data-link-state', 'oneway');
-                textEl.innerText = 'CLOSING (同期切断中)';
-                idEl.innerText = duplexState.peerId || `me:${localPeerId}`;
+                if (bar) {
+                    bar.setAttribute('data-link-state', 'oneway');
+                    if (textEl) textEl.innerText = 'CLOSING (同期切断中)';
+                    if (idEl) idEl.innerText = duplexState.peerId || `me:${localPeerId}`;
+                }
+                if (isHySender && hyBar) {
+                    hyBar.setAttribute('data-link-state', 'oneway');
+                    if (hyLinkTxt) hyLinkTxt.innerText = 'CLOSING (同期切断中)';
+                }
                 updateDuplexSendButtonState();
                 return;
             }
 
             const state = getDuplexLinkState();
-            bar.setAttribute('data-link-state', state);
+            const isHybrid = isHybridDuplexActive();
+            if (bar) bar.setAttribute('data-link-state', state);
+            if (isHySender && hyBar) hyBar.setAttribute('data-link-state', state);
 
             if (state === 'mutual') {
-                textEl.innerText = duplexState.phase === 'rx' ? 'MUTUAL (受信中)' : 'MUTUAL LOCKED';
-                idEl.innerText = duplexState.peerId || 'active';
+                const mutTxt = duplexState.phase === 'rx'
+                    ? (isHybrid ? 'MUTUAL (光受信+音ACK)' : 'MUTUAL (受信中)')
+                    : (isHybrid ? 'MUTUAL LOCKED (OPT+AUD)' : 'MUTUAL LOCKED');
+                if (textEl) textEl.innerText = mutTxt;
+                if (idEl) idEl.innerText = duplexState.peerId || 'active';
+                if (isHySender && hyLinkTxt) hyLinkTxt.innerText = mutTxt;
             } else if (state === 'oneway') {
-                textEl.innerText = 'ONE-WAY (相手確認待ち)';
-                idEl.innerText = duplexState.peerId || '-';
+                const owTxt = isHybrid
+                    ? (duplexRole === 'receiver' ? 'OPTICAL LOCKED (音PING送信中)' : 'ONE-WAY (音応答確認中)')
+                    : 'ONE-WAY (相手確認待ち)';
+                if (textEl) textEl.innerText = owTxt;
+                if (idEl) idEl.innerText = duplexState.peerId || '-';
+                if (isHySender && hyLinkTxt) hyLinkTxt.innerText = owTxt;
             } else {
-                textEl.innerText = 'SEARCHING';
-                idEl.innerText = `me:${localPeerId}`;
+                const srchTxt = isHybrid
+                    ? (duplexRole === 'sender' ? 'SEARCHING (音PING待機)' : 'SEARCHING (QR探索中)')
+                    : 'SEARCHING';
+                if (textEl) textEl.innerText = srchTxt;
+                if (idEl) idEl.innerText = `me:${localPeerId}`;
+                if (isHySender && hyLinkTxt) hyLinkTxt.innerText = srchTxt;
             }
 
             const safetyEl = document.getElementById('peer-safety-code');
+            const showSafety = Boolean(duplexState.safetyCode && duplexState.sessionAesKey);
             if (safetyEl) {
-                if (duplexState.safetyCode && duplexState.sessionAesKey) {
-                    safetyEl.style.display = 'inline-flex';
-                    safetyEl.innerText = `E2EE ${duplexState.safetyCode}`;
-                } else {
-                    safetyEl.style.display = 'none';
-                    safetyEl.innerText = '';
-                }
+                safetyEl.style.display = showSafety ? 'inline-flex' : 'none';
+                safetyEl.innerText = showSafety ? `E2EE ${duplexState.safetyCode}` : '';
+            }
+            if (hySafetyEl) {
+                hySafetyEl.style.display = (isHySender && showSafety) ? 'inline-flex' : 'none';
+                hySafetyEl.innerText = (isHySender && showSafety) ? `E2EE ${duplexState.safetyCode}` : '';
             }
 
             if (duplexState.phase === 'ready') {
@@ -7925,6 +9012,19 @@
                 clearTimeout(duplexState.rxDoneTimer);
                 duplexState.rxDoneTimer = null;
             }
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            hybridAudioState.pendingAck = false;
 
             duplexState.phase = 'ready';
             duplexState.arqSender = null;
@@ -7962,14 +9062,35 @@
             updateTransportStatus();
         }
 
-        async function startDuplexLink(myToken) {
-            if (typeof QRCode === 'undefined' || typeof jsQR === 'undefined') {
-                alert('QRコード生成または解析ライブラリが読み込まれていません。');
+        async function startDuplexLink(myToken, preAudioCtx = null) {
+            const isHybrid = duplexState.feedbackMode === 'acoustic';
+            const isSender = duplexRole === 'sender';
+
+            if (!isHybrid || isSender) {
+                if (typeof QRCode === 'undefined') {
+                    if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+                    alert('QRコード生成ライブラリが読み込まれていません。');
+                    stopTransmission();
+                    return;
+                }
+            }
+            if (!isHybrid || !isSender) {
+                if (typeof jsQR === 'undefined') {
+                    if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+                    alert('QRコード解析ライブラリ (jsQR) が読み込まれていません。');
+                    stopTransmission();
+                    return;
+                }
+            }
+            if (isHybrid && typeof AcousticModem === 'undefined') {
+                if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+                alert('AcousticModem.js が読み込まれていません。');
                 stopTransmission();
                 return;
             }
             if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-                alert('このブラウザ環境ではカメラを利用できません (HTTPS または localhost で開いてください)。');
+                if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+                alert('カメラまたはマイク API は HTTPS または localhost 環境でのみ利用できます。');
                 stopTransmission();
                 return;
             }
@@ -7981,6 +9102,7 @@
             duplexState.peerSeesMeAt = 0;
             duplexState.arqSender = null;
             duplexState.lastQrText = null;
+            duplexState.rxDoneAckCrc = null;
             duplexState.completedRxSessions.clear();
             duplexState.e2eeEnabled = Boolean(document.getElementById('duplex-e2ee-checkbox') && document.getElementById('duplex-e2ee-checkbox').checked) && FountainTransport.isCryptoSupported();
             duplexState.localKeyPair = null;
@@ -7992,17 +9114,139 @@
             if (duplexState.e2eeEnabled) {
                 try {
                     duplexState.localKeyPair = await FountainTransport.generateEcdhKeyPair();
-                    log('[E2EE] エフェメラル ECDH P-256 鍵ペアを生成しました（相互認識時に光鍵交換を実行）');
+                    log(isHybrid
+                        ? '[HYBRID E2EE] エフェメラル ECDH P-256 鍵ペアを生成（光QR + 33B音フレームで自動鍵交換）'
+                        : '[E2EE] エフェメラル ECDH P-256 鍵ペアを生成しました（相互認識時に光鍵交換を実行）');
                 } catch (err) {
                     duplexState.e2eeEnabled = false;
                     log(`[WARN] E2EE 鍵生成をスキップしました: ${err.message}`);
                 }
             }
-            if (myToken !== transmissionToken || !isRunning || !duplexState.active) return;
+            if (myToken !== transmissionToken || !isRunning || !duplexState.active) {
+                if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+                return;
+            }
 
-            document.getElementById('viewport-stage').classList.add('is-duplex');
-            document.getElementById('qr-col').classList.add('is-visible');
-            document.getElementById('cam-col').classList.add('is-visible');
+            // Stage layout:
+            // - Hybrid Sender: FULL WIDTH QR + Hybrid Mic Bar (NO camera!)
+            // - Hybrid Receiver: FULL WIDTH Rear Camera + Peer/Audio Uplink Bar (NO QR!)
+            // - Pure Optical Duplex: Split QR + Front Camera (unchanged!)
+            const stageEl = document.getElementById('viewport-stage');
+            const qrCol = document.getElementById('qr-col');
+            const camCol = document.getElementById('cam-col');
+            const hySenderBar = document.getElementById('hybrid-sender-bar');
+            const hyRxBar = document.getElementById('hybrid-rx-audio-bar');
+
+            if (isHybrid && isSender) {
+                stageEl.classList.remove('is-duplex');
+                qrCol.classList.add('is-visible');
+                camCol.classList.remove('is-visible');
+                document.getElementById('peer-link-bar').style.display = 'none';
+                document.getElementById('video-box').style.display = 'none';
+                if (hySenderBar) hySenderBar.style.display = 'flex';
+                if (hyRxBar) hyRxBar.style.display = 'none';
+
+                enterDuplexReady('光×音ハイブリッド送信 — マイク起動中（相手が QR を映すと自動で音応答を認識します）...');
+                updatePeerLinkUi();
+
+                try {
+                    await startHybridSenderMic(myToken, preAudioCtx);
+                    if (myToken !== transmissionToken || !isRunning || !duplexState.active) return;
+
+                    resetPerfTelemetry();
+                    document.getElementById('status-label').innerText =
+                        '光×音ハイブリッド待機中 — 受信側カメラで QR を映してください（音 PING を受信次第、自動送信開始）';
+                    duplexState.linkCheckTimer = setInterval(() => {
+                        if (!duplexState.active) return;
+                        updatePeerLinkUi();
+                    }, 500);
+                } catch (err) {
+                    if (myToken !== transmissionToken) return;
+                    alert('マイクの起動に失敗しました: ' + err.message);
+                    stopTransmission();
+                }
+                return;
+            }
+
+            if (isHybrid && !isSender) {
+                stageEl.classList.remove('is-duplex');
+                qrCol.classList.remove('is-visible');
+                camCol.classList.add('is-visible');
+                document.getElementById('peer-link-bar').style.display = 'flex';
+                document.getElementById('video-box').style.display = 'block';
+                document.getElementById('roi-overlay').style.display = (roiMode === 'center') ? 'block' : 'none';
+                if (hySenderBar) hySenderBar.style.display = 'none';
+                if (hyRxBar) {
+                    hyRxBar.style.display = 'flex';
+                    updateHybridRxAudioBar('AUDIO UPLINK: QR検出で音PING自動送信', false);
+                }
+
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                hybridAudioState.ctx = preAudioCtx || new AudioCtx();
+                if (hybridAudioState.ctx.state === 'suspended') {
+                    hybridAudioState.ctx.resume().catch(() => { });
+                }
+
+                enterDuplexReady('光×音ハイブリッド受信 — 背面カメラ起動中...');
+                updatePeerLinkUi();
+
+                const cameraId = document.getElementById('camera-select').value;
+                const video = document.getElementById('receive-video');
+                const scanCanvas = document.getElementById('scan-canvas');
+                const scanCtx = scanCanvas.getContext('2d', { willReadFrequently: true });
+
+                try {
+                    // Hybrid Receiver uses REAR camera (environment) just like one-way QR!
+                    const stream = await acquireCameraStream(cameraId, 'environment');
+                    if (myToken !== transmissionToken || !isRunning || !duplexState.active) {
+                        stream.getTracks().forEach(track => track.stop());
+                        return;
+                    }
+                    videoStream = stream;
+                    video.srcObject = videoStream;
+
+                    video.onloadedmetadata = () => {
+                        if (myToken === transmissionToken && duplexState.active && duplexState.phase === 'ready') {
+                            document.getElementById('status-label').innerText =
+                                '光×音ハイブリッド受信待機 — 送信画面の QR にカメラを向けてください（音で自動応答）';
+                        }
+                    };
+
+                    const eng = getActiveScannerMode() === 'native' ? 'Native BarcodeDetector' : 'jsQR';
+                    const cfg = getHybridAcousticConfig();
+                    log(`[HYBRID RX] 受信リンク開始 (peer=${localPeerId} / 背面カメラ ${eng} / 音ACK=${cfg.band} ${cfg.symbolMs}ms)`);
+                    resetPerfTelemetry();
+                    updateScannerHint();
+
+                    duplexState.linkCheckTimer = setInterval(() => {
+                        if (!duplexState.active) return;
+                        updatePeerLinkUi();
+                    }, 500);
+
+                    startOpticalScanLoop({
+                        video: video,
+                        scanCanvas: scanCanvas,
+                        scanCtx: scanCtx,
+                        myToken: myToken,
+                        getMaxCodes: () => 4,
+                        onDecoded: handleDuplexScannedPacket,
+                        isStillActive: () => isRunning && duplexState.active
+                    });
+                } catch (err) {
+                    if (myToken !== transmissionToken) return;
+                    alert('カメラの起動に失敗しました: ' + err.message);
+                    stopTransmission();
+                }
+                return;
+            }
+
+            // Pure Optical Duplex (original face-to-face front camera + QR behavior)
+            if (preAudioCtx) { try { preAudioCtx.close(); } catch (_) { } }
+            stageEl.classList.add('is-duplex');
+            qrCol.classList.add('is-visible');
+            camCol.classList.add('is-visible');
+            if (hySenderBar) hySenderBar.style.display = 'none';
+            if (hyRxBar) hyRxBar.style.display = 'none';
             document.getElementById('peer-link-bar').style.display = 'flex';
             document.getElementById('video-box').style.display = 'block';
             document.getElementById('roi-overlay').style.display = (roiMode === 'center') ? 'block' : 'none';
@@ -8096,6 +9340,19 @@
                 clearTimeout(duplexState.rxDoneTimer);
                 duplexState.rxDoneTimer = null;
             }
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            hybridAudioState.pendingAck = false;
             if (duplexState.finTimer !== null) {
                 clearTimeout(duplexState.finTimer);
                 duplexState.finTimer = null;
@@ -8124,8 +9381,12 @@
 
             if (!duplexState.active) return;
 
-            const encoder = new FountainTransport.FountainEncoder(packed.envelope, { blockSize: blockSize });
-            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: 4 });
+            const isHybridTx = duplexState.feedbackMode === 'acoustic';
+            const encoder = new FountainTransport.FountainEncoder(packed.envelope, {
+                blockSize: blockSize,
+                sessionId: isHybridTx ? AcousticModem.createAcousticSessionId() : undefined
+            });
+            const arqSender = new FountainTransport.DuplexArqSender(encoder, packed.meta.crc32, { retryCooldownFrames: isHybridTx ? 5 : 4 });
             const autoFpsEnabled = Boolean(document.getElementById('auto-fps-checkbox') && document.getElementById('auto-fps-checkbox').checked);
             const rateController = autoFpsEnabled
                 ? new FountainTransport.OpticalRateController({
@@ -8133,7 +9394,9 @@
                     minFps: 2,
                     maxFps: 20,
                     ssthresh: 12,
-                    duplicateAckGraceMs: 1100
+                    stallTimeoutMs: isHybridTx ? 5200 : 1800,
+                    duplicateAckGraceMs: isHybridTx ? 3200 : 1100,
+                    minWindowFrames: isHybridTx ? 4 : 3
                 })
                 : null;
             const txStartedAt = Date.now();
@@ -8326,6 +9589,19 @@
                 clearTimeout(duplexState.rxDoneTimer);
                 duplexState.rxDoneTimer = null;
             }
+            if (hybridAudioState.pingTimer !== null) {
+                clearInterval(hybridAudioState.pingTimer);
+                hybridAudioState.pingTimer = null;
+            }
+            if (hybridAudioState.ackCooldownTimer !== null) {
+                clearTimeout(hybridAudioState.ackCooldownTimer);
+                hybridAudioState.ackCooldownTimer = null;
+            }
+            if (hybridAudioState.doneRepeatTimer !== null) {
+                clearInterval(hybridAudioState.doneRepeatTimer);
+                hybridAudioState.doneRepeatTimer = null;
+            }
+            hybridAudioState.pendingAck = false;
             if (duplexState.byeTimer !== null) {
                 clearTimeout(duplexState.byeTimer);
                 duplexState.byeTimer = null;
@@ -8344,11 +9620,20 @@
             const stageBye = document.getElementById('btn-stage-bye');
             if (stageBye) stageBye.disabled = true;
 
-            const byePkt = FountainTransport.buildByePacket(localPeerId);
-            renderDuplexControlQr(byePkt, 'BYE: 相手と同期切断中...', 'oneway');
-            setHeaderState('active', 'CLOSING');
-            document.getElementById('status-label').innerText = '同期切断中 — 相手端末の BYE-ACK 応答を待っています...';
-            log(`[DUPLEX] 同期切断要求 (FT1BYE) を送信しました — 相手の応答待ち (最大5秒)`);
+            if (isHybridDuplexActive() && duplexRole === 'receiver') {
+                speakHybridControlFrame({ ctrlType: 'BYE', peerId: localPeerId }, 'BYE (同期切断要求)');
+                setHeaderState('active', 'CLOSING');
+                document.getElementById('status-label').innerText = '同期切断中 — 送信側画面の BYE-ACK QR を待っています...';
+                log('[HYBRID] 音 BYE (同期切断要求) を送信しました — 送信側の応答待ち (最大5秒)');
+            } else {
+                const byePkt = FountainTransport.buildByePacket(localPeerId);
+                renderDuplexControlQr(byePkt, 'BYE: 相手と同期切断中...', 'oneway');
+                setHeaderState('active', 'CLOSING');
+                document.getElementById('status-label').innerText = isHybridDuplexActive()
+                    ? '同期切断中 — 受信側からの音 BYE-ACK を待っています...'
+                    : '同期切断中 — 相手端末の BYE-ACK 応答を待っています...';
+                log(`[DUPLEX] 同期切断要求 (FT1BYE) を送信しました — 相手の応答待ち (最大5秒)`);
+            }
             updatePeerLinkUi();
 
             duplexState.byeTimer = setTimeout(() => {
@@ -8414,11 +9699,24 @@
                 const byeBtn = document.getElementById('btn-duplex-bye');
                 if (byeBtn) byeBtn.disabled = true;
 
-                const byeAckPkt = FountainTransport.buildByeAckPacket(localPeerId, bye.peerId);
-                renderDuplexControlQr(byeAckPkt, `BYE-ACK: 相手(${bye.peerId})と同期切断中...`, 'done');
-                setHeaderState('active', 'CLOSING');
-                document.getElementById('status-label').innerText = `相手(${bye.peerId})から同期切断要求を受信 — 応答後に自動終了します`;
-                log(`[DUPLEX] 相手(${bye.peerId})から同期切断要求 (FT1BYE) を受信 -> BYE-ACK応答中...`);
+                if (isHybridDuplexActive() && duplexRole === 'receiver') {
+                    speakHybridControlFrame({ ctrlType: 'BYEACK', peerId: localPeerId }, `BYE-ACK (-> ${bye.peerId})`, () => {
+                        if (duplexState.active && duplexState.phase === 'bye_ack') {
+                            log(`[HYBRID] 相手(${bye.peerId})との同期切断を完了しました`);
+                            playOpticalTone('bye');
+                            stopTransmission();
+                        }
+                    });
+                    setHeaderState('active', 'CLOSING');
+                    document.getElementById('status-label').innerText = `相手(${bye.peerId})から同期切断要求を受信 — 音 BYE-ACK 送信後に自動終了します`;
+                    log(`[HYBRID] 相手(${bye.peerId})から光 BYE を受信 -> 音 BYE-ACK 応答中...`);
+                } else {
+                    const byeAckPkt = FountainTransport.buildByeAckPacket(localPeerId, bye.peerId);
+                    renderDuplexControlQr(byeAckPkt, `BYE-ACK: 相手(${bye.peerId})と同期切断中...`, 'done');
+                    setHeaderState('active', 'CLOSING');
+                    document.getElementById('status-label').innerText = `相手(${bye.peerId})から同期切断要求を受信 — 応答後に自動終了します`;
+                    log(`[DUPLEX] 相手(${bye.peerId})から同期切断要求 (FT1BYE) を受信 -> BYE-ACK応答中...`);
+                }
                 updatePeerLinkUi();
 
                 duplexState.byeTimer = setTimeout(() => {
@@ -8427,7 +9725,7 @@
                         playOpticalTone('bye');
                         stopTransmission();
                     }
-                }, 1400);
+                }, isHybridDuplexActive() ? 2500 : 1400);
                 return;
             }
 
@@ -8467,17 +9765,40 @@
                 const nextState = getDuplexLinkState();
                 updatePeerLinkUi();
 
+                // Hybrid Receiver: seeing Sender's optical FT1PING triggers acoustic PING (+33B ECDH key) reply!
+                if (isHybridDuplexActive() && duplexRole === 'receiver' && duplexState.phase === 'ready') {
+                    if (hybridAudioState.pingTimer === null) {
+                        emitHybridReceiverPing();
+                        hybridAudioState.pingTimer = setInterval(() => {
+                            if (duplexState.active && duplexState.phase === 'ready') {
+                                emitHybridReceiverPing();
+                            } else if (hybridAudioState.pingTimer !== null) {
+                                clearInterval(hybridAudioState.pingTimer);
+                                hybridAudioState.pingTimer = null;
+                            }
+                        }, 3400);
+                    }
+                }
+
                 if (prevState === 'none' && nextState === 'oneway') {
-                    log(`[DUPLEX] 対向端末を認識しました (peer=${ping.peerId}) — 「見えている」応答QRへ切替`);
+                    log(isHybridDuplexActive()
+                        ? `[HYBRID] 送信側 QR を認識 (${ping.peerId}) — 音 PING で応答中...`
+                        : `[DUPLEX] 対向端末を認識しました (peer=${ping.peerId}) — 「見えている」応答QRへ切替`);
                     if (duplexState.phase === 'ready') {
-                        document.getElementById('status-label').innerText = `片方向認識 (${ping.peerId}) — 相手側カメラの角度を合わせてください`;
+                        document.getElementById('status-label').innerText = isHybridDuplexActive()
+                            ? `送信画面を認識 (${ping.peerId}) — 音 PING で応答送信中（送信開始を待機）`
+                            : `片方向認識 (${ping.peerId}) — 相手側カメラの角度を合わせてください`;
                     }
                 } else if (prevState !== 'mutual' && nextState === 'mutual') {
-                    log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED: ${localPeerId} <-> ${ping.peerId}) — 双方のQRが見えています`);
-                    playOpticalTone('lock');
+                    log(`[DUPLEX] 相互認識確立 (MUTUAL LOCKED: ${localPeerId} <-> ${ping.peerId})`);
+                    if (!isHybridDuplexActive() || !hybridAudioState.isSpeaking) {
+                        playOpticalTone('lock');
+                    }
                     if (duplexState.phase === 'ready') {
                         setHeaderState('active', 'MUTUAL');
-                        document.getElementById('status-label').innerText = `相互認識OK (${ping.peerId}) — ARQ 確実送信できます`;
+                        document.getElementById('status-label').innerText = isHybridDuplexActive()
+                            ? `相互認識OK (${ping.peerId}) — データ受信待機中`
+                            : `相互認識OK (${ping.peerId}) — ARQ 確実送信できます`;
                     }
                 }
 
@@ -8518,71 +9839,7 @@
                 duplexState.lastPeerSeenAt = Date.now();
                 duplexState.peerSeesMeAt = Date.now();
                 updatePeerLinkUi();
-
-                if (duplexState.phase !== 'tx' || !duplexState.arqSender) return;
-
-                const prevSolved = duplexState.arqSender.peerSolvedCount;
-                const prevMissingKey = duplexState.arqSender.peerMissing.join(',');
-                const evt = duplexState.arqSender.handleAck(ack);
-                if (!evt) return;
-
-                if (evt.event === 'progress') {
-                    const nextMissingKey = duplexState.arqSender.peerMissing.join(',');
-                    if (duplexState.arqSender.peerSolvedCount !== prevSolved || nextMissingKey !== prevMissingKey) {
-                        const missStr = ack.missing.length ? ack.missing.map(i => i + 1).join(', ') : 'none';
-                        log(`[DUPLEX ACK] Peer ${ack.solved}/${ack.K} | missing=[${missStr}] -> 選択再送ターゲット更新`);
-                    }
-                    if (duplexState.rateController) {
-                        const rcRes = duplexState.rateController.onAck(ack.solved, Date.now());
-                        duplexState.txFps = rcRes.currentFps;
-                        if (rcRes.changed) {
-                            log(`[AIMD] FPS ${rcRes.prevFps} -> ${rcRes.currentFps} (捕捉率 ${Math.round(rcRes.captureRatio * 100)}% / ${rcRes.phase})`);
-                        }
-                    }
-                    updateTransportStatus();
-                } else if (evt.event === 'crc_mismatch') {
-                    log(`[WARN] 相手のDONE ACKのCRC32が一致しませんでした (got=${ack.dataCrc32})`);
-                } else if (evt.event === 'delivered') {
-                    const stats = duplexState.arqSender.getStats();
-                    if (duplexState.txTimer !== null) {
-                        clearTimeout(duplexState.txTimer);
-                        duplexState.txTimer = null;
-                    }
-
-                    duplexState.phase = 'fin';
-                    const finPkt = FountainTransport.buildFinPacket(stats.sessionId);
-                    renderDuplexControlQr(finPkt, `TX FIN: 配送確認完了 (${stats.deliveredCrc32 || 'OK'})`, 'done');
-
-                    markDuplexHistoryDelivered(
-                        duplexState.txHistoryEntryId,
-                        stats.deliveredCrc32 || (duplexState.txPacked ? duplexState.txPacked.meta.crc32 : 'OK'),
-                        stats.sentCount,
-                        stats.selectiveRetryCount
-                    );
-
-                    setHeaderState('done', 'DELIVERED');
-                    playOpticalTone('done');
-                    const txElapsedMs = duplexState.txStartedAt ? (Date.now() - duplexState.txStartedAt) : 0;
-                    const txBytes = duplexState.txPacked ? duplexState.txPacked.wireSize : (stats.K * duplexState.arqSender.encoder.blockSize);
-                    recordCompletedTransferTiming(txBytes, txElapsedMs);
-                    document.getElementById('status-label').innerText =
-                        `配送確認完了 — CRC32一致 (${stats.sentCount} frames / 選択再送 ${stats.selectiveRetryCount}回)`;
-                    log(`[DUPLEX DONE] 相手端末での完全受信・CRC32検証を確認しました (session=${stats.sessionId}, sent=${stats.sentCount}, retry=${stats.selectiveRetryCount})`);
-                    updateTransportStatus();
-
-                    // FIN QR を 1.8 秒表示してから、自動終了 ON なら切断・OFF なら次の待機状態へ戻る
-                    duplexState.finTimer = setTimeout(() => {
-                        if (duplexState.active && duplexState.phase === 'fin') {
-                            if (isAutoDisconnectEnabled()) {
-                                log('[DUPLEX] 配送確認完了のため自動でリンクとカメラを終了しました');
-                                playOpticalTone('bye');
-                                stopTransmission({ preserveCompletion: true, finalHeaderText: 'DELIVERED' });
-                            } else {
-                                enterDuplexReady('双方向リンク待機中 — 配送確認完了');
-                            }
-                        }
-                    }, 1800);
-                }
+                processDuplexAckObject(ack, 'QR');
                 return;
             }
 
@@ -8629,9 +9886,13 @@
                     clearTimeout(duplexState.rxDoneTimer);
                     duplexState.rxDoneTimer = null;
                 }
+                if (isHybridDuplexActive() && hybridAudioState.pingTimer !== null) {
+                    clearInterval(hybridAudioState.pingTimer);
+                    hybridAudioState.pingTimer = null;
+                }
 
                 duplexState.phase = 'rx';
-                setHeaderState('active', 'ARQ RX');
+                setHeaderState('active', isHybridDuplexActive() ? 'HYBRID RX' : 'ARQ RX');
 
                 const prevSession = fountainDecoder.sessionId;
                 const res = fountainDecoder.addPacket(parsed);
@@ -8662,7 +9923,11 @@
                         duplexState.rxDoneAckPacket = doneAck;
                         duplexState.rxDoneAt = Date.now();
 
-                        renderDuplexControlQr(doneAck, `RX DONE: ${restored.encrypted ? 'E2EE+' : ''}CRC32 OK (${ackCrc})`, 'done');
+                        if (isHybridDuplexActive()) {
+                            startHybridReceiverDoneAckLoop(res.stats.sessionId, res.stats.K, ackCrc);
+                        } else {
+                            renderDuplexControlQr(doneAck, `RX DONE: ${restored.encrypted ? 'E2EE+' : ''}CRC32 OK (${ackCrc})`, 'done');
+                        }
 
                         const savedRatio = restored.meta.compressed && restored.meta.size > 0
                             ? Math.max(0, 1 - (res.stats.totalBytes / restored.meta.size))
@@ -8691,11 +9956,13 @@
                         });
 
                         setHeaderState('done', 'RX DONE');
-                        playOpticalTone('done');
+                        if (!isHybridDuplexActive()) {
+                            playOpticalTone('done');
+                        }
                         recordCompletedTransferTiming(res.stats.totalBytes, res.stats.elapsedMs);
                         document.getElementById('status-label').innerText =
-                            `受信完了 (${restored.encrypted ? 'ARQ E2EE' : 'ARQ'}) — ${restored.meta.name} / 相手へDONE ACK送信中`;
-                        log(`[DUPLEX RX DONE] ${restored.encrypted ? 'AES-256-GCM復号＋' : ''}復元完了＆DONE ACK表示: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
+                            `受信完了 (${isHybridDuplexActive() ? '光×音ハイブリッド' : (restored.encrypted ? 'ARQ E2EE' : 'ARQ')}) — ${restored.meta.name} / 相手へDONE ACK送信中`;
+                        log(`[DUPLEX RX DONE] ${restored.encrypted ? 'AES-256-GCM復号＋' : ''}復元完了＆${isHybridDuplexActive() ? '音DONE ACK送信開始' : 'DONE ACK表示'}: ${restored.meta.name} (${formatBytes(restored.data.length)} / CRC32=${restored.meta.crc32})`);
                         updateTransportStatus();
 
                         duplexState.rxDoneTimer = setTimeout(() => {
@@ -8708,7 +9975,7 @@
                                     enterDuplexReady('双方向リンク待機中 — 受信完了済');
                                 }
                             }
-                        }, 8000);
+                        }, isHybridDuplexActive() ? 12000 : 8000);
                     } catch (err) {
                         lastFountainIntegrity = 'CRC ERROR';
                         log(`[ERROR] Duplex復号失敗: ${err.message}`);
@@ -8717,21 +9984,25 @@
                     return;
                 }
 
-                // 途中進捗 + 欠損ブロック番号をコンパクトな FT1ACK QR として即座に画面へ返す
-                const progAck = fountainDecoder.buildProgressAckPacket(10);
-                if (progAck) {
-                    const missingPreview = fountainDecoder.getConfirmedMissingIndices(5).map(i => i + 1).join(',');
-                    renderDuplexControlQr(
-                        progAck,
-                        `RX ACK: ${res.stats.solvedCount}/${res.stats.K} (miss: ${missingPreview || '-'})`,
-                        'ack'
-                    );
+                // 途中進捗 + 欠損ブロック番号を光ACK QR または 音16-FSK ACK として返す
+                if (isHybridDuplexActive()) {
+                    triggerHybridReceiverProgressAck(false);
+                } else {
+                    const progAck = fountainDecoder.buildProgressAckPacket(10);
+                    if (progAck) {
+                        const missingPreview = fountainDecoder.getConfirmedMissingIndices(5).map(i => i + 1).join(',');
+                        renderDuplexControlQr(
+                            progAck,
+                            `RX ACK: ${res.stats.solvedCount}/${res.stats.K} (miss: ${missingPreview || '-'})`,
+                            'ack'
+                        );
+                    }
                 }
 
                 document.getElementById('status-label').innerText =
-                    `ARQ受信中 — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
-                pushPerfSample((res.stats.bytesPerSec * 8) / 1000, perfScanTimestamps.length, 'RX ARQ');
-                log(`[DUPLEX RX] seq=${res.seq} -> [${res.stats.solvedCount}/${res.stats.K}] (ACK QR更新)`);
+                    `${isHybridDuplexActive() ? '光×音ハイブリッド受信中' : 'ARQ受信中'} — ${res.stats.solvedCount}/${res.stats.K} blocks (${formatRate(res.stats.bytesPerSec)})`;
+                pushPerfSample((res.stats.bytesPerSec * 8) / 1000, perfScanTimestamps.length, isHybridDuplexActive() ? 'HYBRID RX' : 'RX ARQ');
+                log(`[${isHybridDuplexActive() ? 'HYBRID RX' : 'DUPLEX RX'}] seq=${res.seq} -> [${res.stats.solvedCount}/${res.stats.K}]${isHybridDuplexActive() ? '' : ' (ACK QR更新)'}`);
                 updateTransportStatus();
             }
         }
